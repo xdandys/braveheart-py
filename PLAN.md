@@ -12,7 +12,7 @@
 | 1 | Project scaffolding & infrastructure | ✅ |
 | 2 | MATLAB-compat primitives + Layer-0 math utilities | ✅ |
 | 3 | Signal processing: filtering, peaks, pacing-spike, noise | ✅ |
-| 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ⬜ |
+| 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
 | 5 | Core data classes (the OOP spine) | ⬜ |
 | 6 | GEH & morphology calculation modules + Quality | ⬜ |
 | 7 | IO loaders (first pass) + format registry | ⬜ |
@@ -515,6 +515,53 @@ golden fiducials exactly, the Energy-path heuristic annotator matches on the
 example median beats, and median selection/outlier detection match their goldens
 (with any `pvc_stats` deferral to Stage 5 logged).
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (146 tests, 17 new
+`@pytest.mark.golden` in `tests/annotate/test_median.py` + `test_outliers.py`),
+`uv run mypy src` (39 files, strict), `uv run ruff check` + `ruff format --check`.
+Parity vs `func_goldens_stage4c.mat` (example1 Kors VCG, 500 Hz, 8 clean sinus
+beats): `com_or_rpeak` (CoV + Rpeak), `medianloc` (startb/endb/qoffb), and
+`find_outliers` (6×N matrix) + `pvc_stats` (per-lead markers, N×N corr/RMSE
+matrices, `max_index`, ≥2-of-3 vote) reproduce the MATLAB outputs **exactly**
+(`max|Δ| = 0`); `median_fit` correlations match within 1e-9 (rounded to 3 dp).
+- **Module homes:** `annotate/median.py` — `com_or_rpeak`, `medianloc`,
+  `median_fit`, frozen `CorrelationTest(x, y, z)`. `annotate/outliers.py` —
+  `find_outliers`, `pvc_stats`, `min_qrst_window`, frozen `PvcStats(delete_index,
+  norm_corr_matrix, rmse_matrix, pvc_marker, max_index)`. Both re-exported from
+  `annotate/__init__.py`.
+- **`pvc_stats` ported here (PLAN option (a)), not deferred.** The exploration
+  overturned the PLAN's coupling worry: in `pvc_stats.m` the names
+  `beatsig`/`norm_corr_matrix`/`rmse_matrix` are **local variables, not `Beats`
+  methods** — the function is pure-array (`beatmatrix` N×4 + one `ecg_lead`), its
+  only extra dep the trivial `minQRSTwindow` (ported as `min_qrst_window`) plus
+  the already-ported `norm_corr`. So all five 4c functions land now; only the
+  `Beats` glue (`Beats.medianloc` shifts, `Beats.find_pvcs` X/Y/Z loop + ≥2/3
+  vote, `Beats.find_outliers` `row4|row1` reduction) stays for Stage 5.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage4c.m` →
+  `reference/func_goldens_stage4c.mat` (45 fields; MATLAB R2026a). Reuses the 4b
+  example1 heuristic beat stack; captures each function's I/O (incl. the shifted
+  medianbeat stacks + single-beat-annotated `fidpts` for `median_fit`, and the
+  ≥2-vote `P`). `conftest.py` gains a `func_goldens_stage4c` fixture.
+- **Deviations from the stage text:**
+  - **Pure-array / 0-based signatures** (Stage-3/4b discipline): index inputs and
+    outputs are 0-based; the golden is 1-based; tests bridge with ±1. The binary
+    outlier/PVC flag matrices and the corr/RMSE matrices are index-free.
+  - **`find_outliers` drops the MATLAB `hz` arg** — it is forwarded only to
+    `mod_z_score`, which ignores it. The commented-out `prctile`/`iqr`/`isoutlier`
+    block in `find_outliers.m` is dead code (live path is modified-Z only), so no
+    `matlab_quantile` is used here.
+  - **`com_or_rpeak` off-by-one flagged `# MATLAB-parity`:** `center_of_mass`
+    returns a 1-based local index, so the global 0-based R is `com − 1 + start_qrs`
+    (MATLAB `com + start_qrs − 1`, all 1-based). Its CoV path inherits MATLAB's
+    assumption that width-estimation keeps every beat (true on this golden;
+    misaligns if beats are dropped).
+  - **`median_fit` MATLAB-parity:** only the upper triangle (incl. diagonal) is
+    summed; `(sum − N)` drops the N unit self-correlations; final `round(x, 3)` via
+    `matlab_round(x*1000)/1000` (round-half-away-from-zero).
+  - **Untested branches (flagged `# MATLAB-parity`, per the approved plan):**
+    example1 is clean sinus, so `pvc_stats`' bigeminy QRS/QT width-tiebreak branch,
+    `median_fit`'s NaN early-return, and `find_outliers`' NaN-fiducial column path
+    are not exercised by the golden (no ectopy / no NaN fiducials on this example).
+
 ---
 
 ## Stage 5 — Core data classes (the OOP spine)
@@ -746,3 +793,19 @@ its golden tests.
   path selects them. Tolerances + deviations logged in the Stage 4b section. Next:
   **4c** — median-beat selection (`medianloc`/`com_or_rpeak`/`median_fit`) +
   `find_outliers`, with `pvc_stats` likely carried into Stage 5.
+- _(2026-07-04)_ **Stage 4c ✅ — Stage 4 complete.** Median-beat selection
+  (`com_or_rpeak`/`medianloc`/`median_fit` → `annotate/median.py`) + outlier/PVC
+  detection (`find_outliers`/`pvc_stats`/`min_qrst_window` → `annotate/outliers.py`)
+  ported, all golden-gated (146 tests total, 17 new; all gates green). **`pvc_stats`
+  was ported here, NOT deferred** (PLAN option (a)): exploration overturned the
+  coupling worry — its `beatsig`/`norm_corr_matrix`/`rmse_matrix` are local
+  variables, not `Beats` methods, so it is pure-array (only dep `minQRSTwindow` +
+  the ported `norm_corr`). New MATLAB golden captured (`gen_goldens_stage4c.m` →
+  `func_goldens_stage4c.mat`, 45 fields, R2026a); parity **exact** (`max|Δ| = 0`)
+  for all indices/matrices, `median_fit` corr within 1e-9. `find_outliers` drops
+  the unused MATLAB `hz` arg; `com_or_rpeak` carries a flagged 1-based
+  `center_of_mass` off-by-one. Only the `Beats`-class glue (shifts, X/Y/Z ≥2/3
+  vote, `row4|row1` reduction) remains, for Stage 5. The bigeminy PVC tiebreak /
+  NaN-fiducial paths stay flagged + untested (clean-sinus example). Stage-4 status
+  row flipped to ✅. Next: **Stage 5** — core data classes (`Annoparams`, `ECG12`,
+  `VCG`, `Beats`), which wrap these Stage-4 pure functions.
