@@ -159,6 +159,11 @@ def min_max_locs(
     median_val)`` with locations as absolute 1-based indices and times in ms. The
     two per-segment times (``S1`` at ``loc_samp-2``, ``S2`` at ``loc_samp-1``)
     reflect that each speed value spans two samples.
+
+    NaN samples in the window are ignored (``nanargmax``/``nanargmin``/
+    ``nanmedian``), matching MATLAB ``max``/``min``/``median(...,'omitnan')``.
+    GEH's ``speed_3d`` carries a NaN at sample 1, which the QRS/QRST windows
+    (``B = 0``) include; the extremum must skip it.
     """
     # MATLAB-parity: 1-based index arithmetic (+start-1+B); do not change without golden
     sig = np.asarray(s, dtype=float).ravel()
@@ -177,8 +182,8 @@ def min_max_locs(
             loc_time2=float(time2),
         )
 
-    max_i = int(np.argmax(seg))
-    min_i = int(np.argmin(seg))
+    max_i = int(np.nanargmax(seg))
+    min_i = int(np.nanargmin(seg))
     max_ext = build(max_i, seg[max_i])
     min_ext = build(min_i, seg[min_i])
     median_val = float(np.nanmedian(seg))

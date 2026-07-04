@@ -679,6 +679,43 @@ Populates `metrics/`.
 **Validate against:** `pipeline_example{1..4}.mat` `.geh` (85 metrics).
 **Done when:** GEH reproduces the pipeline goldens for all 4 example ECGs.
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (197 tests, 5 new
+`@pytest.mark.golden` in `tests/metrics/test_geh.py`), `uv run mypy src` (45
+files, strict), `uv run ruff check` + `ruff format --check`. The two modules land
+in `metrics/` (`geh.py` = `geh_calculations` + `GEHResult`; `vcg_calc.py` =
+`VCGCalc` + `tpeak_loc`), re-exported from `metrics/__init__.py`. Parity vs
+`pipeline_example{1..4}.mat` `.geh`: **all 85 metrics × 4 examples reproduce the
+MATLAB values with worst-case `max|Δ| = 2.8e-14`** (achieved at `sai_qrst`; test
+gate 1e-11).
+- **`VCGCalc.from_beat(vcg, medianbeat, aps)`** mirrors the `VCG_Calc`
+  constructor: NaN-guard → `allnan()`, `crop(Q,Tend)`, `qend = S-Q+1`, delegates
+  to `geh_calculations`, adds loop lengths (`curve_length`), QRST ratios,
+  `baseline_voltage`, `tpeak_loc`, and the QRS/QT intervals. `labels()`/`values()`
+  expose the 85-field order (= golden field order). Reuses the Stage-2 leaves
+  (`saiqrst`/`mean_vector`/`max_vector`/`shift_xyz`/`min_max_locs`/`vm_integral`/
+  `curve_length`) and Stage-3 `baseline_voltage` unchanged.
+- **`min_max_locs` made NaN-aware** (Stage-2 `math/vectors.py`): switched
+  `argmax`/`argmin` → `nanargmax`/`nanargmin` so GEH's `speed_3d[0]=NaN` (included
+  in the `B=0` QRS/QRST windows) is skipped, matching MATLAB `max`/`min`. The
+  Stage-2 golden zeroes NaN before calling, so it stays exact; flagged in place.
+- **Deviations from the stage text:**
+  - **Pure-array `geh_calculations` (1-based `qend`)** + a thin class wrapper,
+    per the Stage-5 seam discipline: `Beats` fiducials are 0-based; the golden
+    `fid_*` 1-based. `VCG.crop`/`Beats.qend` are base-consistent, so only
+    `tpeak_loc` needs an explicit `+1` lift (its `(S-1)` JT term is base-sensitive
+    and mixes absolute S with a Q-relative interval — flagged `# MATLAB-parity`).
+  - **`tpeak_loc` ported here** (not a Stage-2 leaf; forces `sample_time=1`,
+    outputs in samples, VCGCalc converts to ms via `*(1000/hz)`).
+  - **GEH returns 73 scalars**, not the "72" the signature comment suggests
+    (recount of `GEH_calculations.m:24-34`); `VCGCalc` adds 12 → 85.
+  - Spatial angles computed inline via one `_angle_between(u,v)` =
+    `degrees(atan2(|u×v|, u·v))` helper — MATLAB's `atan2d(...)` and
+    `rad2deg(atan2(...))` forms are numerically identical.
+  - The median VM is passed explicitly (not recomputed): the golden `median_VM`
+    is a per-lead median, ≠ `sqrt(X²+Y²+Z²)`.
+  - `septum`/`initial forces` (commented out upstream) and `cells()` (GUI-only)
+    not ported.
+
 ### Stage 6b — VCG-loop morphology — existing golden, highest algorithmic risk
 
 - `VCG_Morphology`, `tcrt` (+ `svd_8lead`, `tcrt_width_est`), `svd_twave`
@@ -944,3 +981,15 @@ its golden tests.
   **while the MATLAB trial license lasts** (live deadline). Do 6a first
   (lowest risk); author the 6d golden capture early since it is independent of
   the port code. Per-substage gates recorded in the Stage 6 section.
+- _(2026-07-04)_ **Stage 6a ✅** — GEH + `VCG_Calc` ported into `metrics/`
+  (`geh.py` = `geh_calculations`/`GEHResult`; `vcg_calc.py` = `VCGCalc`/`tpeak_loc`),
+  golden-gated against `pipeline_example{1..4}.mat` `.geh` (197 tests total, 5 new;
+  all gates green). **All 85 metrics × 4 examples reproduce MATLAB with worst-case
+  `max|Δ| = 2.8e-14`.** No new MATLAB capture needed (existing pipeline goldens
+  carry inputs + outputs). Pure-array `geh_calculations` (1-based `qend`) + a thin
+  `VCGCalc.from_beat` wrapper following the Stage-5 seam discipline; `tpeak_loc`
+  ported here with its base-sensitive `(S-1)` quirk flagged. `min_max_locs` made
+  NaN-aware (`nanargmax`/`nanargmin`) so GEH's `speed_3d[0]=NaN` is skipped like
+  MATLAB `max`/`min` (Stage-2 golden stays exact). Tolerances + deviations logged
+  in the Stage 6a section. Stage-6 status row stays ⬜ until 6b/6c/6d land. Next:
+  **6b** — VCG-loop morphology (SVD/planarity/TCRT; existing golden, highest risk).
