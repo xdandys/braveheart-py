@@ -7,6 +7,16 @@ in later substages.
 
 from __future__ import annotations
 
+from braveheart.annotate.heuristic import (
+    HeuristicAnnotation,
+    annomf,
+    automf_annotate,
+    energyoff,
+    wave_end2,
+    wave_end_pk,
+    wave_start2,
+    wave_start_pk,
+)
 from braveheart.annotate.nnet import (
     NNetV2Annotation,
     extract_fiducial_points,
@@ -15,8 +25,16 @@ from braveheart.annotate.nnet import (
 )
 
 __all__ = [
+    "HeuristicAnnotation",
     "NNetV2Annotation",
+    "annomf",
+    "automf_annotate",
+    "energyoff",
     "extract_fiducial_points",
     "nnet_median_annotate_v2",
     "viterbi_decode",
+    "wave_end2",
+    "wave_end_pk",
+    "wave_start2",
+    "wave_start_pk",
 ]

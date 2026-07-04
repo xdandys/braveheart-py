@@ -452,6 +452,45 @@ fiducials + wave primitives on the example median beats). **Done when:** the
 Energy-path annotator reproduces the golden fiducials; `findTGauss` paths match
 within optimizer tolerance.
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (129 tests, 10 new
+`@pytest.mark.golden` in `tests/annotate/test_heuristic.py`), `uv run mypy src`
+(37 files, strict), `uv run ruff check` + `ruff format --check`. Parity vs
+`func_goldens_stage4.mat` (example1 Kors VM, 500 Hz, default `Tendstr='Energy'`):
+the end-to-end `automf_annotate` fiducials (Q/QRS/S/T/Tend over all 8 beats) and
+every wave primitive + `energyoff` on the representative interior beat reproduce
+the MATLAB indices **exactly** (`max|Δ| = 0`).
+- **Module home:** `annotate/heuristic.py` — `automf_annotate`, `annomf`,
+  `wave_start2`, `wave_start_pk`, `wave_end2`, `wave_end_pk`, `energyoff`, and a
+  frozen `HeuristicAnnotation(q, qrs, s, t, tend)` return; re-exported from
+  `annotate/__init__.py`.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage4.m` →
+  `reference/func_goldens_stage4.mat` (43 fields; MATLAB R2026a). Captures the
+  end-to-end fiducials plus per-primitive unit goldens for one interior beat
+  (mirroring `annoMF`'s window computation up to each call site). `conftest.py`
+  gains a `func_goldens_stage4` fixture.
+- **Deviations from the stage text:**
+  - **Pure-array / 0-based signatures** (Stage-3 discipline): every function takes
+    plain arrays + explicit params and returns **0-based** indices; the golden is
+    1-based; tests bridge with `+1`. (Contrast `nnet.py`, which returns 1-based.)
+  - **Tangent/baseline path deferred**, as planned: `findTGauss`/`findT`/
+    `waveFitGauss` (needs `fminsearch`) and `waveEnd` (only reached via `findT`)
+    are **not** ported; `annomf` raises `NotImplementedError` for
+    `Tendstr='baseline'|'tangent'`. To land as a 4b follow-up before any code path
+    selects those methods.
+  - **`energyoff` ported in MATLAB 1-based window convention internally** (arrays
+    indexed `arr[i-1]`), only the final result offset back to 0-based — chosen over
+    a full 0-based rewrite to keep the dense index bookkeeping visibly faithful.
+    Flagged `# MATLAB-parity`.
+  - **NaN-aware reductions** (`nanmax`/`nanargmax`/`nanargmin`) in the wave
+    primitives and `energyoff` match MATLAB `max`/`min` skipping the `deriv5`/
+    `deriv2nd5` NaN edges; threshold `find`s rely on NaN comparisons being false
+    (same in numpy and MATLAB).
+  - **`None` sentinel, never truthiness**, for "wave boundary not found" (`_mmax`/
+    `_mmin`) — a legitimate 0-based index can be `0`, so MATLAB's `~any(x)`
+    empty-check maps to `is None`, not falsiness.
+  - **`endspikes` snap path preserved but untested** (example1 is unpaced): kept
+    with the MATLAB `endspikes(i)-1` offset and flagged `# MATLAB-parity`.
+
 ### Stage 4c — Median-beat selection + outlier/PVC
 
 - **Median-beat construction & selection:** `medianloc`, `com_or_rpeak`,
@@ -694,3 +733,16 @@ its golden tests.
   Stage 4a section. Stage-4 status row stays ⬜ until 4b/4c land. Next: **4b** —
   author `gen_goldens_stage4.m` (while the MATLAB trial lasts) then the Energy-path
   heuristic annotator.
+- _(2026-07-04)_ **Stage 4b ✅** — heuristic annotator (Energy path) ported into
+  `annotate/heuristic.py` (`automf_annotate`/`annomf` + `wave_start2`/`wave_start_pk`/
+  `wave_end2`/`wave_end_pk`/`energyoff`), all golden-gated (129 tests total, 10 new;
+  all gates green). New MATLAB golden captured (`gen_goldens_stage4.m` →
+  `func_goldens_stage4.mat`, 43 fields, R2026a): end-to-end fiducials + per-primitive
+  unit goldens on one interior beat. Parity **exact** (`max|Δ| = 0`) for all 8-beat
+  Q/QRS/S/T/Tend and every primitive. Functions are pure-array / 0-based (tests
+  bridge 1-based goldens with `+1`). The tangent/baseline Tend path
+  (`findTGauss`/`findT`/`waveFitGauss`/`fminsearch`, plus `waveEnd`) is deferred —
+  `annomf` raises `NotImplementedError` for those methods; to land before any code
+  path selects them. Tolerances + deviations logged in the Stage 4b section. Next:
+  **4c** — median-beat selection (`medianloc`/`com_or_rpeak`/`median_fit`) +
+  `find_outliers`, with `pvc_stats` likely carried into Stage 5.
