@@ -10,7 +10,7 @@
 | Stage | Title | Status |
 |---|---|---|
 | 1 | Project scaffolding & infrastructure | ✅ |
-| 2 | MATLAB-compat primitives + Layer-0 math utilities | ⬜ |
+| 2 | MATLAB-compat primitives + Layer-0 math utilities | ✅ |
 | 3 | Signal processing: filtering, peaks, pacing-spike, noise | ⬜ |
 | 4 | Beat detection & annotation (heuristic + NNetV2) | ⬜ |
 | 5 | Core data classes (the OOP spine) | ⬜ |
@@ -241,6 +241,47 @@ the net + CSVs.
 **Done when:** every migrated compat module and leaf util has a passing golden
 test at its documented tolerance.
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (89 tests, 72 new
+`@pytest.mark.golden`), `uv run mypy src` (30 files, strict), `uv run ruff check`
++ `ruff format --check`. Achieved parity (worst-case `max|Δ|`, all far inside the
+documented tolerances):
+- **`math/` compat:** `deriv5`/`deriv2nd5` **0 (bit-exact)**; `interp1_spline`
+  2.2e-16; `matlab_quantile`/`prctile`/`median` 4.4e-16; `svd_canon` 3.4e-15;
+  `sgolay` g 7.4e-16 / deriv1 2.8e-16; `polyfit` 3.3e-16.
+- **`signal/` compat:** `modwt_M` 4.4e-16, `imodwt_band234` 3.3e-16; `wden_out`
+  5.7e-12; `medfilt1` **0**; `wander_remove` 2.2e-16 (maxlvl exact); `findpeaks`
+  **exact index set**; `findpeakswavelet` **QRS/QRSwav bit-exact**, R 3.6e-16;
+  `resample` 8.9e-16; `cwt_morse` 2.6e-16.
+- **Layer-0 leaf math (24 fns):** all ≤ 2.8e-14 vs fresh MATLAB goldens (kors/
+  dower/com/max_vector/shift_xyz/min_max_locs/medianbeat/resamp_loc **exact**).
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_layer0.m` →
+  `reference/func_goldens_layer0.mat` (89 fields, example1 median VCG + 12L median
+  beat + raw VCG; MATLAB R2026a). Captured now while the trial license lasts, per
+  the verification strategy. `conftest.py` gains a `func_goldens_layer0` fixture.
+- **Module homes:** `math/` = `derivatives, interpolate, quantile, svd, sgolay,
+  rounding, arrays, geometry, transforms, vectors, curves`; `signal/` = `modwt,
+  wden, medfilt, wander, peaks, findpeakswavelet, resample, cwt`. Each carries its
+  MATLAB-parity docstring + `# MATLAB-parity` marker.
+- **Deviations from the stage text:**
+  - **MODWT consolidated to one implementation.** The three feasibility copies
+    (`modwt.py` rec-filter FFT, `wden_modwt.py` reversed-dec FFT, `findpeakswavelet.py`
+    spatial-roll dec) collapse into a single canonical `signal/modwt.py` (rec-filter
+    FFT). Verified it satisfies `modwt_M`, `imodwt_band234`, `wden_out` **and** the
+    `findpeakswavelet` R/QRS goldens (risk #1 resolved — no fallback needed;
+    `rec_lo == dec_lo[::-1]` for orthogonal wavelets, and R is squared so the
+    dec-filter sign convention washes out).
+  - **`np.trapz` → `np.trapezoid`** (numpy 2.5 removed `trapz`); added
+    `math/rounding.py::matlab_round` (round-half-away-from-zero) for
+    `center_of_mass`/`resamp_loc`.
+  - **`misc_signal` split** as planned: `sgolay`/`polyfit` → `math/sgolay.py`,
+    `medfilt1` → `signal/medfilt.py`. `fsst_compat` skipped (V1-only).
+  - `norm_corr`'s unequal-length path has **no golden**: MATLAB's own `norm_corr`
+    errors on unequal lengths at its `isnan(a)|isnan(b)` guard, so only the
+    equal-length call is valid (the Python truncation branch is kept but untested).
+  - The `sgolay_b_*` projection matrices in `func_goldens_extra.mat` are not
+    ported — no BraveHeart code uses `b`; only the differentiation matrix `g` and
+    `conv(-g[:,1])` first derivative are needed.
+
 ---
 
 ## Stage 3 — Signal processing: filtering, peaks, pacing-spike removal, noise
@@ -466,3 +507,10 @@ its golden tests.
   17 smoke tests). All gates green on 3.12; wheel bundles assets. Deviations logged
   in the Stage 1 section (V2-only net, goldens referenced in place, git init/no
   commits). Next: Stage 2 (migrate `compat/` + Layer-0 math with golden tests).
+- _(2026-07-04)_ **Stage 2 ✅** — 12 compat modules + 24 Layer-0 leaf-math functions
+  ported into `math/`/`signal/`, all golden-tested (89 tests total, all gates green).
+  MODWT consolidated to one canonical implementation. Fresh MATLAB Layer-0 goldens
+  captured (`gen_goldens_layer0.m` → `func_goldens_layer0.mat`, R2026a). Achieved
+  tolerances + deviations logged in the Stage 2 section. Next: Stage 3 (signal
+  processing — `ecgfilter`, `findpeaksecg`, pacing-spike removal, noise; builds on
+  these primitives).

@@ -47,7 +47,8 @@ A stage is **not done** until `uv run pytest` is green for its golden tests.
 - **Neural net:** **V2 only** (V1 is deprecated and dropped — no FSST needed).
   Inference is **ONNX Runtime**, no PyTorch.
 - **Parity discipline:** every ported unit gets a pytest test comparing it to its
-  MATLAB golden at a documented `max|Δ|` tolerance.
+  MATLAB golden at a documented `max|Δ|` tolerance. MATLAB trial is still active,
+  you can run it (e.g. to retrieve some remaining goldens) in /opt/MATLAB
 - **1-based indexing:** MATLAB is 1-indexed; fiducial offsets (`qend=S-(Q-1)`,
   `1000/hz`, `+1` in fiducial extraction) are load-bearing. Be careful porting.
 - **Organization:** do NOT replicate the original's flat single-directory dump —
