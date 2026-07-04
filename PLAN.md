@@ -12,7 +12,7 @@
 | 1 | Project scaffolding & infrastructure | ✅ |
 | 2 | MATLAB-compat primitives + Layer-0 math utilities | ✅ |
 | 3 | Signal processing: filtering, peaks, pacing-spike, noise | ✅ |
-| 4 | Beat detection & annotation (heuristic + NNetV2) | ⬜ |
+| 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ⬜ |
 | 5 | Core data classes (the OOP spine) | ⬜ |
 | 6 | GEH & morphology calculation modules + Quality | ⬜ |
 | 7 | IO loaders (first pass) + format registry | ⬜ |
@@ -361,25 +361,91 @@ reproduce MATLAB outputs on the golden signals.
 
 **Goal:** turn R-peaks into fiducial points (Q, QRS, S, T, Tend).
 
-- **Heuristic annotator** (multi-beat, and median when method is `'Std'`):
-  `annoMF`, `autoMFannotate`, and the wave-boundary primitives `waveStart2`,
-  `waveStartPk`, `waveEnd2`, `waveEndPk`, `waveEnd`, `energyoff`, `findT`,
-  `findTGauss`. These build on Stage-2 `deriv5`/`deriv2nd5` and Stage-3
-  `qrs_width_est`.
-- **NNetV2 path (default):** migrate `nnet_infer.py` → `braveheart/annotate/nnet.py`
-  wrapping `nnet_median_annotateV2` (resample→500 Hz, butter 100 Hz LPF+filtfilt,
-  z-score, ONNX inference, `viterbiDecode`, `extractFiducialPoints`, T-peak
-  search, Shannon-entropy `sum_se`). Create the ONNX session once and reuse.
-  **V1 (`nnet_median_annotate`, FSST, `extract_points`) is intentionally not
-  ported.**
-- **Median-beat construction & selection:** `medianloc`, `com_or_rpeak`,
-  `median_fit` (pairwise `norm_corr`), `medianbeat` (Stage 2).
-- **Outlier / PVC handling:** `find_outliers`, `pvc_stats`, `mod_z_score`.
+Populates `annotate/`. This stage is the largest so far (~1,800 lines of MATLAB
+across 16 functions in two independent subsystems) and — crucially — **most of
+its golden oracle does not exist yet**: only `nn_v2_example1.mat` is captured, so
+the heuristic annotator, `find_outliers`, and `pvc_stats` have no MATLAB
+reference. Per the feasibility judgement (change log 2026-07-04) the stage is
+therefore built in **three independently golden-gated substages** rather than one
+monolithic session. Follow the Stage-3 discipline: pure-array / class-decoupled
+signatures (name-keyed arrays + explicit params, 0-based indices; tests bridge
+1-based goldens with `+1`); the `Beats`/`ECG12`/`VCG` class glue is Stage 5.
 
-**Validate against:** `nn_v2_example1.mat` (scores, fiducials Q=23/S=73/T=195/
-Tend=247, `sum_se`); heuristic annotator on example median beats.
-**Done when:** V2 re-annotation reproduces golden fiducials exactly and the
-heuristic annotator matches on multi-beat inputs.
+**Golden prerequisite (do before 4b/4c).** Author
+`port_feasibility/matlab/gen_goldens_stage4.m` →
+`reference/func_goldens_stage4.mat` while the MATLAB trial license lasts (it is a
+live deadline — see memory). It must capture: `annoMF` outputs
+(`Q/newQRS/S/T/Tend`) on the example median beats with the default `Tendstr =
+'Energy'`; the wave-boundary primitives on a representative window; `find_outliers`
+and `pvc_stats` outputs on a multi-beat example. Add a `func_goldens_stage4`
+fixture to `conftest.py`. The NNetV2 golden (`nn_v2_example1.mat`, fields
+`scores`, `Q=23/S=73/T=195/Tend=247`, `sum_se`, `flag`, `nan_count`) already
+exists, so **4a has no MATLAB dependency**.
+
+### Stage 4a — NNetV2 annotation path (default) — lowest risk, do first
+
+Fully written and machine-precision-validated in feasibility
+(`port_feasibility/python/nnet_infer.py`, 140 lines: ONNX session,
+`viterbi_decode`, `extract_fiducial_points`, resample→500 Hz→butter 100 Hz
+LPF+filtfilt→z-score). This substage is a **relocation + wiring**, not a fresh
+port.
+
+- Migrate `nnet_infer.py` → `braveheart/annotate/nnet.py`, wrapping
+  `nnet_median_annotateV2` (T-peak search + Shannon-entropy `sum_se` included).
+  Load the ONNX net via the Stage-1 `data.net_path()` accessor; create the
+  `InferenceSession` **once** and reuse.
+- **V1 (`nnet_median_annotate`, FSST, `extract_points`) is intentionally not
+  ported.**
+- Carry forward the one flagged caveat: MATLAB `resample()` vs the port's
+  `resample_poly` (nnet_infer.py:103) — confirm parity holds against the golden.
+
+**Validate against:** `nn_v2_example1.mat` (scores, fiducials
+Q=23/S=73/T=195/Tend=247, `sum_se`). **Done when:** V2 re-annotation reproduces
+the golden fiducials exactly and `sum_se`/scores within tolerance.
+
+### Stage 4b — Heuristic annotator — needs `gen_goldens_stage4.m` first
+
+- `annoMF`, `autoMFannotate`, and the wave-boundary primitives `waveStart2`,
+  `waveStartPk`, `waveEnd2`, `waveEndPk`, `waveEnd`, `energyoff`, `findT`. All
+  operate on plain signal arrays + params, so the Stage-3 pure-array pattern
+  applies directly. Build on Stage-2 `deriv5`/`deriv2nd5` and Stage-3
+  `qrs_width_est`/`medfilt1` (already ported).
+- **Default Tend path is `'Energy'` → `energyoff`** (uses already-ported
+  `deriv5`), which avoids the nonlinear optimizer entirely. Port and validate
+  this path first.
+- **`findTGauss` deferred within the substage:** it uses `fminsearch`
+  (Nelder-Mead → `scipy.optimize.fmin`) and only serves the `'baseline'`/
+  `'tangent'` Tend methods, not the default. Port it last (or as a 4b follow-up)
+  and flag the optimizer as a `# MATLAB-parity` risk.
+
+**Validate against:** `func_goldens_stage4.mat` heuristic vectors (annoMF
+fiducials + wave primitives on the example median beats). **Done when:** the
+Energy-path annotator reproduces the golden fiducials; `findTGauss` paths match
+within optimizer tolerance.
+
+### Stage 4c — Median-beat selection + outlier/PVC
+
+- **Median-beat construction & selection:** `medianloc`, `com_or_rpeak`,
+  `median_fit` (pairwise `norm_corr`). `medianbeat` + `norm_corr` are Stage-2
+  (already ported); these are thin selection wrappers.
+- **Outlier handling:** `find_outliers` — clean, array-based (uses already-ported
+  `mod_z_score` + `matlab_quantile`/`prctile`).
+- **PVC handling — class-coupling caveat:** `pvc_stats` calls `beatsig`,
+  `beatmatrix`, `norm_corr_matrix`, `rmse_matrix`, all defined inside `Beats.m`
+  (**Stage 5**). Either (a) port `pvc_stats` here against a temporary pure-array
+  shim of those four helpers and note the deviation, or (b) **defer `pvc_stats`
+  to land alongside the `Beats` class in Stage 5**. Decide at implementation time
+  based on how cleanly the shim isolates; default to (b) if the coupling proves
+  deep.
+
+**Validate against:** `func_goldens_stage4.mat` `find_outliers`/`pvc_stats`
+vectors. **Done when:** median selection + `find_outliers` match the goldens;
+`pvc_stats` matches here or is explicitly carried into Stage 5.
+
+**Stage 4 done when:** all three substages are green — V2 re-annotation reproduces
+golden fiducials exactly, the Energy-path heuristic annotator matches on the
+example median beats, and median selection/outlier detection match their goldens
+(with any `pvc_stats` deferral to Stage 5 logged).
 
 ---
 
@@ -575,3 +641,17 @@ its golden tests.
   deviations (three lead orderings, `wander_remove` 3rd-return semantics, preserved
   quirks) logged in the Stage 3 section. Next: Stage 4 (beat detection & annotation
   — heuristic + NNetV2; builds on `deriv5`/`deriv2nd5` + Stage-3 `qrs_width_est`).
+- _(2026-07-04)_ **Stage 4 substaged (4a/4b/4c)** after a feasibility judgement.
+  Rationale: it is the largest stage yet (~1,800 lines / 16 functions across two
+  independent subsystems), and its golden oracle is mostly uncaptured — only
+  `nn_v2_example1.mat` exists, so the heuristic annotator, `find_outliers`, and
+  `pvc_stats` need a new `gen_goldens_stage4.m` run **while the MATLAB trial
+  license lasts** (live deadline). Split: **4a** NNetV2 path (relocate the already
+  machine-precision-validated `nnet_infer.py` → `annotate/nnet.py`; no MATLAB
+  dependency; do first); **4b** heuristic annotator (`annoMF`/`autoMFannotate` +
+  wave primitives + `energyoff`, default `Tendstr='Energy'` path avoids
+  `fminsearch`; `findTGauss` optimizer deferred within the substage); **4c**
+  median selection (`medianloc`/`com_or_rpeak`/`median_fit`) + `find_outliers`,
+  with `pvc_stats` likely carried into Stage 5 due to `Beats`-class coupling
+  (`beatsig`/`beatmatrix`/`norm_corr_matrix`/`rmse_matrix`). Golden prerequisite +
+  per-substage gates recorded in the Stage 4 section.
