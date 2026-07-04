@@ -30,16 +30,39 @@ def wmaxlev(data_len: int, wavelet: str) -> int:
 
 
 def wander_remove(
-    signal: npt.ArrayLike, wavelet_name_lf: str, n: int
+    signal: npt.ArrayLike,
+    wavelet_name_lf: str,
+    n: int,
+    *,
+    freq: float | None = None,
+    hr: float | None = None,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], int]:
     """Return ``(signal_nowander, approx_signal, max_lvl)``.
 
     ``n`` is the reconstruction (approximation) level used as the baseline
-    estimate.
+    estimate. Following ``wander_remove.m``, ``n == 0`` selects the level
+    automatically from the heart-rate frequency so all content below the HR
+    frequency is removed: ``n = ceil(log2((freq/2)/(hr/60)))``. The auto path
+    requires ``freq`` and ``hr`` (used by ``ecgfilter`` LF pass with
+    ``wavelet_level_lf == 0`` and by ``noise_test``'s LF branch, ``hr = 30``).
+
+    The third return value is ``max_lvl`` (the ``wmaxlev`` decomposition depth),
+    matching the Stage-2 golden — not MATLAB's ``lvl = n``. Callers that need the
+    chosen reconstruction level (e.g. ``ecgfilter``) compute it themselves.
     """
     # MATLAB-parity: do not change without re-running the golden
     sig = np.asarray(signal, dtype=float).ravel()
     max_lvl = wmaxlev(sig.size, wavelet_name_lf)
+
+    if n == 0:
+        if freq is None or hr is None:
+            raise ValueError("wander_remove: n == 0 (auto level) requires freq and hr")
+        freq_c = hr / 60.0  # HR frequency cutoff
+        n = int(np.ceil(np.log2((freq / 2.0) / freq_c)))
+    if not 0 < n <= max_lvl:
+        raise ValueError(
+            f"wander_remove: reconstruction level {n} out of range 1..{max_lvl}"
+        )
 
     coeffs = pywt.wavedec(sig, wavelet_name_lf, mode="symmetric", level=max_lvl)
     # coeffs = [cA_L, cD_L, cD_{L-1}, ..., cD_1]; details 1..n are the last n.

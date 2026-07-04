@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | Project scaffolding & infrastructure | ✅ |
 | 2 | MATLAB-compat primitives + Layer-0 math utilities | ✅ |
-| 3 | Signal processing: filtering, peaks, pacing-spike, noise | ⬜ |
+| 3 | Signal processing: filtering, peaks, pacing-spike, noise | ✅ |
 | 4 | Beat detection & annotation (heuristic + NNetV2) | ⬜ |
 | 5 | Core data classes (the OOP spine) | ⬜ |
 | 6 | GEH & morphology calculation modules + Quality | ⬜ |
@@ -304,6 +304,57 @@ output on the `Example ECGs/` raw leads.
 **Done when:** `ecgfilter`, `findpeaksecg`, and pacing-spike interpolation
 reproduce MATLAB outputs on the golden signals.
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (112 tests, 38 new
+`@pytest.mark.golden` in `tests/signal/`), `uv run mypy src` (35 files, strict),
+`uv run ruff check` + `ruff format --check`. Achieved parity (worst-case
+`max|Δ|`, all far inside tolerances):
+- **Filtering:** `ecgfilter` both/HF/LF **1.9e-13** (level reported exact);
+  `wander_remove` auto-level (`n=0`) branch **≤1e-13**; `baseline_shift_hfs`
+  leads + shifts **0 (bit-exact)**; `baseline_voltage` **0**.
+- **Peaks:** `findpeaksecg` **exact index set** (both wavelet + quantile paths);
+  `qrs_width_est` width/qr/rs **exact**, start/end **exact**, removed mask exact.
+- **Pacing:** `interpolate_pacer_spikes` **0**; `wavelet_find_spikes` **exact**;
+  `pacer_spike_removal` endspikes **exact** + NaN-blanked signal aligned;
+  `find_and_interpolate_pacing_spikes_12L` spikeless **6.7e-16** (synthetic paced
+  case), `None`/identity + all-zero flags on the unpaced example.
+- **Noise:** `snr` **1.4e-13**; `noise_test` `sig_noise_ratio` 1.4e-13 /
+  `lf_noise_var` 1.9e-14, flags/matrices exact; `mod_z_score` **0** (incl.
+  MAD-zero → mean-AD fallback); `median/mean_abs_dev` ≤4.2e-17;
+  `findhighpass_lvl` exact; `missing_leads` exact.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage3.m` →
+  `reference/func_goldens_stage3.mat` (91 fields; example1 raw 12-lead, a
+  synthetic paced ECG12 to exercise the spike branch, a zeroed lead for
+  `missing_leads`; MATLAB R2026a). `conftest.py` gains a `func_goldens_stage3`
+  fixture.
+- **Module homes:** `signal/` = `ecgfilter, baseline, ecgpeaks, pacing, noise`
+  (+ the extended `wander`).
+- **Deviations from the stage text:**
+  - **Pure-array, class-decoupled signatures.** Every function takes plain
+    arrays / a name-keyed `leads` dict + explicit params (defaulted to the
+    `Annoparams` defaults) and returns arrays/dicts. Indices are **0-based**
+    (goldens are 1-based; tests bridge with `+1`). The class glue — `ECG12.filter`,
+    `VCG.remove_pacer_spikes`/`baseline_shift`, `Annoparams.*_samp` — is Stage 5.
+  - **Three distinct 12-lead orderings** handled via name-keyed dicts:
+    `ecgfilter`/`baseline_shift_hfs` stack `avR,avF,avL`; `noise_test` builds its
+    arrays `avR,avL,avF`; the `ECG12` *fieldnames* order used by
+    `find_and_interpolate...`/`missing_leads` is **`avF,avL,avR`** (the real
+    `ECG12.m` property order — not the `avR,avF,avL` initially assumed).
+  - **`wander_remove` extended** with the MATLAB `n==0` auto-level branch
+    (`n=ceil(log2((freq/2)/(hr/60)))`, needs `freq`/`hr`). Its 3rd return stays
+    `max_lvl` (Stage-2 golden parity, not MATLAB's `lvl=n`); `ecgfilter` computes
+    its own reported LF level.
+  - **`noise_test`/`missing_leads` are the numeric cores** (take `leads` dict +
+    params); the ECG12-object MATLAB wrappers are Stage 5. `snr` ported as
+    `10*log10(Σsig²/Σnoise²)`; all `var` use `ddof=1` (MATLAB sample variance).
+  - **Quirks preserved + flagged** (`# MATLAB-parity`): `interpolate_pacer_spikes`
+    MF is a no-op (smoothing commented out upstream) and the 12-lead path calls
+    `pacer_mf_samp(500)` with the literal 500; the `_spike_bounds` `+1`/`-2` edge
+    offsets; `pacer_spike_removal` indexing `qrs_peak[t]` against the
+    post-NaN-removal width array (aligned only when no beats dropped).
+  - `wavelet_find_spikes` returns only locations (the widths output is discarded
+    by every caller). `find_and_interpolate...` returns `(None, None, flags)`
+    when nothing is paced (MATLAB returns `[]`), so the caller keeps the original.
+
 ---
 
 ## Stage 4 — Beat detection & annotation (heuristic + NNetV2)
@@ -514,3 +565,13 @@ its golden tests.
   tolerances + deviations logged in the Stage 2 section. Next: Stage 3 (signal
   processing — `ecgfilter`, `findpeaksecg`, pacing-spike removal, noise; builds on
   these primitives).
+- _(2026-07-04)_ **Stage 3 ✅** — signal-processing layer ported into `signal/`
+  (`ecgfilter, baseline, ecgpeaks, pacing, noise` + `wander` auto-level branch),
+  all golden-tested (112 tests total, all gates green). Functions are pure-array /
+  class-decoupled (name-keyed `leads` dicts, 0-based indices); the class glue is
+  deferred to Stage 5. New MATLAB goldens captured (`gen_goldens_stage3.m` →
+  `func_goldens_stage3.mat`, 91 fields incl. a synthetic paced case). Worst-case
+  parity 1.9e-13 (most functions bit-exact / exact index sets). Tolerances +
+  deviations (three lead orderings, `wander_remove` 3rd-return semantics, preserved
+  quirks) logged in the Stage 3 section. Next: Stage 4 (beat detection & annotation
+  — heuristic + NNetV2; builds on `deriv5`/`deriv2nd5` + Stage-3 `qrs_width_est`).
