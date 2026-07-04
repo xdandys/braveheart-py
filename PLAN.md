@@ -13,7 +13,7 @@
 | 2 | MATLAB-compat primitives + Layer-0 math utilities | ✅ |
 | 3 | Signal processing: filtering, peaks, pacing-spike, noise | ✅ |
 | 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
-| 5 | Core data classes (the OOP spine) | ⬜ |
+| 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality | ⬜ |
 | 7 | IO loaders (first pass) + format registry | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
@@ -587,6 +587,55 @@ and detected peaks to the pipeline goldens' intermediate arrays.
 **Done when:** the raw ECG → VCG → peaks → Beats spine runs headless on example
 data and matches golden intermediates.
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (192 tests, 46 new in
+`tests/core/`), `uv run mypy src` (43 files, strict), `uv run ruff check` +
+`ruff format --check`. The four value classes land in `core/` (`annoparams.py`,
+`ecg12.py`, `vcg.py`, `beats.py`), re-exported from `core/__init__.py`, all with
+**value semantics** (transforming methods return new instances). Parity vs a fresh
+`func_goldens_stage5.mat` (MATLAB R2026a classes driven end-to-end on example1):
+- **Annoparams:** all 10 `*_samp` helpers **exact** (incl. negative `shiftq_samp`,
+  the RR-in-samples `st_end_samp` with its round-half-away `.5` tie), `from_csv`
+  loads defaults, `.anno` round-trips.
+- **ECG12:** derived limb leads (III/avR/avF/avL) **exact (0)**; `filter` all 12
+  leads **1.9e-13** + `highpass_lvl_min` exact; `medianbeat` **2.2e-16**.
+- **VCG:** Kors X/Y/Z/VM **2.2e-16**; `peaks` **exact**; `baseline_shift`
+  (sgolay `shift_onelead`) **2.2e-16**; `ecg` inverse (`pinv`) **1.3e-15**;
+  `stretch_x` (not-a-knot spline) **2.1e-13**; `medianbeat` med/beatsig
+  **2.2e-16**; `remove_pacer_spikes` (NaN-blank + `fillmissing` linear) X/Y/Z/VM
+  **≤2.2e-16**, endspikes exact.
+- **Beats:** multi-beat heuristic `annotate` (Q/QRS/S/T/Tend), `beatmatrix`,
+  `medianloc` (startb/endb/qonb/qoffb/toffb), `find_outliers` (`row(Q)|row(RT)`),
+  `find_pvcs` (2-of-3 vote), `fixTend`, and the single-beat **NNetV2** median
+  re-annotation (Q/S/T/Tend) all reproduce the golden indices **exactly**.
+- **Integration spine** (`test_spine.py`): raw ECG → `VCG.from_ecg` → `peaks` →
+  `Beats.annotate` → `medianloc` → median `VCG`/`ECG12` → NNetV2 reproduces the
+  golden intermediates headless.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage5.m` →
+  `reference/func_goldens_stage5.mat` (57 fields, R2026a); `conftest.py` gains a
+  `func_goldens_stage5` fixture + a `tests/core/conftest.py` building the spine once.
+- **Deviations from the stage text:**
+  - **0-based internal indexing** (Stage-3/4 discipline): all fiducials stored
+    0-based; the 1-based `nnet_median_annotate_v2` output is converted on ingest
+    (−1); `medianloc`'s 0-based `startb`/`endb` are lifted to
+    `math.medianbeat`'s 1-based convention inside `VCG`/`ECG12.medianbeat` (+1).
+    Tests bridge with `±1`. Flagged at each seam.
+  - **`VM` recompute sentinel:** an empty `VM` field means "recompute from
+    X/Y/Z" (every constructor path); `remove_pacer_spikes`/`mask`/`crop` pass an
+    explicit `VM` so MATLAB's independent gap-fill of VM (≠ `sqrt(X²+Y²+Z²)`) is
+    preserved. Flagged `# MATLAB-parity`.
+  - **`fillmissing('linear')`** ported as `scipy.interp1d(..., fill_value=
+    'extrapolate')` (MATLAB's default `EndValues='extrap'` for the linear method).
+  - **Value semantics via frozen dataclasses** + `dataclasses.replace`; leads
+    stored name-keyed so the three conflicting Stage-3 lead orderings resolve by
+    key, never position.
+  - **`ECG12.filter` naming inversion** carried through: `aps.lowpass` drives the
+    HF-denoise pass, `aps.highpass` the LF baseline-wander pass (per `ecgfilter`).
+  - **`septum` and the V1 net not ported** (`median_reanno_method='NNet'` raises
+    `NotImplementedError`, consistent with Stage 4a); the MUSE-XML `VCG`/`ECG12`
+    file constructors and `ECG12.write` are deferred to Stage 7.
+  - **`sgolay`/`pinv`/`matlab_round`** quirks + the 0↔1-based seams carry
+    docstrings + `# MATLAB-parity` markers.
+
 ---
 
 ## Stage 6 — GEH & morphology calculation modules + Quality
@@ -809,3 +858,18 @@ its golden tests.
   NaN-fiducial paths stay flagged + untested (clean-sinus example). Stage-4 status
   row flipped to ✅. Next: **Stage 5** — core data classes (`Annoparams`, `ECG12`,
   `VCG`, `Beats`), which wrap these Stage-4 pure functions.
+- _(2026-07-04)_ **Stage 5 ✅ — the OOP spine.** The four value classes
+  (`Annoparams`, `ECG12`, `VCG`, `Beats` → `core/`) wire the Stage 2-4 pure
+  functions into the object graph, all golden-gated (192 tests total, 46 new; all
+  gates green). Value semantics throughout (methods return new instances); leads
+  name-keyed to reconcile the three Stage-3 orderings. New MATLAB golden captured
+  (`gen_goldens_stage5.m` → `func_goldens_stage5.mat`, 57 fields, R2026a) by
+  driving the real MATLAB classes end-to-end on example1. Parity: index outputs
+  **exact**; float paths ≤ 2e-13 (Kors/baseline/median **2.2e-16**, filter
+  1.9e-13, `pinv` inverse 1.3e-15, spline stretch 2.1e-13, fillmissing ≤2.2e-16).
+  Confirmed decisions honoured: fresh golden captured (trial deadline), value
+  semantics. Deviations logged in the Stage 5 section (0-based internal indexing
+  with flagged 1-based seams at `nnet`/`math.medianbeat`; `VM` recompute
+  sentinel + explicit-VM pacer path; `fillmissing`→`interp1d` extrapolate;
+  `septum`/V1/MUSE-XML-loaders/`write` deferred). Next: **Stage 6** — GEH &
+  morphology metric modules + Quality (consume `VCG`/`Beats`/`ECG12`).
