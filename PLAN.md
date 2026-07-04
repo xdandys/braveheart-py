@@ -14,7 +14,7 @@
 | 3 | Signal processing: filtering, peaks, pacing-spike, noise | ✅ |
 | 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
 | 5 | Core data classes (the OOP spine) | ✅ |
-| 6 | GEH & morphology calculation modules + Quality | ⬜ |
+| 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ⬜ |
 | 7 | IO loaders (first pass) + format registry | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
@@ -640,28 +640,84 @@ data and matches golden intermediates.
 
 ## Stage 6 — GEH & morphology calculation modules + Quality
 
-**Goal:** the clinical metric outputs (85 GEH + 215 lead-morph + 42 VCG-morph).
+**Goal:** the clinical metric outputs (85 GEH + 215 lead-morph + 42 VCG-morph),
+plus beat stats, quality, and reference ranges.
 
-- **GEH:** `GEH_calculations` (SAI QRST via `saiqrst`, area/peak vectors via
+This stage is the **largest in the plan** — ~3,575 lines of MATLAB across 20
+new functions (four Stage-2 leaf utilities — `dihedral`, `loop_rotation_dir`,
+`mean_vector_leadmorph`, `ecg_axis` — are already ported), roughly **double**
+Stage 4. Following the Stage-4 precedent it is built in **four independently
+golden-gated substages** rather than one session. Keep the established
+discipline: pure-array where practical, `VCG`/`Beats`/`ECG12` inputs from the
+Stage-5 classes, per-function golden tests at a documented `max|Δ|`, and the
+try/catch→NaN resilience preserved.
+
+**Golden oracle — mixed availability (read before starting):**
+- The **three metric modules** already have goldens for all 4 examples in
+  `pipeline_example{1..4}.mat` (85 `geh` + 215 `lead_morph` + 42 `vcg_morph`
+  fields), and those files also carry the required inputs (`median_X/Y/Z/VM`,
+  `fid_Q/QRS/S/T/Tend`). So **6a/6b/6c need no new MATLAB capture** — feed the
+  golden median beats + fiducials in and diff the metric structs.
+- `Beat_Stats`, `HRV_Calc`, `Quality`/`Qualparams` (incl. the logistic-regression
+  good-quality probability), and `NormalVals`/`AbnormalVals`/`normal_ranges` are
+  **not** in any existing golden. **6d requires a new
+  `gen_goldens_stage6.m` → `reference/func_goldens_stage6.mat` capture**,
+  authored **while the MATLAB trial license lasts** (live deadline — see memory),
+  with a `func_goldens_stage6` fixture added to `conftest.py`. Author this
+  capture early (it is independent of the port code) so 6d is unblocked.
+
+Populates `metrics/`.
+
+### Stage 6a — GEH + VCG_Calc — existing golden, lowest risk, do first
+
+- `GEH_calculations` (SAI QRST via `saiqrst`, area/peak vectors via
   `mean_vector`/`max_vector`/`shift_xyz`, spatial angles, speeds via
-  `min_max_locs`, VTIs via `vm_integral`), `VCG_Calc` (wraps GEH + `curve_length`
-  loop lengths + `baseline_voltage` + `tpeak_loc`).
-- **VCG-loop morphology:** `VCG_Morphology`, `tcrt` (+ `svd_8lead`,
-  `tcrt_width_est`), `svd_twave` (TMD/TWR), `plane_svd` (planarity; loop area/
-  perimeter via **shapely** replacing MATLAB `polyshape`), `dihedral`,
-  `loop_rotation_dir`.
-- **Lead morphology:** `Lead_Morphology`, `rs_values`, `twave_values`,
-  `mean_vector_leadmorph`, `ecg_axis`.
-- **Stats & quality:** `Beat_Stats` (+ `HRV_Calc`), `Quality` (+ `Qualparams`,
-  incl. the logistic-regression good-quality probability), `NormalVals`/
-  `AbnormalVals`/`normal_ranges` (reference ranges — lower priority within stage).
-- **`module_output`** — the try/catch dispatcher building the three result
-  modules with `.allnan()` fallbacks.
+  `min_max_locs`, VTIs via `vm_integral`), `VCG_Calc` (wraps GEH +
+  `curve_length` loop lengths + `baseline_voltage` + `tpeak_loc`). All Stage-2
+  leaf-math deps are already ported.
 
-**Validate against:** `pipeline_example{1..4}.mat` — the full 85+215+42 metric
-sets, fed the golden median beats + fiducials as input.
-**Done when:** all three metric modules reproduce the pipeline goldens within
-tolerance for all 4 example ECGs.
+**Validate against:** `pipeline_example{1..4}.mat` `.geh` (85 metrics).
+**Done when:** GEH reproduces the pipeline goldens for all 4 example ECGs.
+
+### Stage 6b — VCG-loop morphology — existing golden, highest algorithmic risk
+
+- `VCG_Morphology`, `tcrt` (+ `svd_8lead`, `tcrt_width_est`), `svd_twave`
+  (TMD/TWR), `plane_svd` (planarity; loop area/perimeter via **shapely**
+  replacing MATLAB `polyshape`). `dihedral`/`loop_rotation_dir` overlays are
+  Stage-2 (already ported). Watch the SVD sign conventions (reuse `svd_canon`)
+  and the shapely-vs-`polyshape` area/perimeter parity.
+
+**Validate against:** `pipeline_example{1..4}.mat` `.vcg_morph` (42 metrics).
+**Done when:** VCG-morphology reproduces the pipeline goldens for all 4 ECGs.
+
+### Stage 6c — Lead morphology — existing golden, largest single cluster
+
+- `Lead_Morphology` (565 lines), `rs_values`, `twave_values`. Uses the
+  already-ported `mean_vector_leadmorph`/`ecg_axis`.
+
+**Validate against:** `pipeline_example{1..4}.mat` `.lead_morph` (215 metrics).
+**Done when:** lead-morphology reproduces the pipeline goldens for all 4 ECGs.
+
+### Stage 6d — Beat stats + Quality + reference ranges — needs new golden
+
+- **Stats:** `Beat_Stats` (+ `HRV_Calc`).
+- **Quality:** `Quality` (+ `Qualparams`, incl. the logistic-regression
+  good-quality probability).
+- **Reference ranges:** `NormalVals`/`AbnormalVals`/`normal_ranges`
+  (lower priority within the substage).
+- **`module_output`** — the try/catch dispatcher building the three metric
+  modules with `.allnan()` fallbacks; lands here to tie the substages together.
+
+**Golden prerequisite:** author `gen_goldens_stage6.m` →
+`func_goldens_stage6.mat` first (trial deadline) + `conftest.py` fixture.
+**Validate against:** `func_goldens_stage6.mat` stats/quality/reference-range
+vectors. **Done when:** `Beat_Stats`, `HRV_Calc`, `Quality`, and the reference
+ranges match their goldens, and `module_output` assembles the three modules
+with NaN fallbacks.
+
+**Stage 6 done when:** all four substages are green — GEH, VCG-morphology, and
+lead-morphology reproduce `pipeline_example{1..4}.mat` within tolerance, and
+beat stats / quality / reference ranges match the new `func_goldens_stage6.mat`.
 
 ---
 
@@ -873,3 +929,18 @@ its golden tests.
   sentinel + explicit-VM pacer path; `fillmissing`→`interp1d` extrapolate;
   `septum`/V1/MUSE-XML-loaders/`write` deferred). Next: **Stage 6** — GEH &
   morphology metric modules + Quality (consume `VCG`/`Beats`/`ECG12`).
+- _(2026-07-04)_ **Stage 6 substaged (6a/6b/6c/6d)** after a feasibility
+  judgement. Rationale: it is the largest stage in the plan — ~3,575 lines of
+  MATLAB across 20 new functions (four leaf utils already ported in Stage 2),
+  roughly double Stage 4, spanning four separable subsystems. Golden oracle is
+  **mixed**: the three metric modules (85 GEH + 215 lead-morph + 42 VCG-morph)
+  already have goldens for all 4 examples in `pipeline_example{1..4}.mat` (with
+  the median-beat + fiducial inputs), so **6a** (GEH + `VCG_Calc`), **6b**
+  (VCG-loop morphology — SVD/planarity/TCRT, highest algorithmic risk), and
+  **6c** (lead morphology — the 565-line `Lead_Morphology` cluster) need no new
+  capture; but **6d** (`Beat_Stats`/`HRV_Calc`/`Quality`/`Qualparams` +
+  `NormalVals`/`AbnormalVals`/`normal_ranges` + `module_output`) is uncaptured
+  and requires a new `gen_goldens_stage6.m` → `func_goldens_stage6.mat` run
+  **while the MATLAB trial license lasts** (live deadline). Do 6a first
+  (lowest risk); author the 6d golden capture early since it is independent of
+  the port code. Per-substage gates recorded in the Stage 6 section.
