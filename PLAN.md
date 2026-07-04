@@ -403,6 +403,35 @@ port.
 Q=23/S=73/T=195/Tend=247, `sum_se`). **Done when:** V2 re-annotation reproduces
 the golden fiducials exactly and `sum_se`/scores within tolerance.
 
+**✅ Done (2026-07-04).** All gates green: `uv run pytest` (119 tests, 7 new
+`@pytest.mark.golden` in `tests/annotate/`), `uv run mypy src` (36 files, strict),
+`uv run ruff check` + `ruff format --check`. Achieved parity vs `nn_v2_example1.mat`:
+fiducials **exact** (Q=23/S=73/T=195/Tend=247), `flag`/`nan_count` exact;
+`signal_filt` **1.8e-15**, `sig_norm` likewise; `scores` **1.25e-6** (net emits
+float32); `sum_se` **1.2e-6**.
+- **Module home:** `annotate/nnet.py` — `nnet_median_annotate_v2` (top level),
+  `viterbi_decode`, `extract_fiducial_points`, plus a frozen `NNetV2Annotation`
+  dataclass return; re-exported from `annotate/__init__.py`.
+- **Deviations from the feasibility source (`nnet_infer.py`):**
+  - **Reuses sanctioned Stage-2/3 primitives** instead of the inline copies:
+    `braveheart.math.curves.resamp_loc` and `braveheart.signal.resample.resample`
+    (the `hz != 500` remap/resample branch; untested by this 500 Hz golden but
+    load-bearing, flagged in place).
+  - **ONNX session created once and cached** via a module-level `@functools.cache`
+    loader keyed on the net filename (was per-call). Net path resolves through
+    `data.net_path()` + `importlib.resources.as_file`; no hardcoded path.
+  - **Return type is a typed dataclass** (`NNetV2Annotation`) not the feasibility
+    `dict`, for mypy-strict cleanliness. Fields: the MATLAB tuple
+    (`Q,S,T,Tend,flag,nan_count,sum_se`) + `scores,signal_filt,sig_norm`.
+  - **T-peak search made MATLAB-faithful:** `find(signal == max(signal(S+1:Tend)))(1)`
+    — first *global* sample equal to the window max, not the in-window argmax the
+    feasibility port used (identical on this golden; matters for ties elsewhere).
+    Flagged `# MATLAB-parity`.
+  - `nan_count` follows MATLAB's incremental logic (per-flag + T-peak branch).
+  - ORT's benign fixed-batch-dim shape warning silenced via
+    `SessionOptions.log_severity_level = 3` (outputs unaffected).
+  - `debug`/`plot_scores` path not ported (GUI-only → Stage 9); V1 not ported.
+
 ### Stage 4b — Heuristic annotator — needs `gen_goldens_stage4.m` first
 
 - `annoMF`, `autoMFannotate`, and the wave-boundary primitives `waveStart2`,
@@ -655,3 +684,13 @@ its golden tests.
   with `pvc_stats` likely carried into Stage 5 due to `Beats`-class coupling
   (`beatsig`/`beatmatrix`/`norm_corr_matrix`/`rmse_matrix`). Golden prerequisite +
   per-substage gates recorded in the Stage 4 section.
+- _(2026-07-04)_ **Stage 4a ✅** — NNetV2 annotation path relocated into
+  `annotate/nnet.py` (from feasibility `nnet_infer.py`), house-styled + typed +
+  golden-gated (119 tests total, 7 new; all gates green). Fiducials **exact** vs
+  `nn_v2_example1.mat`; worst float parity 1.25e-6 (float32 net scores). Reuses the
+  ported `resamp_loc`/`resample` primitives; single cached ONNX session via
+  `data.net_path()`; typed `NNetV2Annotation` dataclass return; T-peak search made
+  MATLAB-faithful (global find, not in-window argmax). Deviations logged in the
+  Stage 4a section. Stage-4 status row stays ⬜ until 4b/4c land. Next: **4b** —
+  author `gen_goldens_stage4.m` (while the MATLAB trial lasts) then the Energy-path
+  heuristic annotator.
