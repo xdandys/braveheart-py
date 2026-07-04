@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "braveheart"
+version = "0.1.0"
+description = "Python port of BraveHeart — ECG/VCG analysis (GEH, lead & VCG-loop morphology)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "BraveHeart Python port" }]
+keywords = ["ECG", "VCG", "electrocardiography", "GEH", "vectorcardiography"]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "PyWavelets>=1.6",
+    "onnxruntime>=1.18",
+    "pyedflib>=0.1.38",
+    "shapely>=2.0",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6", "pyqtgraph"]
+
+[project.scripts]
+braveheart = "braveheart.cli:main"
+
+# Dev tooling as a PEP 735 dependency group — installed by default on `uv sync`.
+[dependency-groups]
+dev = ["pytest>=8.0", "pytest-cov", "ruff", "mypy"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/braveheart"]
+# The vendored data/ assets (ONNX net + preset CSVs) live inside the package and
+# are picked up automatically; list them as artifacts so no VCS-ignore rule can
+# accidentally drop the binary net from the wheel.
+artifacts = ["src/braveheart/data/*.onnx", "src/braveheart/data/*.csv"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["src", "tests"]
+# The port itself lives in src/ + tests/. The upstream MATLAB reference and the
+# not-yet-migrated feasibility code are out of scope until their stages land.
+extend-exclude = ["original", "port_feasibility"]
+
+[tool.ruff.lint]
+# Sensible default set: pyflakes, pycodestyle, isort, pyupgrade, bugbear.
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+# scientific deps ship without type stubs (used once src imports them, from Stage 2)
+[[tool.mypy.overrides]]
+module = ["scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+# Add the repo root to sys.path so `from tests.golden import ...` resolves.
+pythonpath = ["."]
+markers = [
+    "golden: parity test comparing a ported unit against its MATLAB golden vector",
+]
+
+[tool.coverage.run]
+source = ["braveheart"]
+branch = true

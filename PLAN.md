@@ -1,0 +1,468 @@
+# BraveHeart MATLAB → Python Port — Staged Implementation Plan
+
+> **This is the master, living plan.** I keep it updated as implementation
+> progresses — checking off stages, recording deviations, and noting validation
+> results as each stage lands. **Every new implementation session starts by
+> re-reading this file to recover state.** See `CLAUDE.md` for orientation.
+
+**Status legend:** ⬜ not started · 🟨 in progress · ✅ done
+
+| Stage | Title | Status |
+|---|---|---|
+| 1 | Project scaffolding & infrastructure | ✅ |
+| 2 | MATLAB-compat primitives + Layer-0 math utilities | ⬜ |
+| 3 | Signal processing: filtering, peaks, pacing-spike, noise | ⬜ |
+| 4 | Beat detection & annotation (heuristic + NNetV2) | ⬜ |
+| 5 | Core data classes (the OOP spine) | ⬜ |
+| 6 | GEH & morphology calculation modules + Quality | ⬜ |
+| 7 | IO loaders (first pass) + format registry | ⬜ |
+| 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
+| 9 | GUI (PySide6), built in substages | ⬜ |
+
+---
+
+## Context
+
+**Why this project exists.** BraveHeart (BIVectors/BRAVEHEART, GPL-3) is a
+MATLAB tool for electrocardiographic (ECG) and vectorcardiographic (VCG)
+analysis — it computes Global Electrical Heterogeneity (GEH), lead morphology,
+and VCG-loop morphology metrics from 12-lead ECGs. We are porting it to Python
+to remove the MATLAB + toolbox licensing dependency (Signal Processing, Deep
+Learning, Wavelet, Parallel Computing toolboxes) and to get a faster, freely
+distributable, scriptable library + CLI + GUI.
+
+**What's already done (feasibility phase — complete).** See `port_feasibility/`:
+- **No numerical blocker.** All 16 "risky" MATLAB functions (the entire Wavelet
+  Toolbox layer — `wden`'s proprietary `'mln'` rescaling, `modwt`/`imodwt`,
+  Morse `cwt`, plus `fsst`, `resample`, `svd`, `findpeaks`, `sgolay`, …) were
+  ported to pure numpy/scipy/pywt and **verified to machine precision** against
+  MATLAB golden vectors. Ported modules live in `port_feasibility/python/compat/`.
+- **The neural network is solved.** The default median-beat re-annotation net
+  (**NNetV2**) was exported from MATLAB to **ONNX (opset 13)** and reproduces
+  end-to-end in pure Python (fiducials bit-exact, 100 % per-sample class
+  agreement). Runtime is **ONNX Runtime only** — no PyTorch, no retraining. The
+  full V2 path (resample→butter LPF→z-score→ONNX→Viterbi→fiducial extraction) is
+  ported in `port_feasibility/python/nnet_infer.py`.
+- **Golden oracle captured.** MATLAB-locked artifacts (unrecoverable after the
+  trial license expires) are saved as scipy-readable `.mat`: the two ONNX nets,
+  55 per-function I/O vectors (`reference/func_goldens.mat`), and full-pipeline
+  outputs for 4 example ECGs (`reference/pipeline_example{1..4}.mat` — 85 GEH +
+  215 lead-morphology + 42 VCG-morphology metrics each). These are our
+  regression oracle for the whole port and must be preserved.
+
+**Decisions for this port (confirmed with user):**
+- **V2 neural net only.** V1 (`MedianAnnoNet`, FSST-based) is deprecated and
+  dropped. This lets us skip the FSST layer (`fsst_compat.py`) entirely.
+- **GUI:** PySide6 (Qt) + embedded matplotlib for 2D plots + pyqtgraph/VisPy for
+  interactive 3D VCG loops and draggable fiducials. Built last, in substages.
+- **IO first pass:** only the simple loaders — BraveHeart native `.mat`,
+  unformatted text, generic CSV, PhysioNet CSV — plus **EDF** (via `pyedflib`).
+  WFDB/DICOM/MUSE-XML and all proprietary vendor formats (Philips XML, SCP-ECG/
+  BioSig, MFER, …) are **deferred** to a later optional pass.
+- **Python 3.12+**, managed with **uv**.
+
+**Intended outcome.** A pip-installable Python package `braveheart` exposing (a)
+a headless analysis library mirroring the MATLAB class structure, (b) a `braveheart`
+CLI / batch runner, and (c) a PySide6 GUI — with a golden-based regression suite
+proving numerical parity with the MATLAB original at every stage.
+
+---
+
+## Guiding principles (apply to every stage)
+
+1. **Golden-driven parity.** Each ported unit is validated against its MATLAB
+   golden (`port_feasibility/reference/*.mat`) with an explicit `max|Δ|`
+   tolerance, wired into pytest. No unit is "done" until its golden test passes.
+2. **Reuse the feasibility work.** The feasibility `compat/` modules and
+   `nnet_infer.py` are validated assets — port them into their natural
+   subpackage (`math/`, `signal/`, …), not a `compat/` bucket. You may rename,
+   re-signature, split, merge, type, and re-document freely; what must stay
+   invariant is the *algorithm*. Deviate from the original algorithm only with a
+   good reason, logged in the change log, and only if the golden parity test
+   still passes. Every ported unit keeps a golden test at a documented `max|Δ|`.
+6. **Flag MATLAB-parity quirks in place.** Some ported code deliberately
+   reproduces a MATLAB numerical quirk (hazen quantile, SVD sign
+   canonicalization, `filtfilt` padlen, `wden` `'mln'` factor, not-a-knot
+   spline, `modwt` filter scaling, `findpeaks` greedy-by-height). Since these no
+   longer live in a dedicated `compat/` folder, each such unit must carry a
+   docstring explaining the quirk **and** a one-line marker comment
+   `# MATLAB-parity: do not change without re-running the golden` so a later
+   cleanup pass doesn't "simplify" it away.
+3. **Mind 1-based indexing.** MATLAB is 1-indexed; fiducial math uses load-bearing
+   offsets (`qend = S-(Q-1)`, `1000/hz` sample-time, `+1` in fiducial extraction).
+   Centralize index conventions and test them.
+4. **Layered bottom-up build.** Follow the dependency layers (leaf utils →
+   signal → annotation → classes → morphology → orchestration → GUI) so every
+   stage only depends on already-tested code.
+5. **Preserve resilience semantics.** MATLAB wraps each metric/module in
+   try/catch → NaN. Replicate this (per-metric NaN fallback, `.allnan()`
+   constructors) so one bad computation never aborts a batch.
+
+---
+
+## Package layout (deliberately NOT the original's flat 204-file directory)
+
+The MATLAB source dumps every `.m` file into one directory. The port must be
+organized into logical subpackages by responsibility. Target tree:
+
+```
+src/braveheart/
+├── __init__.py
+├── cli.py                 # CLI entry point (Stage 8)
+├── data/                  # packaged non-code assets: *.onnx nets, preset CSVs
+├── math/                  # leaf math utils (Stage 2): geometry, vectors,
+│                          #   transforms (kors/dower/ecgtransform), derivatives,
+│                          #   curve_length, saiqrst, mean/max_vector, medianbeat …
+│                          #   incl. MATLAB-parity primitives deriv5/deriv2nd5,
+│                          #   interp1_spline, matlab_quantile, svd_canon,
+│                          #   sgolay, polyfit
+├── signal/                # filtering, peaks, pacing-spike, noise (Stage 3)
+│                          #   ecgfilter, findpeaksecg, qrs_width_est,
+│                          #   pacing spike removal, noise_test, missing_leads
+│                          #   incl. MATLAB-parity primitives wander_remove,
+│                          #   modwt/imodwt, wden_modwt, findpeaks, findpeakswavelet,
+│                          #   resample_matlab, cwt_morse, medfilt1
+├── annotate/              # beat detection & annotation (Stage 4)
+│                          #   heuristic (annoMF, autoMFannotate, wave*, energyoff,
+│                          #   findT*), nnet (NNetV2 ONNX path), median beat build,
+│                          #   outlier/pvc
+├── core/                  # value classes (Stage 5): annoparams, ecg12, vcg, beats
+├── metrics/               # GEH & morphology (Stage 6): geh_calculations, vcg_calc,
+│                          #   vcg_morphology, lead_morphology, tcrt, svd_twave,
+│                          #   plane_svd, beat_stats, hrv, quality, qualparams,
+│                          #   normal/abnormal vals, module_output
+├── io/                    # loaders + format registry (Stage 7): registry,
+│                          #   loaders/{braveheart_mat, unformatted, generic_csv,
+│                          #   physionet_csv, edf}, lead reconstruction
+├── pipeline/              # batch_calc orchestrator + batch runner (Stage 8)
+└── gui/                   # PySide6 app, substaged (Stage 9): app, views/, dialogs/,
+                           #   widgets/ (embedded matplotlib + pyqtgraph)
+tests/                     # mirrors the package; golden-based regression suite
+```
+
+Rules: no module lives at the top level except `cli.py`/`__init__.py`; each
+subpackage has its own `__init__.py` exposing a clean public API; tests mirror
+the source tree (`tests/math/`, `tests/signal/`, `tests/metrics/`, …). Every
+stage below names the subpackage it populates.
+
+## Stage 1 — Project scaffolding & infrastructure
+
+**Goal:** a professional, empty-but-runnable Python project with the subpackage
+skeleton above in place. No BraveHeart logic yet beyond migrating the validated
+feasibility assets.
+
+- **uv project**, `src/` layout: `src/braveheart/` (package), `tests/`,
+  `pyproject.toml` (PEP 621 metadata, `requires-python = ">=3.12"`).
+- **Subpackage skeleton** created empty per the layout above (`compat/`, `math/`,
+  `signal/`, `annotate/`, `core/`, `metrics/`, `io/`, `pipeline/`, `gui/`, each
+  with `__init__.py`), with `tests/` mirroring it.
+- **Runtime deps:** numpy, scipy, PyWavelets, onnxruntime, pyedflib, shapely
+  (for `plane_svd` loop area/perimeter). **Dev deps:** pytest, pytest-cov, ruff,
+  mypy. GUI deps (PySide6, pyqtgraph) added later as an optional extra
+  `[project.optional-dependencies] gui`.
+- **Tooling config** in `pyproject.toml`: ruff (lint + format), mypy (typed
+  package), pytest (test discovery + markers), coverage.
+- **Console entry point:** `braveheart = "braveheart.cli:main"` (stub for now).
+- **Package data:** vendor the two `.onnx` nets into `src/braveheart/data/` and
+  load via `importlib.resources`. Vendor the annotation/quality preset CSVs
+  (`Annoparams.csv`, `Qualparams.csv`, presets) as package data too.
+- **Golden test harness:** `tests/conftest.py` fixtures that locate and
+  `scipy.io.loadmat` the goldens from `port_feasibility/reference/`, plus an
+  `assert_close(actual, expected, tol)` helper reporting `max|Δ|`. Copy or
+  reference the golden `.mat` files into the test tree so tests run offline.
+- **CI:** GitHub Actions workflow (lint + type-check + test on 3.12/3.13).
+- **Docs:** create `PLAN.md` (this plan) and `CLAUDE.md` (project orientation +
+  pointer to `PLAN.md`) at the project root; a short `README.md`.
+
+**Done when:** `uv sync` works; `uv run pytest`, `uv run ruff check`, and
+`uv run mypy` all run green on an empty suite; the ONNX nets load from package
+data; `braveheart --help` prints.
+
+**✅ Done (2026-07-04).** All gates green on Python 3.12.13 (venv provisioned by
+uv from the `.python-version` pin): `uv sync` (23 pkgs), `uv run ruff check`,
+`uv run ruff format --check`, `uv run mypy src` (12 files, strict), `uv run pytest`
+(17 smoke tests pass), `braveheart --help`/`--version`. Wheel builds and bundles
+the net + CSVs.
+- **Layout built:** `src/braveheart/` package + 8 empty subpackages
+  (`math/ signal/ annotate/ core/ metrics/ io/ pipeline/ gui/`), `cli.py`
+  stub, `data/` with `net_path()`/`preset_path()` `importlib.resources` accessors.
+  `tests/` mirrors the tree (`tests/golden.py` = `load_golden` + `assert_close`
+  `max|Δ|` helper; `conftest.py` fixtures; `test_smoke.py`).
+- **Vendored data** → `src/braveheart/data/`: `MedianAnnoNetV2.onnx` + 8 preset
+  CSVs (`Annoparams`, `Qualparams`, `ecg_formats`, `generic_csv_params`,
+  `quality_presets`, `search_presets`, `transform_mats`, `batch_settings`).
+- **Tooling:** hatchling build backend; ruff (E,F,I,UP,B) with
+  `extend-exclude = [original, port_feasibility]`; mypy strict with
+  `ignore_missing_imports` overrides for scipy/onnxruntime/pyedflib/shapely/pywt;
+  pytest `pythonpath=["."]` + `golden` marker; dev deps as a PEP 735
+  `[dependency-groups]` (installed by default on `uv sync`). CI on 3.12/3.13.
+- **Deviations from the stage text:**
+  - **V2 net only** vendored (not "the two nets") — V1 is dropped; it stays as an
+    unpackaged reference in `port_feasibility/artifacts/`.
+  - Goldens **referenced in place** from `port_feasibility/reference/` via
+    `tests/golden.py` (no ~2.9 MB copy into `tests/`).
+  - Data assets bundle automatically because `data/` is inside the package; listed
+    under `[tool.hatch.build.targets.wheel] artifacts` (an initial `force-include`
+    caused duplicate-path build failures and was removed).
+  - `git init` done (branch `main`); **no commits** made.
+  - `mypy src` (not bare `mypy`) is the type gate — `src`-only checking.
+
+---
+
+## Stage 2 — MATLAB-compat primitives + Layer-0 math utilities
+
+**Goal:** the reusable numerical bedrock everything else calls.
+
+- **Port & harden the feasibility `compat/` modules** from
+  `port_feasibility/python/compat/` into their natural subpackage (no
+  `src/braveheart/compat/` bucket — see principle #2), converting each self-test
+  into a pytest golden test. Homes (decided now to avoid later ambiguity):
+  - → **`math/`**: `deriv5`/`deriv2nd5`, `interp1_spline`, `matlab_quantile`,
+    `svd_canon`, `sgolay` + `polyfit` (from `misc_signal`).
+  - → **`signal/`**: `wander_remove`, `modwt`/`imodwt`, `wden_modwt`,
+    `findpeaks_compat`, `findpeakswavelet`, `resample_matlab`, `cwt_morse`,
+    `medfilt1` (from `misc_signal`).
+
+  You may rename/re-signature/split/merge freely; the algorithm stays
+  equivalent (deviations logged + golden still green). **Skip `fsst_compat`**
+  (V1-only). Preserve every documented gotcha as a docstring + the
+  `# MATLAB-parity` marker (principle #6) + a regression test: filtfilt padlen,
+  not-a-knot spline, hazen quantile, svd sign canonicalization, findpeaks
+  greedy-by-height, modwt filter scaling, wden `'mln'` factor.
+- **Port Layer-0 leaf math** (no internal deps): `deriv2nd5`, `curve_length`,
+  `norm_corr`, `korsmatrix`, `dowermatrix`, `ecgtransform`, `azel2xyz`,
+  `xyz2azel`, `vector`, `dihedral`, `center_of_mass`, `mirror`, `middlethird`,
+  `resamp_loc`, `shift_xyz`, `max_vector`, `mean_vector`, `mean_vector_leadmorph`,
+  `saiqrst`, `vm_integral`, `min_max_locs`, `ecg_axis`, `loop_rotation_dir`,
+  `medianbeat`. Group into `braveheart/math/` (geometry, vectors, derivatives,
+  transforms).
+
+**Validate against:** `func_goldens.mat`, `func_goldens_extra.mat`.
+**Done when:** every migrated compat module and leaf util has a passing golden
+test at its documented tolerance.
+
+---
+
+## Stage 3 — Signal processing: filtering, peaks, pacing-spike removal, noise
+
+**Goal:** raw-ECG conditioning and R-peak detection (dependency Layers 1–2).
+
+- **Filtering:** `ecgfilter` (HPF via `wander_remove` on mirrored signal +
+  `middlethird`; LPF via `wden` `'modwtsqtwolog'/'s'/'mln'`), `baseline_shift_hfs`,
+  `baseline_voltage`. Reuse Stage-2 `wander_remove`/`wden_modwt`.
+- **Peak detection:** `findpeaksecg` (dispatches to `findpeaks` or Stage-2
+  `findpeakswavelet`), `qrs_width_est` (uses `medfilt1`).
+- **Pacing-spike removal:** `find_and_interpolate_pacing_spikes_12L` (uses Morse
+  `cwt` → Stage-2 `cwt_morse`), `wavelet_find_spikes`, `pacer_spike_removal`,
+  `interpolate_pacer_spikes`, fallback `remove_pacer_spikes` (width-based).
+- **Noise:** `noise_test`, `findHighpassLvl`, `missing_leads`, `mod_z_score`,
+  `median_abs_dev` / `mean_abs_dev`.
+
+**Validate against:** `func_goldens.mat` filter/peak vectors; sanity-check filter
+output on the `Example ECGs/` raw leads.
+**Done when:** `ecgfilter`, `findpeaksecg`, and pacing-spike interpolation
+reproduce MATLAB outputs on the golden signals.
+
+---
+
+## Stage 4 — Beat detection & annotation (heuristic + NNetV2)
+
+**Goal:** turn R-peaks into fiducial points (Q, QRS, S, T, Tend).
+
+- **Heuristic annotator** (multi-beat, and median when method is `'Std'`):
+  `annoMF`, `autoMFannotate`, and the wave-boundary primitives `waveStart2`,
+  `waveStartPk`, `waveEnd2`, `waveEndPk`, `waveEnd`, `energyoff`, `findT`,
+  `findTGauss`. These build on Stage-2 `deriv5`/`deriv2nd5` and Stage-3
+  `qrs_width_est`.
+- **NNetV2 path (default):** migrate `nnet_infer.py` → `braveheart/annotate/nnet.py`
+  wrapping `nnet_median_annotateV2` (resample→500 Hz, butter 100 Hz LPF+filtfilt,
+  z-score, ONNX inference, `viterbiDecode`, `extractFiducialPoints`, T-peak
+  search, Shannon-entropy `sum_se`). Create the ONNX session once and reuse.
+  **V1 (`nnet_median_annotate`, FSST, `extract_points`) is intentionally not
+  ported.**
+- **Median-beat construction & selection:** `medianloc`, `com_or_rpeak`,
+  `median_fit` (pairwise `norm_corr`), `medianbeat` (Stage 2).
+- **Outlier / PVC handling:** `find_outliers`, `pvc_stats`, `mod_z_score`.
+
+**Validate against:** `nn_v2_example1.mat` (scores, fiducials Q=23/S=73/T=195/
+Tend=247, `sum_se`); heuristic annotator on example median beats.
+**Done when:** V2 re-annotation reproduces golden fiducials exactly and the
+heuristic annotator matches on multi-beat inputs.
+
+---
+
+## Stage 5 — Core data classes (the OOP spine)
+
+**Goal:** the value classes that the pipeline and GUI both drive. Compute methods
+only — file-loading constructors come in Stage 7.
+
+- **`Annoparams`** — dataclass of ~55 params loaded from `Annoparams.csv`
+  (defaults: Kors transform, `median_reanno_method='NNetV2'`, etc.), plus the
+  sample-conversion helpers (`QRsamp`, `RSsamp`, `STstartsamp`, `STendsamp`,
+  `MF_width_samp`, `shiftq_samp`, …). `.to_file`/`.from_file` for `.anno` sidecars.
+- **`ECG12`** — 12-lead container; derived-lead identities (`III=II-I`, etc.);
+  `filter()` → Stage-3 `ecgfilter`; `medianbeat()`; `split`/`lead`/`sample_time`.
+- **`VCG`** — Kors/Dower transform via Stage-2 `ecgtransform`; `VM=√(X²+Y²+Z²)`;
+  `peaks()` → Stage-3 `findpeaksecg`; `baseline_shift` (nested `shift_onelead`
+  via `sgolay`); `remove_pacer_spikes`; `medianbeat`; crop/stretch/mask helpers.
+- **`Beats`** — annotation container; constructor dispatches to Stage-4
+  heuristic or NNetV2 annotator; `medianloc`, `find_pvcs`, `find_outliers`,
+  `fixTend`, add/delete/shift, `beatmatrix`.
+
+**Validate against:** construct `VCG` from `ECG12` on example ECGs; compare X/Y/Z/VM
+and detected peaks to the pipeline goldens' intermediate arrays.
+**Done when:** the raw ECG → VCG → peaks → Beats spine runs headless on example
+data and matches golden intermediates.
+
+---
+
+## Stage 6 — GEH & morphology calculation modules + Quality
+
+**Goal:** the clinical metric outputs (85 GEH + 215 lead-morph + 42 VCG-morph).
+
+- **GEH:** `GEH_calculations` (SAI QRST via `saiqrst`, area/peak vectors via
+  `mean_vector`/`max_vector`/`shift_xyz`, spatial angles, speeds via
+  `min_max_locs`, VTIs via `vm_integral`), `VCG_Calc` (wraps GEH + `curve_length`
+  loop lengths + `baseline_voltage` + `tpeak_loc`).
+- **VCG-loop morphology:** `VCG_Morphology`, `tcrt` (+ `svd_8lead`,
+  `tcrt_width_est`), `svd_twave` (TMD/TWR), `plane_svd` (planarity; loop area/
+  perimeter via **shapely** replacing MATLAB `polyshape`), `dihedral`,
+  `loop_rotation_dir`.
+- **Lead morphology:** `Lead_Morphology`, `rs_values`, `twave_values`,
+  `mean_vector_leadmorph`, `ecg_axis`.
+- **Stats & quality:** `Beat_Stats` (+ `HRV_Calc`), `Quality` (+ `Qualparams`,
+  incl. the logistic-regression good-quality probability), `NormalVals`/
+  `AbnormalVals`/`normal_ranges` (reference ranges — lower priority within stage).
+- **`module_output`** — the try/catch dispatcher building the three result
+  modules with `.allnan()` fallbacks.
+
+**Validate against:** `pipeline_example{1..4}.mat` — the full 85+215+42 metric
+sets, fed the golden median beats + fiducials as input.
+**Done when:** all three metric modules reproduce the pipeline goldens within
+tolerance for all 4 example ECGs.
+
+---
+
+## Stage 7 — IO loaders (first pass) + format registry
+
+**Goal:** get real files into `ECG12`. **Scope (confirmed): simple loaders + EDF only.**
+
+- **Format registry:** port `ecg_formats.csv` handling + a loader-dispatch
+  mechanism on the `ECG12(filename, format)` constructor path. Define one clean
+  loader return contract (`hz, units, and the 8 measured leads` → limb-lead
+  reconstruction in `ECG12`).
+- **Simple loaders:** `load_braveheart_mat` (scipy), `load_unformatted`
+  (numpy.loadtxt), `load_generic_csv` (+ `read_generic_csv_params`, pandas),
+  `load_physionet_csv` (pandas), `load_ecg` (BIDMC/rdsamp columns).
+- **EDF:** `load_edf` via **pyedflib** (lead-name mapping to the 12-lead set).
+- **Deferred (explicitly out of scope this pass):** WFDB, DICOM, MUSE/Philips/
+  other XML, ISHNE, SCP-ECG/BioSig, MFER, and all proprietary binaries. Leave a
+  documented extension point + a stub table so they can be added later.
+
+**Validate against:** round-trip the `Example ECGs/` files that match these
+formats; confirm loaded leads feed cleanly into Stage-5/6.
+**Done when:** each in-scope format loads into `ECG12` and produces metrics
+matching a MATLAB-exported reference for at least one real file per format.
+
+---
+
+## Stage 8 — `batch_calc` orchestrator + CLI / batch mode
+
+**Goal:** the end-to-end headless pipeline and the `braveheart` CLI.
+
+- **`batch_calc`** — the compute orchestrator tying Stages 3–6 together: noise
+  test → raw VCG → R-peaks → pacing-spike interpolation → filter → baseline
+  shift → `Beats` annotate → PVC/outlier removal → median-beat build (VCG + 12L)
+  → NNetV2 median re-annotation → `median_fit` correlation → `Beat_Stats` →
+  `Quality`. Returns the `batchout` result bundle.
+- **Batch runner** — port `braveheart_batch`: directory scan by extension,
+  per-file try/except with error/quality accumulation, `.anno` sidecar support,
+  optional per-file `.mat`/`.anno`/figure output. Replace `parfor` with
+  `concurrent.futures`/`joblib` (`detect_num_cores` → CPU/HPC-aware worker count).
+- **Output serialization** — `AnnoResult` aggregation → CSV/XLSX via pandas
+  (header from `.labels()` + rows from `.cells()` across the result modules);
+  `errors_*` and `check_ecg_list_*` side files.
+- **CLI** — `argparse`/`typer` front end: single-file analyze, batch-folder,
+  params overrides, output format.
+
+**Validate against:** full raw-file → CSV run on `Example ECGs/`, diffed against
+`pipeline_example{1..4}.mat` end-to-end. **This is the headless MVP milestone.**
+**Done when:** `braveheart batch <folder>` produces a metrics CSV matching MATLAB
+on the example set.
+
+---
+
+## Stage 9 — GUI (PySide6), built in substages
+
+**Goal:** rebuild the desktop app on top of the finished headless library. Each
+substage is independently shippable and context-window-sized. Framework: PySide6
++ embedded matplotlib (2D) + pyqtgraph/VisPy (3D loops, draggable fiducials).
+
+- **9a — App skeleton & main window:** file open (`ecg_source_gui` equivalent),
+  12-lead display (`view_12lead_ecg`, `display_leads`), the "Calculate" driver
+  (`calc_plot`), demographics, results tables (`view_lead_morph_fig`,
+  `lead_morph_uitable`, `clear_GEH_calculations_GUI`). Widget↔`Annoparams`
+  marshalling (`push_guiparams`/`pull_guiparams`).
+- **9b — VCG loop & median-beat visualization:** `view_vcgloops`, `plot_vcg_gui`,
+  `vcg_loop_fig_GUI`, `view_xyz_ecg`, `view_median12lead_ecg`,
+  `display_medianbeats`, `plane_svd`/`loop_rotation_dir` overlays.
+- **9c — Interactive beat/annotation editing (hardest):** draggable fiducials
+  (`draggable.m` → pyqtgraph interaction), `add_beat_GUI`, `delete_beat_GUI`,
+  `update_select_beat_GUI`, `shift_annotations_GUI`, `median_offset_measure_GUI`.
+- **9d — Outlier / PVC / quality figures:** `remove_outliers_GUI`,
+  `remove_pvcs_GUI`, `outlier_figure`, `graph_outliers_pvcs`,
+  `pvc_data_visualization`, `quality_figure`, `noise_reduction_figure`,
+  `threshold_figure_gui`.
+- **9e — Stats dialogs, animation, theming, settings:** `normal_ranges`/
+  `normal_range_figure`, `polar_figures`, `geh_sensitivity`, `summary_figure`,
+  `plot_animated_VCG` (→ matplotlib FuncAnimation / pyqtgraph), annotation/quality
+  settings dialogs, dark mode / fonts.
+
+**Validate:** interactive parity is visual/manual; every GUI action must call the
+already-validated headless library (no computation logic in the GUI layer).
+**Done when:** the GUI can open a file, calculate, display all figures, edit
+annotations, and export — matching the MATLAB app's outputs.
+
+---
+
+## Verification strategy (end-to-end)
+
+- **Unit/golden tests (every stage):** pytest comparing each ported function/
+  module to its `port_feasibility/reference/*.mat` golden at a documented `max|Δ|`
+  tolerance. `uv run pytest` is the gate for every stage.
+- **Integration milestone (end of Stage 8):** run the full batch pipeline on
+  `original/Example ECGs/` and diff the metrics CSV against
+  `pipeline_example{1..4}.mat` (all 342 metrics/ECG). This proves the headless
+  port reproduces MATLAB before any GUI work.
+- **Regeneration note:** goldens can be regenerated with more signals/sampling
+  rates via `port_feasibility/matlab/gen_goldens.m` **only while the MATLAB trial
+  license lasts** — expand golden coverage early if broader validation is wanted
+  (current goldens are single-vector / example1-based for several functions).
+- **Static gates:** `ruff check`, `ruff format --check`, `mypy` in CI on 3.12/3.13.
+
+## Progress tracking
+
+This file is the living plan. As each stage completes I: update its row in the
+status table above, record the actual validation tolerances achieved, and note
+any deviation from this plan (e.g. a gotcha discovered, or a function that needed
+a different approach). A stage is not marked ✅ until `uv run pytest` is green for
+its golden tests.
+
+### Change log
+- _(2026-07-04)_ Plan created. Feasibility phase complete; implementation not yet
+  started.
+- _(2026-07-04)_ **Plan revision — no `compat/` subpackage.** Relaxed the
+  "migrate as-is" rule to "port into the natural subpackage; algorithm stays
+  equivalent (deviations logged + golden green)". The feasibility `compat/`
+  modules now land in `math/`/`signal/` (homes pinned in Stage 2) instead of a
+  dedicated bucket; MATLAB-parity quirks are flagged in place via a docstring +
+  `# MATLAB-parity` marker (new guiding principle #6). Removed the empty
+  `src/braveheart/compat/` folder created in Stage 1 (skeleton is now 8
+  subpackages). Rationale: several of these (`deriv5`, `wander_remove`,
+  `findpeakswavelet`) are BraveHeart's own domain code, not MATLAB-stdlib shims,
+  so a `compat/` name was misleading; the rest have clear homes in `math/`/`signal/`.
+- _(2026-07-04)_ **Stage 1 ✅** — uv project + subpackage skeleton + vendored data
+  (V2 net + preset CSVs) + golden test harness (`tests/golden.py`, `conftest.py`,
+  17 smoke tests). All gates green on 3.12; wheel bundles assets. Deviations logged
+  in the Stage 1 section (V2-only net, goldens referenced in place, git init/no
+  commits). Next: Stage 2 (migrate `compat/` + Layer-0 math with golden tests).
