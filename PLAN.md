@@ -18,7 +18,7 @@
 | 7 | IO loaders (first pass) + format registry | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
-| 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | 🟨 |
+| 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
 | 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
 
 **Execution order ≠ table order for the two appended stages** (added 2026-07-05
@@ -1127,8 +1127,54 @@ branch is example-sensitive). Add a `func_goldens_stage10b` fixture.
 **Done when:** every non-default option reproduces the MATLAB metrics/indices at
 the module's documented tolerance; no default-path golden regresses.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (289 tests, 45 new
+`@pytest.mark.golden` in `tests/pipeline/test_stage10b.py`), `uv run mypy src`
+(53 files, strict — **no `src/` change**, validation-only), `uv run ruff check` +
+`ruff format --check`. All five non-default options reproduce MATLAB across
+examples 1–4 at worst-case `max|Δ|`:
+- **`baseline_flag ∈ {Tend,Qon,Avg}`** — GEH **8.5e-14**, lead-morph **2.8e-14**.
+- **`origin_flag ∈ {Avg,Tend}`** — GEH **2.8e-14**.
+- **`transform_matrix_str='Dower'`** — `VCG.from_ecg` X/Y/Z/VM **4.4e-16**.
+- **`median_reanno_method='Std'`** — median-beat Q/QRS/S/T/Tend **exact (0)**.
+- **`align_flag='Rpeak'`** — `Beats.medianloc` startb/endb/qonb/qoffb/toffb
+  **exact (0)**.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage10b.m` →
+  `reference/func_goldens_stage10b.mat` (R2026a; 1×4 `data` array). Clones the
+  6c/6d skeleton: one default `batch_calc` per example, then re-calls the metric
+  drivers / re-annotates / `medianloc`s with value-class `ap` copies carrying each
+  override (a `setflag` helper). Stores the fixed median inputs (12 median leads,
+  median VCG X/Y/Z/VM, endspikes, fiducials) reused by the downstream flags, the
+  full-rhythm `bf_*` + `rhythm_VM` for `align_flag`, plus per-flag `geh_*`/`lm_*`
+  structs (85/215 fields via `obj2struct`), `dower_{X,Y,Z,VM}`, `std_*` fiducials,
+  and `rp_*` windows. `conftest.py` gains a `func_goldens_stage10b` fixture.
+- **No production code changed** — the audit was right that every branch already
+  existed; 10b is pure oracle capture + assertion. The test reuses the Stage-6a/6c
+  helper shapes (`_vcgcalc_from_golden`/`_lm_from_golden`) with a
+  `dataclasses.replace(Annoparams(), flag=…)` override.
+- **Deviations / MATLAB-parity notes:**
+  - **STend scaling seam (Std):** `batch_calc.m:290` pre-scales
+    `ap.STend = round(ap.STend*medRR/100)` before the single-beat re-annotation
+    (`Beats.m:85` then reads it as an absolute sample count); the port's
+    `Beats.annotate` uses `aps.STend` raw (`beats.py:128`). The golden stores the
+    pre-scaled `std_stend` and the test passes it in — omitting it shifts the Tend
+    window. Flagged in the golden script header + the test docstring.
+  - **`origin_flag` is GEH-only** (grep-confirmed absent from `Lead_Morphology.m`),
+    so only `geh_origin_*` is captured — no lead-morph origin variant.
+  - **Dower validated at the leaf via `VCG.from_ecg`** on the median 12L (not the
+    median VCG): median-of-transform ≠ transform-of-median, so `Kors(median 12L)`
+    is deliberately **not** cross-checked against the stored `median_X`. Dower VM
+    is recomputed from Dower X/Y/Z (self-consistent).
+  - **`align_flag` end-to-end:** the leaf `com_or_rpeak('Rpeak')` was already
+    golden-tested (Stage 4c); 10b adds the full `Beats.medianloc` window
+    (`com_or_rpeak → medianloc → shiftq/shiftt`) under Rpeak. `medianloc` reads
+    only `vcg.VM`, so the rhythm VCG is built with X/Y/Z zeros + explicit VM.
+  - **0↔1-based** bridged as elsewhere: `fid_*`/`bf_*` ingested −1; `std_*` and
+    `rp_*` outputs compared +1. Per-lead-median VM passed explicitly (never
+    recomputed).
+
 **Stage 10 done when:** both substages green — Tangent/Baseline Tend within the
 optimizer tolerance, and all five alternative options validated against MATLAB.
+**✅ Stage 10 complete (2026-07-05)** — 10a + 10b both green.
 
 ---
 
@@ -1411,3 +1457,18 @@ its golden tests.
   ≤1 sample; `TOL=1` kept as headroom on the two T-ends). Energy default unchanged;
   244 tests green, mypy/ruff clean. Details + deviations in the Stage 10a section.
   **Stage-10 status row → 🟨** (10b, the alternative-option validation, remains).
+- _(2026-07-05)_ **Stage 10b done — alternative options validated; Stage 10
+  complete.** The five non-default `Annoparams` options that every example ECG
+  left unexercised are now golden-tested against MATLAB: `baseline_flag ∈
+  {Tend,Qon,Avg}` (GEH + lead-morph), `origin_flag ∈ {Avg,Tend}` (GEH),
+  `transform_matrix_str='Dower'` (`VCG.from_ecg`), `median_reanno_method='Std'`
+  (heuristic median re-annotation), `align_flag='Rpeak'` (`Beats.medianloc`).
+  **Validation-only — no `src/` change:** the audit's claim that every branch was
+  already implemented held. New `gen_goldens_stage10b.m` → `func_goldens_stage10b.mat`
+  (R2026a, 1×4 `data` array) + `func_goldens_stage10b` fixture +
+  `tests/pipeline/test_stage10b.py` (45 golden tests). Parity across all 4 examples:
+  metrics ≤ **8.5e-14** (GEH/lead-morph), Dower **4.4e-16**, Std + Rpeak indices
+  **exact (0)**. Key seam: `batch_calc.m:290` pre-scales `STend` before the Std
+  single-beat reanno — the golden stores `std_stend` and the test passes it in.
+  289 tests green, mypy (53 files) / ruff clean. Details in the Stage 10b section.
+  **Stage-10 status row → ✅** (both substages green).
