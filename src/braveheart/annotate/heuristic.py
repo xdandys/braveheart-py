@@ -7,12 +7,17 @@ plus the wave-boundary primitives ``waveStart2.m``, ``waveStartPk.m``,
 annotator used for the full multi-beat ECG and for median re-annotation when
 ``median_reanno_method='Std'``.
 
-Only the **default** ``Tendstr='Energy'`` path is ported here: the T-peak is the
-arg-max of the VM signal in the search window and Tend comes from
+All three ``Tendstr`` methods are supported. **Energy** (the default): the T-peak
+is the arg-max of the VM signal in the search window and Tend comes from
 :func:`energyoff` (built on the already-ported :func:`~braveheart.math.deriv5`).
-The ``'baseline'``/``'tangent'`` path (``findTGauss``→``findT``→``waveFitGauss``,
-which needs MATLAB ``fminsearch``) is deferred to a Stage-4b follow-up;
-:func:`annomf` raises ``NotImplementedError`` for those methods.
+**Tangent** / **Baseline** (``findTGauss``→``findT``→``waveEnd`` + a nonlinear
+generalized-Gaussian fit): :func:`find_t_gauss` fits the T-wave with
+:func:`scipy.optimize.fmin` (Nelder-Mead, the ``fminsearch`` equivalent) and takes
+Tend where the inflection-point tangent crosses the fitted baseline (Tangent) or
+where the signal itself returns to that baseline (Baseline). Because the optimizer
+is not bit-identical to MATLAB ``fminsearch``, the Tangent/Baseline fiducials match
+the golden within a small window (``|Δ| ≤ 1 sample``), not exactly — see
+:func:`find_t_gauss`.
 
 Index convention (matching the Stage-3/Stage-4 pure-array layer): every function
 works in and returns **0-based** sample indices. The MATLAB goldens are 1-based;
@@ -21,9 +26,11 @@ returns 1-based indices — do not copy that here.) The universal MATLAB
 reconversion ``abs = local + start - 1`` becomes, for a 0-based slice
 ``sig[a:b+1]`` yielding 0-based ``loc``, simply ``abs = a + loc``.
 
-Validated against ``func_goldens_stage4.mat`` (example1 Kors VM, 500 Hz): the
+Validated against ``func_goldens_stage4.mat`` (Energy) and
+``func_goldens_stage10a.mat`` (Tangent/Baseline) — example1 Kors VM, 500 Hz: the
 end-to-end :func:`automf_annotate` fiducials (Q/QRS/S/T/Tend) and every wave
-primitive + :func:`energyoff` reproduce the MATLAB indices **exactly**.
+primitive (+ :func:`energyoff` / :func:`find_t` / :func:`wave_end` /
+:func:`find_t_gauss`) reproduce the MATLAB indices **exactly** (`max|Δ| = 0`).
 """
 
 from __future__ import annotations
@@ -32,9 +39,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import fmin
 
 from braveheart.math.derivatives import deriv2nd5, deriv5
 from braveheart.math.rounding import matlab_round
+from braveheart.math.sgolay import matlab_polyfit
 from braveheart.signal.ecgpeaks import qrs_width_est
 from braveheart.signal.peaks import findpeaks
 
@@ -228,6 +237,224 @@ def energyoff(
     return t + int(new_toff[best]) - 1
 
 
+def wave_end(fsprime: npt.NDArray[np.float64], pk: int, endw: int) -> int | None:
+    """Wave end via a Laguna-style derivative threshold (standalone ``waveEnd.m``).
+
+    Distinct from :func:`wave_end2`/:func:`wave_end_pk` (which locate the QRS/S
+    offset): this one seeds the T-end for the Tangent/Baseline path. Starting at the
+    steepest-slope location in ``[pk, endw]``, it returns the *first* point where
+    ``|fsprime|`` drops below ``dmax/k`` for a threshold ``k`` that loosens
+    (50, 25, …) until a point is found, else ``None``. 0-based; NaN-aware to skip the
+    ``deriv5`` edge NaNs, matching MATLAB ``max`` / ``find``.
+    """
+    seg = np.abs(fsprime[pk : endw + 1])
+    dmax = np.nanmax(seg)
+    x = pk + int(np.nanargmax(seg))  # abs = pk + local (0-based)
+    k = 50.0
+    while k > 1.25:
+        below = np.flatnonzero(np.abs(fsprime[x : endw + 1]) / dmax < 1.0 / k)
+        if below.size:
+            return x + int(below[0])  # find(..., 1)
+        k /= 2.0
+    return None
+
+
+def find_t(
+    fs: npt.NDArray[np.float64],
+    fsprime: npt.NDArray[np.float64],
+    fspp: npt.NDArray[np.float64],
+    baseline: npt.NDArray[np.float64],
+    startw: int,
+    endw: int,
+) -> tuple[int | None, int | None]:
+    """Find the T-wave peak and a rough T-end seed (``findT.m``).
+
+    The T-peak is the tallest positive peak of ``fs - baseline`` in ``[startw,
+    endw]`` (MATLAB ``findpeaks(..., 'SortStr', 'descend')`` → ``peaks(1)``); the
+    rough T-end is :func:`wave_end` on ``fsprime``. Returns 0-based
+    ``(t_peak, t_end)``. ``fspp`` is accepted for signature fidelity but unused (in
+    ``findT.m`` it only feeds an unused concavity variable).
+
+    Returns ``(None, None)`` when no peak is found. MATLAB-parity: ``findT.m``
+    errors on ``peaks(1)`` in that case; the upstream ``try/catch`` in the caller
+    maps the failure to NaN, so we surface it as ``None`` (untested by the clean
+    golden — no change without a golden that hits it).
+    """
+    fsc = fs[startw : endw + 1] - baseline[startw : endw + 1]
+    _, locs = findpeaks(fsc, sort_str="descend", one_based=False)
+    if not locs.size:
+        return None, None  # MATLAB-parity: no T peak (see docstring)
+    t = startw + int(locs[0])  # tallest peak; ties -> lowest index (stable descend)
+    off = wave_end(fsprime, t, endw)
+    return t, off
+
+
+def _gauss_model(
+    x_minus_t: npt.NDArray[np.float64], f: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """Generalized (super-)Gaussian ``a * exp(-((x-T)/f3^2)^b)`` (``f = [a, b, f3]``).
+
+    The effective width is ``f3^2`` (always squared → non-negative), matching
+    ``findTGauss.m``/``waveFitGauss.m``.
+    """
+    # MATLAB-parity: MATLAB evaluates 0^(negative exponent) -> Inf -> exp(-Inf) -> 0
+    # silently while fminsearch probes; numpy warns. Suppress to match (the Inf/NaN
+    # simply yields a large residual the optimizer walks away from).
+    with np.errstate(divide="ignore", invalid="ignore"):
+        model: npt.NDArray[np.float64] = f[0] * np.exp(
+            -((x_minus_t / f[2] ** 2) ** f[1])
+        )
+    return model
+
+
+def _wave_fit_gauss(
+    fs: npt.NDArray[np.float64],
+    baseline: npt.NDArray[np.float64],
+    peak: int,
+    endw: int,
+) -> npt.NDArray[np.float64]:
+    """Fit a generalized Gaussian to the T-wave via Nelder-Mead (``waveFitGauss.m``).
+
+    Fits ``fs - baseline`` over ``[peak, endw]`` with the :func:`_gauss_model`,
+    returning the parameter vector ``[a, b, f3]`` (effective width ``f3^2``).
+    """
+    # MATLAB-parity: MATLAB fminsearch (Nelder-Mead). scipy.optimize.fmin uses the
+    # same Lagarias et al. simplex (5% / 0.00025 perturbation) and default
+    # tolerances (xatol=fatol=1e-4, maxiter=maxfun=200*N), so the fit is near-exact
+    # but NOT bit-identical -- do not tighten the Tangent/Baseline golden tolerance
+    # to 0. The starting f3 uses the absolute (0-based) peak; MATLAB uses its 1-based
+    # index, a 1-unit difference in an initial guess that convergence washes out.
+    xx = np.arange(0, endw - peak + 1, dtype=float)  # x - peak (0-based)
+    y = fs[peak : endw + 1] - baseline[peak : endw + 1]
+    y0 = fs[peak] - baseline[peak]
+    s0 = np.sqrt((peak - len(xx)) / 2.0)  # real in practice (peak >> window length)
+
+    def fun(a: npt.NDArray[np.float64]) -> float:
+        return float(np.sqrt(np.sum((y - _gauss_model(xx, a)) ** 2)))
+
+    n = 3
+    fit: npt.NDArray[np.float64] = fmin(
+        fun,
+        np.array([y0, 2.0, s0]),
+        xtol=1e-4,
+        ftol=1e-4,
+        maxiter=200 * n,
+        maxfun=200 * n,
+        disp=False,
+    )
+    return fit
+
+
+def _baseline_tangent_intersect(
+    t: int,
+    f: npt.NDArray[np.float64],
+    m: npt.NDArray[np.float64],
+    baseline: npt.NDArray[np.float64],
+) -> int:
+    """Where the fitted Gaussian's inflection-point tangent meets the linear baseline.
+
+    ``baselineTangentIntersect`` in ``findTGauss.m``. ``f = [a, b, f3]`` is the fit
+    (width ``f3^2``); ``m = [slope, intercept]`` is the ``polyfit`` baseline. All
+    coordinates are 0-based sample indices, so the returned crossing is 0-based.
+    """
+    a = f[0]
+    b = f[1]
+    sigma = f[2] ** 2
+    xt = t + sigma * ((b - 1) / b) ** (1.0 / b)  # inflection (steepest-descent) x
+    mt = -a / sigma * (b - 1) ** (1 - 1.0 / b) * b ** (1.0 / b) * np.exp(1.0 / b - 1)
+    # MATLAB-parity: round-half-away-from-zero for the baseline index and the result
+    yt = a * np.exp(1.0 / b - 1) + baseline[int(matlab_round(xt))]
+    off = matlab_round((yt / mt - m[1] / mt - xt) / (m[0] / mt - 1))
+    return int(off)
+
+
+def _baseline_signal_intersect(
+    fs: npt.NDArray[np.float64],
+    baseline: npt.NDArray[np.float64],
+    off1: int,
+    endw: int,
+) -> int | None:
+    """Walk forward from ``off1`` to the first signal/baseline sign flip.
+
+    ``baselineSignalIntersect`` in ``findTGauss.m`` — the Baseline method's T-end.
+    Returns 0-based, or ``None`` if the signal never crosses back (MATLAB returns
+    ``[]`` → NaN).
+    """
+    s = np.sign(fs[off1] - baseline[off1])
+    idx = np.flatnonzero(np.sign(fs[off1 : endw + 1] - baseline[off1 : endw + 1]) != s)
+    if idx.size:
+        return off1 + int(idx[0])  # find(..., 1)
+    return None
+
+
+def find_t_gauss(
+    fs: npt.NDArray[np.float64],
+    fsprime: npt.NDArray[np.float64],
+    fspp: npt.NDArray[np.float64],
+    baseline_est: npt.NDArray[np.float64],
+    startw: int,
+    endw: int,
+    tendstr: str,
+) -> tuple[int | None, int | None]:
+    """T-peak + T-end via the generalized-Gaussian fit (``findTGauss.m``).
+
+    Two-pass fit: (1) seed the T-end with :func:`find_t`/:func:`wave_end`, fit a
+    linear baseline over ``[off1, endw]`` and a Gaussian over ``[T, endw]``, take a
+    first tangent crossing ``off2``; (2) subtract the Gaussian, refit the baseline
+    over ``[off2, endw]``, refit the Gaussian, take the final tangent crossing.
+    ``tendstr='tangent'`` returns that crossing; ``'baseline'`` walks forward from it
+    to where the signal meets the fitted baseline (:func:`_baseline_signal_intersect`).
+
+    Returns 0-based ``(t_peak, t_end)``. Mirrors ``findTGauss.m``'s
+    ``try … catch return`` guards: if any polyfit / fit / intersect fails (or the
+    T-end seed is missing), returns ``(t_peak, None)`` and the caller maps ``None``
+    to NaN. **Not bit-exact** vs MATLAB — see :func:`_wave_fit_gauss`.
+    """
+    baseline = np.asarray(baseline_est, dtype=float).copy()  # copy-on-write (MATLAB)
+    t, off1 = find_t(fs, fsprime, fspp, baseline_est, startw, endw)
+    if t is None:
+        return None, None  # ~any(T) -> return
+    if off1 is None:
+        return t, None  # MATLAB: polyfit over empty (off1:endw) -> catch -> return
+
+    xt = np.arange(t, endw + 1, dtype=float)  # 0-based absolute indices
+
+    # ---- pass 1: linear baseline from the rough T-end, first Gaussian + tangent ----
+    try:
+        x1 = np.arange(off1, endw + 1, dtype=float)
+        m1 = matlab_polyfit(x1, fs[off1 : endw + 1], 1)
+    except Exception:
+        return t, None
+    baseline[t : endw + 1] = m1[0] * xt + m1[1]
+    try:
+        f1 = _wave_fit_gauss(fs, baseline, t, endw)
+    except Exception:
+        return t, None
+    try:
+        off2 = _baseline_tangent_intersect(t, f1, m1, baseline)
+    except Exception:
+        return t, None
+
+    # ---- pass 2: subtract the Gaussian, refit baseline + Gaussian, final tangent ----
+    x2 = np.arange(off2, endw + 1)
+    yhat1 = _gauss_model(x2.astype(float) - t, f1)
+    try:
+        m2 = matlab_polyfit(x2.astype(float), fs[off2 : endw + 1] - yhat1, 1)
+    except Exception:
+        return t, None
+    baseline[t : endw + 1] = m2[0] * xt + m2[1]
+    f2 = _wave_fit_gauss(fs, baseline, t, endw)  # not guarded in MATLAB
+    try:
+        off_tan = _baseline_tangent_intersect(t, f2, m2, baseline)
+    except Exception:
+        return t, None
+
+    if tendstr.lower() == "tangent":
+        return t, off_tan
+    # 'baseline'
+    return t, _baseline_signal_intersect(fs, baseline, off_tan, endw)
+
+
 def annomf(
     signal: npt.ArrayLike,
     qrs: npt.ArrayLike,
@@ -243,14 +470,16 @@ def annomf(
 
     ``qrs``/``qrs_start``/``qrs_end`` are 0-based per-beat R-peaks and window
     guardrails; ``ststart``/``stend`` are per-beat sample offsets (from the QRS
-    offset) framing the T-search window. Only ``tendstr='Energy'`` is supported.
-    Returns the fiducials over the beats that survive width-estimation removal and
-    the edge-of-signal trim (see :class:`HeuristicAnnotation`).
+    offset) framing the T-search window. ``tendstr`` selects the Tend method
+    (``'Energy'`` | ``'Tangent'`` | ``'Baseline'``). Returns the fiducials over the
+    beats that survive width-estimation removal and the edge-of-signal trim (see
+    :class:`HeuristicAnnotation`).
     """
-    if tendstr.lower() != "energy":
-        raise NotImplementedError(
-            f"annomf: only Tendstr='Energy' is ported; {tendstr!r} "
-            "(baseline/tangent, findTGauss/fminsearch) is a Stage-4b follow-up"
+    method = tendstr.lower()
+    if method not in ("energy", "tangent", "baseline"):
+        raise ValueError(
+            f"annomf: Tendstr must be 'Energy', 'Tangent', or 'Baseline', "
+            f"got {tendstr!r}"
         )
 
     fs = np.asarray(signal, dtype=float).ravel()
@@ -263,6 +492,7 @@ def annomf(
     n = fs.size
     fsprime = deriv5(fs, "t")
     fspp = deriv2nd5(fs, "t")
+    baseline_est = np.zeros(n)  # findTGauss seed (annoMF.m: zeros(N,1))
 
     # median-filter QRS-width estimate; drop beats with no detected edges
     _, _, _, startmed, endmed, removed = qrs_width_est(
@@ -344,16 +574,22 @@ def annomf(
         if tendw >= n:
             break
 
-        # Energy path: T-peak is the window arg-max, Tend via energyoff
-        tt = tstartw + int(
-            np.argmax(fs[tstartw : tendw + 1])
-        )  # MATLAB-parity: first tie
-        ttoff = energyoff(fs, fsprime, tt, tendw, r, rrint)
+        tt: int | None
+        if method == "energy":
+            # T-peak is the window arg-max; Tend via the cumulative-energy method
+            tt = tstartw + int(
+                np.argmax(fs[tstartw : tendw + 1])
+            )  # MATLAB-parity: first tie
+            ttoff = energyoff(fs, fsprime, tt, tendw, r, rrint)
+        else:  # 'tangent' | 'baseline' — generalized-Gaussian fit
+            tt, ttoff = find_t_gauss(
+                fs, fsprime, fspp, baseline_est, tstartw, tendw, method
+            )
 
         q_out[j - 1] = s
         newqrs[j - 1] = r
         s_out[j - 1] = e
-        t_out[j - 1] = tt
+        t_out[j - 1] = np.nan if tt is None else tt
         tend_out[j - 1] = np.nan if ttoff is None else ttoff
         j += 1
 

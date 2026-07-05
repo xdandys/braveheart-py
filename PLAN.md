@@ -18,7 +18,7 @@
 | 7 | IO loaders (first pass) + format registry | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
-| 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ⬜ |
+| 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | 🟨 |
 | 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
 
 **Execution order ≠ table order for the two appended stages** (added 2026-07-05
@@ -1057,6 +1057,57 @@ window. Add a `func_goldens_stage10a` fixture.
 **Done when:** both methods reproduce the MATLAB fiducials within the documented
 optimizer tolerance; the default Energy-path golden is unchanged.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (244 tests, 15 new
+`@pytest.mark.golden` in `tests/annotate/test_tend_gauss.py`), `uv run mypy src`
+(53 files, strict), `uv run ruff check` + `ruff format --check`. Parity vs
+`func_goldens_stage10a.mat` (example1 Kors VM, 500 Hz) came out **exact
+(`max|Δ| = 0`)** for *both* Tangent and Baseline — all end-to-end fiducials
+(Q/QRS/S/T/Tend over the 8 beats) and every primitive (`find_t`, `wave_end`,
+`find_t_gauss`) reproduce the MATLAB indices bit-for-bit, well inside the ≤1-sample
+optimizer tolerance the plan budgeted. The default Energy-path golden
+(`func_goldens_stage4.mat`) is unchanged.
+- **Module home:** all new functions land in `annotate/heuristic.py` alongside the
+  Energy path — `wave_end` (standalone Laguna threshold, distinct from the
+  already-ported `wave_end2`/`wave_end_pk`), `find_t` (`findpeaks(...,'descend')`
+  T-peak + `wave_end` seed), `find_t_gauss` (two-pass baseline+Gaussian fit driver),
+  and private `_gauss_model`/`_wave_fit_gauss`/`_baseline_tangent_intersect`/
+  `_baseline_signal_intersect`. Re-exported from `annotate/__init__.py`.
+- **Dispatch wired:** `annomf`'s `NotImplementedError` guard is replaced by an
+  Energy/Tangent/Baseline branch (invalid method → `ValueError`); `baseline_est =
+  zeros(N)` added (annoMF.m:73). Q/QRS/S/T-peak-search are computed *before* the
+  branch and are path-independent (verified: identical across all three methods).
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage10a.m` →
+  `reference/func_goldens_stage10a.mat` (32 fields; MATLAB R2026a). Clones
+  `gen_goldens_stage4.m` (same VM/R-peaks/`Annoparams` window params), swapping the
+  `'Energy'` literal for `'Tangent'`/`'Baseline'` and the `energyoff` primitive
+  block for `findT`/`waveEnd`/`findTGauss`. `conftest.py` gains a
+  `func_goldens_stage10a` fixture.
+- **Deviations / MATLAB-parity notes:**
+  - **Optimizer seam** (`_wave_fit_gauss`, flagged `# MATLAB-parity`): MATLAB
+    `fminsearch` → `scipy.optimize.fmin`. scipy replicates the same Lagarias et al.
+    initial simplex (5% / 0.00025) and default tolerances
+    (`xtol=ftol=1e-4`, `maxiter=maxfun=200·3`), so the fit tracks MATLAB's simplex
+    path and the final `round()` erases any sub-sample residual → exact here.
+    (Notably MATLAB itself hits `MaxFunEvals` on the representative beat without
+    converging; the port lands on the same result regardless.) The plan budgeted
+    ≤1 sample; the test keeps that headroom (`TOL=1`) on the two optimizer-dependent
+    T-ends while asserting the deterministic fiducials exact.
+  - **Generalized-Gaussian model** `a·exp(−((x−T)/f₃²)^b)` uses the width `f₃²`
+    (always squared → non-negative), centered at the absolute (0-based) index `T`;
+    `s₀ = sqrt((peak−len)/2)` is real in practice (`peak ≫ window length`). The
+    0^(negative-exponent) → Inf that `fminsearch` probes silently is suppressed via
+    `np.errstate` to match MATLAB (benign; yields a large residual the optimizer
+    walks away from). Flagged `# MATLAB-parity`.
+  - **`try/except` guards** mirror `findTGauss.m`'s `try … catch return` around each
+    polyfit / fit / tangent-intersect (the second Gaussian fit is unguarded in
+    MATLAB, so it is here too); any failure returns `(T, None)` → caller maps to NaN.
+  - **`find_t` no-peak path** returns `(None, None)` (MATLAB errors on `peaks(1)`;
+    upstream try/catch→NaN covers it) — untested on the clean golden, flagged
+    `# MATLAB-parity`.
+  - **Pure-array / 0-based** signatures throughout (Stage-3/4 discipline); the
+    1-based goldens bridge with `±1`. `matlab_polyfit`/`matlab_round`/`deriv5`/
+    `deriv2nd5`/`findpeaks` reused unchanged.
+
 ### Stage 10b — Alternative-option validation (code already implemented)
 
 Validation-only — the branches exist (verified in the audit); this substage
@@ -1348,3 +1399,15 @@ its golden tests.
   goldens can be captured any time in the ≈29-day window — no urgency. `median_
   intervals`/`xyz_stats` confirmed GUI-only (Stage 9); `AnnoResult`/`batch_calc`
   confirmed Stage-8 orchestration, not Stage-6 gaps.
+- _(2026-07-05)_ **Stage 10a done — Tendstr Tangent/Baseline ported.** The one
+  genuinely unported `Annoparams` option is closed: `annomf`'s `NotImplementedError`
+  is replaced by a full Energy/Tangent/Baseline dispatch, with `findTGauss`→`findT`→
+  `waveEnd` + the generalized-Gaussian fit (`waveFitGauss`, MATLAB `fminsearch` →
+  `scipy.optimize.fmin`) ported into `annotate/heuristic.py`. New golden
+  `gen_goldens_stage10a.m` → `func_goldens_stage10a.mat` (R2026a, 32 fields) +
+  `func_goldens_stage10a` fixture + `tests/annotate/test_tend_gauss.py` (15 golden
+  tests). **Both methods reproduce MATLAB bit-exactly (`max|Δ| = 0`)** — end-to-end
+  fiducials and all primitives — despite the optimizer seam (the plan budgeted
+  ≤1 sample; `TOL=1` kept as headroom on the two T-ends). Energy default unchanged;
+  244 tests green, mypy/ruff clean. Details + deviations in the Stage 10a section.
+  **Stage-10 status row → 🟨** (10b, the alternative-option validation, remains).
