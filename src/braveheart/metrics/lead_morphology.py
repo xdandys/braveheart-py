@@ -472,7 +472,10 @@ class LeadMorphology:
         # rs_values/twave_values/mean_vector_leadmorph are all 1-based internally.
         fidpts = beats.beatmatrix()[0] + 1.0
         q1 = fidpts[0]
-        endspike = vcg.endspikes
+        # MATLAB-parity: VCG.endspikes is 0-based (Stage-5 remove_pacer_spikes
+        # convention); rs_values blanks signal(1:endspike) in MATLAB 1-based, so
+        # lift with the same +1 as the fidpts above. Do not change without golden.
+        endspike = None if vcg.endspikes is None else np.asarray(vcg.endspikes) + 1
         baseline_flag = aps.baseline_flag
         nan = float("nan")
 

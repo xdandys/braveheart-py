@@ -47,8 +47,10 @@ EXAMPLES = [0, 1, 2, 3]
 # Builders — reconstruct the fixed median beat / rhythm from a golden record.
 # --------------------------------------------------------------------------- #
 def _endspikes(e: Any) -> npt.NDArray[np.int_] | None:
+    # Golden endspikes is MATLAB 1-based; the real VCG.endspikes convention is
+    # 0-based (LeadMorphology.from_beat lifts it back), so feed the 0-based value.
     es = np.atleast_1d(np.asarray(e.endspikes, dtype=float))
-    return None if np.isnan(es).all() else es.astype(int)
+    return None if np.isnan(es).all() else (es.astype(int) - 1)
 
 
 def _vcg_from_median(e: Any) -> VCG:

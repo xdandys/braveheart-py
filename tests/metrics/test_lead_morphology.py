@@ -59,8 +59,11 @@ def _lm_from_golden(e: Any) -> LeadMorphology:
     )
     # Pass VM explicitly: the golden median VM is a per-lead median, not
     # sqrt(X^2+Y^2+Z^2), so it must not be recomputed.
+    # Golden endspikes is MATLAB 1-based; the real VCG.endspikes convention is
+    # 0-based (Stage-5 remove_pacer_spikes), which LeadMorphology.from_beat lifts
+    # back to 1-based. Feed the 0-based value so the test matches the batch path.
     es = np.atleast_1d(np.asarray(e.endspikes, dtype=float))
-    endspikes = None if np.isnan(es).all() else es.astype(int)
+    endspikes = None if np.isnan(es).all() else (es.astype(int) - 1)
     vcg = VCG(
         hz=hz,
         units="mV",

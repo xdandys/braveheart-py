@@ -16,7 +16,7 @@
 | 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
 | 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ✅ |
-| 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ⬜ |
+| 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | 🟨 |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
 | 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
@@ -1192,6 +1192,68 @@ drift ~1e-13, given Stage-5's `medianbeat` 2.2e-16 + NNetV2 exact fiducials).
 **Done when:** `batch_calc` reproduces the pipeline goldens for all 4 examples
 from raw, at documented tolerances, with no default-path metric golden regressing.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (333 tests, 16 new
+`@pytest.mark.golden` in `tests/pipeline/test_batch_calc.py`), `uv run mypy src`
+(64 files, strict), `uv run ruff check` + `ruff format --check`. **The headless
+integration milestone: `batch_calc` runs the full raw→filter→annotate→median chain
+end-to-end from the raw MUSE-XML example ECGs** (loaded via the Stage-7 io
+registry) and reproduces `pipeline_example{1..4}.mat`:
+- **Median beat** (self-produced, X/Y/Z/VM × 4) **max|Δ| = 2.3e-13** — matches the
+  ~1e-13 prediction (Stage-5 `medianbeat` 2.2e-16 + NNetV2 exact fiducials,
+  compounded through the full chain). Gate 1e-9.
+- **Median-beat fiducials** (Q/QRS/S/T/Tend × 4) **exact** (NNetV2).
+- **Three metric modules** (via `module_output` on the bundle, the exact seam
+  Stage 8b's `AnnoResult` will use): geh **8.0e-11**, lead_morph **1.9e-10**,
+  vcg_morph **3.5e-11** — ~1e-10, looser than Stage 6's ~1e-14 fed-golden-median
+  (as flagged) because the median is now self-produced. Gate 1e-9.
+- **Module home:** `pipeline/batch_calc.py` — `batch_calc(ecg_raw, aps, qps, *,
+  ovrbeats=None) -> BatchOutput` (a frozen dataclass mirroring the MATLAB
+  `batchout` fields we produce); re-exported from `pipeline/__init__.py`.
+- **Deviations from the stage text:**
+  - **`batch_calc` is pure orchestration — it does NOT compute the three metric
+    modules** (kept faithful to MATLAB `batchout`, which carries median beats +
+    beats_final + correlation_test + beat_stats + quality but not GEH/lead/vcg
+    morph). The 8a test builds them via the already-ported
+    `metrics.module_output`, mirroring how Stage 8b's `AnnoResult` will.
+  - **`quality`/`beat_stats` are computed and returned but only smoke-tested** (no
+    golden for their scalars until the new `gen_goldens_stage8.m` capture in 8b);
+    the 8a golden validates median + fiducials + the three metric structs.
+  - **`Beats.delete` takes 0-based indices, not a boolean mask.** MATLAB
+    `beats.delete(beats.pvc, "pvc")` passes a logical mask (MATLAB logical
+    indexing); the Python `delete` contract is indices, so the orchestrator
+    converts with `np.flatnonzero(mask)`. (A boolean mask handed to the Python
+    `delete` would be read as `[0,0,…]` and wrongly delete beat 0 — caught in dev
+    when examples lost their first two beats.)
+  - **Endspikes 0↔1-based seam resolved (the Stage-6c deferral, PLAN :851).** The
+    real Stage-5 `VCG.endspikes` is **0-based**; `LeadMorphology.rs_values` blanks
+    `signal(1:endspike)` in MATLAB 1-based. Reconciled at the class boundary:
+    `LeadMorphology.from_beat` now lifts `vcg.endspikes` with `+1` (the same lift
+    it already applies to the 0-based `beatmatrix` fidpts). The 6c/10b tests
+    (which fed the golden's 1-based endspikes into a hand-built VCG) now feed the
+    0-based value, so their goldens stay bit-exact (effective blank window
+    `sig[:26]` unchanged). Exercised by the paced example 4 (`endspikes = 25`
+    0-based → 26 1-based). Flagged `# MATLAB-parity`.
+  - **STend seam** (`batch_calc.m:290`): `ap.STend` scaled by `medRR` via
+    `dataclasses.replace` (never mutating the shared `aps`) before the median
+    re-annotation — a no-op for the default NNetV2 path, load-bearing for the Std
+    single-beat path (`Beats.annotate` does not scale STend itself). Flagged.
+  - **GUI-only args dropped:** the `ovrmedianbeat/vcg/12L`, `ovrvcgbeatsig`,
+    `save_figures`, `title_name`, `other` MATLAB parameters and the whole
+    figure-plotting half (`batch_calc.m:345-507`) are not ported (Stage 9). The
+    `ovrbeats` manual-annotation override is wired but not exercised by 8a.
+  - **`ECG12.leads` (`dict[str, NDArray]`) cast to `dict[str, ArrayLike]`** at the
+    three signal-fn boundaries (`noise_test`/`find_and_interpolate`/
+    `baseline_shift_hfs`) — dict is invariant; cast localizes the widening to the
+    orchestrator rather than touching the golden-tested signal signatures.
+  - **Default-path branch coverage:** `spike_removal`/`pvc_removal`/
+    `outlier_removal`/`baseline_correct_flag` all default on, so the legacy
+    width-`remove_pacer_spikes`, PVC, outlier, and baseline-shift paths DO run on
+    the examples (examples 2/3/4 drop 3/2/1 beats via outlier/PVC removal, per
+    Stage 6d). **Untested branches** (flagged `# MATLAB-parity`): the CWT
+    pacing-spike path (`cwt_spike_removal` defaults 0) + its lead-count gate + the
+    `interpolate==0` restore, the width-filter `lead_ispaced=-1` sentinel
+    (examples are unpaced → peaks unchanged), and the `ovrbeats` path.
+
 ### Stage 8b — Batch runner + `AnnoResult` + CLI — needs `gen_goldens_stage8.m`
 
 - **Batch runner** — port `braveheart_batch`: directory scan by extension
@@ -1789,3 +1851,13 @@ its golden tests.
   capture). Confirmed no algorithmic blocker: every `batch_calc` dependency is
   ported + green, the `.cells()`/`.labels()` export machinery already exists on all
   9 metric/core classes, and the io format→extension registry (Stage 7) is done.
+- _(2026-07-05)_ **Stage 8a ✅** — `pipeline/batch_calc.py` orchestrator + 16 golden
+  tests. Runs the full raw→median chain end-to-end from the raw MUSE-XML examples
+  and reproduces `pipeline_example{1..4}.mat`: median beat 2.3e-13, fiducials exact,
+  the 3 metric structs (via `module_output`) 8e-11/1.9e-10/3.5e-11 (all gate 1e-9).
+  333 tests green, mypy strict clean. Two seams closed during wiring: `Beats.delete`
+  takes indices not a boolean mask (convert with `np.flatnonzero`), and the
+  Stage-6c-deferred endspikes 0↔1-based convention (`LeadMorphology.from_beat` now
+  lifts the 0-based `VCG.endspikes` with `+1`; 6c/10b tests feed the 0-based value,
+  goldens unchanged). Next: **Stage 8b** (batch runner + `AnnoResult` + CLI), gated
+  on the new `gen_goldens_stage8.m` capture — author it while the R2026a trial lasts.
