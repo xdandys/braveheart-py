@@ -15,7 +15,7 @@
 | 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
 | 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
-| 7 | IO loaders (first pass) + format registry | ⬜ |
+| 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
@@ -66,10 +66,15 @@ distributable, scriptable library + CLI + GUI.
   dropped. This lets us skip the FSST layer (`fsst_compat.py`) entirely.
 - **GUI:** PySide6 (Qt) + embedded matplotlib for 2D plots + pyqtgraph/VisPy for
   interactive 3D VCG loops and draggable fiducials. Built last, in substages.
-- **IO first pass:** only the simple loaders — BraveHeart native `.mat`,
-  unformatted text, generic CSV, PhysioNet CSV — plus **EDF** (via `pyedflib`).
-  WFDB/DICOM/MUSE-XML and all proprietary vendor formats (Philips XML, SCP-ECG/
-  BioSig, MFER, …) are **deferred** to a later optional pass.
+- **IO first pass:** the simple loaders — BraveHeart native `.mat`, unformatted
+  text, generic CSV, PhysioNet CSV — plus **EDF** (via `pyedflib`) **and GE MUSE
+  XML**. MUSE was promoted into the first pass (2026-07-05): it is the format of
+  **all four `Example ECGs/` files**, so it is the only format that can validate
+  the loaders against real data and unlock full-pipeline golden testing (Stages
+  8/11) — see Stage 7a. WFDB/DICOM and all proprietary vendor formats (Philips
+  XML, SCP-ECG/BioSig, MFER, …) plus the XML **demographics/metadata** extraction
+  remain **deferred** to a later optional pass / to the batch+GUI stages that need
+  them.
 - **Python 3.12+**, managed with **uv**.
 
 **Intended outcome.** A pip-installable Python package `braveheart` exposing (a)
@@ -938,24 +943,111 @@ the new `func_goldens_stage6d.mat`:
 
 ## Stage 7 — IO loaders (first pass) + format registry
 
-**Goal:** get real files into `ECG12`. **Scope (confirmed): simple loaders + EDF only.**
+**Goal:** get real files into `ECG12`. **Scope (confirmed): simple loaders + EDF
++ GE MUSE XML.** Populates `io/`.
 
-- **Format registry:** port `ecg_formats.csv` handling + a loader-dispatch
-  mechanism on the `ECG12(filename, format)` constructor path. Define one clean
-  loader return contract (`hz, units, and the 8 measured leads` → limb-lead
-  reconstruction in `ECG12`).
-- **Simple loaders:** `load_braveheart_mat` (scipy), `load_unformatted`
-  (numpy.loadtxt), `load_generic_csv` (+ `read_generic_csv_params`, pandas),
-  `load_physionet_csv` (pandas), `load_ecg` (BIDMC/rdsamp columns).
-- **EDF:** `load_edf` via **pyedflib** (lead-name mapping to the 12-lead set).
-- **Deferred (explicitly out of scope this pass):** WFDB, DICOM, MUSE/Philips/
-  other XML, ISHNE, SCP-ECG/BioSig, MFER, and all proprietary binaries. Leave a
-  documented extension point + a stub table so they can be added later.
+**Substaged (2026-07-05) into 7a/7b along the validation-asset fault line.** The
+loader *code* is light (each loader 40–190 lines of mostly straightforward
+parsing), but the binding cost is **validation fixtures, not code**: only MUSE
+XML has both real example files *and* an existing golden (`func_goldens_stage3.mat`
+already carries the MATLAB-decoded `raw_leads`, 12×5000, for `example1.xml`). The
+other six in-scope formats have **no sample file in the repo and no golden raw
+leads**, so each needs a fabricated/round-tripped fixture or a fresh small MATLAB
+capture — that per-format fixture work (and the format quirks it exercises) is
+what makes one monolithic session infeasible. Splitting by validation-asset
+availability also happens to be priority order: MUSE first (unlocks everything),
+the fixture-hungry formats second.
 
-**Validate against:** round-trip the `Example ECGs/` files that match these
-formats; confirm loaded leads feed cleanly into Stage-5/6.
-**Done when:** each in-scope format loads into `ECG12` and produces metrics
-matching a MATLAB-exported reference for at least one real file per format.
+Keep the established discipline: one clean loader return contract (`hz, units,
+and the 8 measured leads` → limb-lead reconstruction via the existing
+`ECG12.from_leads`), 0-based internal indexing, per-loader golden/fixture test,
+the try/except resilience preserved.
+
+**Sample-file sourcing (applies to every format ported).** For each in-scope
+format, **download one small, freely/openly-licensed real sample ECG from the
+internet** and commit it as a test fixture — real files beat fabricated ones
+(they exercise the actual header/encoding/lead-name quirks a hand-built fixture
+would miss). Store them under `tests/io/samples/<format>/` with a
+`tests/io/samples/PROVENANCE.md` recording, per file: source URL, dataset/record
+name, license (must permit redistribution — prefer CC0 / ODC / PhysioNet-open;
+skip anything requiring a DUA or that forbids redistribution and fall back to a
+fabricated fixture, noted as such), and any known truth values. Keep each file
+**small** (trim to a few beats / a single record if the source is large).
+Candidate sources: **PhysioNet** (WFDB/EDF/CSV — e.g. PTB-XL, LUDB, BIDMC),
+EDFbrowser/pyedflib example EDFs, and vendor/format-spec sample files. MUSE XML
+already has the four `Example ECGs/`, so no download is needed for 7a's MUSE path. **Out of scope for both substages (deferred):**
+WFDB, DICOM, Philips/other vendor XML, ISHNE, SCP-ECG/BioSig, MFER, proprietary
+binaries; the XML **demographics/metadata** extraction (`read_xml_metadata` 384 +
+`xml_demographics` 447 lines) — the waveform loaders don't need it, so it folds
+into Stage 8 (batch demographic CSV columns) / Stage 9 (GUI display) when those
+columns are actually surfaced; `ECG12.write` writers (Stage-5 deferral stands —
+land them only if/when a round-trip fixture or Stage-8 output needs them). Leave a
+documented extension point + the full `ecg_formats.csv` stub table so the deferred
+formats can be added later.
+
+### Stage 7a — Format registry + MUSE XML + native/text loaders (the validation-unlocking set)
+
+**This is the linchpin substage: it makes full-pipeline golden testing from real
+files possible for Stages 8 & 11.** Without it, Stage 8's "diff the metrics CSV
+against `pipeline_example{1..4}.mat`" integration milestone has no way to get the
+raw `Example ECGs/` into the pipeline (all four are MUSE XML).
+
+- **Format registry / dispatch:** port `read_format_csv` (→ the `ecg_formats.csv`
+  format table) and the `ECG12(filename, format)` constructor path as an
+  `ECG12.from_file(filename, format)` classmethod that dispatches to the loaders,
+  reconstructs limb leads via `from_leads`, and reproduces MATLAB's
+  "`<format> seems to be incorrect — could not find ECG data`" empties check
+  (`ECG12.m:203-209`) + the row→column normalization.
+- **`load_musexml`** (`load_musexml.m`): select the `WaveformType` (`Rhythm`
+  default, `Median` optional); per `LeadData` decode base64 → little-endian
+  `int16`, add `FirstSampleBaseline`, apply `LeadAmplitudeUnitsPerBit` gain,
+  assert `MICROVOLTS`/`SampleExponent==0`/`LeadSampleSize==2`, scale `/1000` to mV;
+  keep the 8 measured leads (I, II, V1–V6). Python: `xml.etree.ElementTree` +
+  `base64` + numpy — no Java/`xmlread` dependency. The `Rhythm` (raw) path is the
+  one the default pipeline uses.
+- **`load_braveheart_mat`** (scipy) and **`load_unformatted`** (`numpy.loadtxt`) —
+  the two trivial, no-extra-dependency loaders sharing the simple contract; land
+  them here to keep 7b's dependency surface (pandas/pyedflib) isolated.
+
+**Validate against:** `func_goldens_stage3.mat::raw_leads` — load `example1.xml`
+in pure Python and diff the decoded + reconstructed 12 leads (**zero new MATLAB
+capture**; target `max|Δ| = 0`, integer-decoded). Then load all four example
+XMLs end-to-end through the Stage-5 raw→VCG→peaks spine and confirm the
+intermediates match the existing goldens. For `braveheart_mat`/`unformatted`,
+round-trip a small fixture built from a golden lead set (or a tiny fresh capture).
+**Done when:** MUSE `example1.xml` reproduces `raw_leads` exactly and the four
+examples feed cleanly into Stage-5/6; the two text/mat loaders round-trip.
+
+### Stage 7b — Tabular + EDF loaders (fixture-hungry, lower priority)
+
+Grouped because they share the "no real example file in the repo" validation
+problem and a heavier dependency surface (pandas, pyedflib). No example ECG uses
+these, so they are not on the Stage-8 critical path.
+
+- **`load_generic_csv`** + **`read_generic_csv_params`** (`generic_csv_params.csv`:
+  orientation, `row_start`, `col_start`, `lead_order`, units-per-mV) — pandas.
+- **`load_physionet_csv`** (pandas; PhysioNet header/units handling).
+- **`load_ecg`** (`load_ecg.m`: BIDMC `bidmc_format` + `rdsamp_format` columns,
+  units-per-mV scaling).
+- **`load_edf`** via **pyedflib** (lead-name mapping to the 12-lead set,
+  per-signal sampling-rate/units handling).
+
+**Validate against:** a **downloaded real public sample per format** (see the
+sample-file sourcing note above) — PhysioNet is the natural source here
+(`physionet_csv`, `rdsamp`/`load_ecg`, EDF all originate there). Confirm the
+loaded leads are sane (units, lead count, sampling rate) and, where a MATLAB
+reference or published truth value exists, diff the downstream metrics. Fall back
+to a fabricated/round-tripped fixture (or a small fresh MATLAB capture) only for a
+format whose real samples are unavailable/redistribution-restricted or too
+intricate to trust without a reference (EDF lead-name mapping, generic_csv
+orientation matrix) — note the fallback in `PROVENANCE.md`.
+**Done when:** each in-scope tabular/EDF format loads into `ECG12` and reproduces
+its fixture's leads (and, where a MATLAB reference exists, the downstream metrics).
+
+**Stage 7 done when:** both substages are green — MUSE + the native/text loaders
+match their goldens (7a) and the tabular/EDF loaders match their fixtures (7b);
+`ECG12.from_file` dispatches every in-scope format and the deferred formats have a
+documented stub/extension point.
 
 ---
 
@@ -1472,3 +1564,29 @@ its golden tests.
   single-beat reanno — the golden stores `std_stend` and the test passes it in.
   289 tests green, mypy (53 files) / ruff clean. Details in the Stage 10b section.
   **Stage-10 status row → ✅** (both substages green).
+- _(2026-07-05)_ **Stage 7 substaged (7a/7b) + GE MUSE XML promoted into the first
+  pass.** A feasibility judgement + a scope-contradiction fix. Judgement: the
+  loader code is light, but the binding cost is validation fixtures — only MUSE
+  XML has both real example files and an existing golden (`func_goldens_stage3.mat`
+  already stores the MATLAB-decoded `raw_leads` 12×5000 for `example1.xml`),
+  whereas the other six in-scope formats have no sample file and no golden, so each
+  needs a fabricated/round-tripped fixture or a fresh capture — too much per-format
+  fixture work for one session. Split along that fault line: **7a** = format
+  registry/dispatch (`ECG12.from_file`) + `load_musexml` + the two trivial
+  no-dependency loaders (`braveheart_mat`, `unformatted`), validatable against
+  `raw_leads` with **zero new MATLAB capture**; **7b** = the fixture-hungry
+  tabular + EDF loaders (`generic_csv`(+params), `physionet_csv`, `load_ecg`
+  BIDMC/rdsamp, `edf` via pyedflib). Contradiction fixed: the original Stage 7 said
+  "validate against the `Example ECGs/`" yet **deferred MUSE**, the only format
+  those four files use — so as written it had nothing real to validate against.
+  Promoting MUSE (7a) makes it the linchpin that unlocks the Stage-8 full-pipeline
+  golden diff and the Stage-11 corpus. Explicitly scoped **out**: XML
+  demographics/metadata (`read_xml_metadata`/`xml_demographics`, 831 lines → folds
+  into Stage 8 batch columns / Stage 9 GUI) and `ECG12.write` writers (Stage-5
+  deferral stands). Stage-7 status row annotated "substaged 7a/7b" (stays ⬜).
+  **Added a sample-file sourcing policy:** for every format ported, download one
+  small freely/openly-licensed real sample ECG from the internet into
+  `tests/io/samples/<format>/` with a `PROVENANCE.md` (source URL + license, must
+  permit redistribution — prefer PhysioNet/CC0), falling back to a fabricated
+  fixture only when no redistributable real sample exists. Real files exercise the
+  header/encoding/lead-name quirks fabricated ones miss. No code yet — planning only.
