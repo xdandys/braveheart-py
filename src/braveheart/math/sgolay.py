@@ -27,12 +27,31 @@ def matlab_sgolay(order: int, framelen: int) -> npt.NDArray[np.float64]:
     return np.asarray(vander @ np.linalg.inv(vander.T @ vander), dtype=float)
 
 
+def _conv_same_matlab(
+    x: npt.NDArray[np.float64], k: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """MATLAB ``conv(x, k, 'same')`` — central part sized to ``x`` (the first arg).
+
+    NumPy's ``convolve(mode="same")`` returns ``max(len(x), len(k))`` samples, so a
+    kernel longer than the signal yields an oversized result. MATLAB always returns
+    ``len(x)`` samples centred on the full convolution. This matters in
+    ``baseline_shift_hfs`` where ``framelen`` (kernel length) can exceed the inter-QRS
+    ``seg`` length on short/low-rate records.
+    """
+    # MATLAB-parity: slice the 'full' convolution to len(x) centred on x. Identical
+    # to numpy mode="same" when len(k) <= len(x); do not change without re-running
+    # the golden.
+    full = np.convolve(x, k, mode="full")
+    start = (len(k) - 1) // 2
+    return full[start : start + len(x)]
+
+
 def sgolay_deriv1(
     x: npt.ArrayLike, order: int, framelen: int
 ) -> npt.NDArray[np.float64]:
     """1st derivative via ``conv(signal, -g[:,1], 'same')`` (as used in the code)."""
     g = matlab_sgolay(order, framelen)
-    return np.convolve(np.asarray(x, dtype=float).ravel(), -g[:, 1], mode="same")
+    return _conv_same_matlab(np.asarray(x, dtype=float).ravel(), -g[:, 1])
 
 
 def matlab_polyfit(

@@ -17,6 +17,7 @@ import pytest
 
 from braveheart.core import Beats
 from braveheart.metrics import BeatStats, HRVCalc
+from braveheart.metrics.beat_stats import _std1
 from tests.golden import assert_close
 
 # All-integer-sample interval arithmetic; worst observed max|Δ| across the 22
@@ -78,3 +79,14 @@ def test_beat_stats_labels() -> None:
     # HRVCalc property order differs from Beat_Stats' re-grouped order.
     assert HRVCalc.labels()[:2] == ["RR_n", "RR"]
     assert BeatStats.labels()[12:15] == ["RR_n", "RR_pct_n", "RR_sd_n"]
+
+
+# Stage 11 (FIXME follow-up): MATLAB std([x]) == 0, std([]) == NaN. Uncovered by
+# the 50-file EDF parity run -- SDNN on a 3-beat record (single normal-to-normal
+# interval) was NaN in the port vs 0 in MATLAB.
+def test_std1_matlab_scalar_and_empty() -> None:
+    assert _std1(np.array([1005.0])) == 0.0  # single observation -> 0, not NaN
+    assert np.isnan(_std1(np.array([], dtype=float)))
+    assert_close(
+        _std1(np.array([1005.0, 950.0])), float(np.std([1005.0, 950.0], ddof=1)), 0.0
+    )

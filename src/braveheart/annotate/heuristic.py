@@ -81,6 +81,25 @@ def _mmin(*vals: int | None) -> int | None:
     return min(present) if present else None
 
 
+def _argmax_matlab(a: npt.NDArray[np.float64]) -> int:
+    """MATLAB ``[~, i] = max(a)`` index: NaN-ignoring, ``0`` on an all-NaN slice.
+
+    ``np.nanargmax`` raises ``ValueError`` on an all-NaN window; MATLAB ``max``
+    returns index 1 (0-based ``0``) with a NaN value, letting the caller's downstream
+    threshold loop degrade to the empty/``None`` result. Degenerate/noisy beats hand
+    these primitives all-NaN derivative windows (NaN edges from ``deriv5``).
+    """
+    # MATLAB-parity: mirror max()'s first-index-on-all-NaN; do not change without
+    # re-running the golden.
+    return 0 if np.all(np.isnan(a)) else int(np.nanargmax(a))
+
+
+def _argmin_matlab(a: npt.NDArray[np.float64]) -> int:
+    """MATLAB ``[~, i] = min(a)`` index: NaN-ignoring, ``0`` on an all-NaN slice."""
+    # MATLAB-parity: see :func:`_argmax_matlab`.
+    return 0 if np.all(np.isnan(a)) else int(np.nanargmin(a))
+
+
 def wave_start2(
     fsprime: npt.NDArray[np.float64], pk: int, startw: int, endw: int
 ) -> int | None:
@@ -92,7 +111,7 @@ def wave_start2(
     reductions match MATLAB ``max`` skipping the derivative's NaN edges.
     """
     dmax = np.nanmax(np.abs(fsprime[startw : pk + 1]))
-    x = startw + int(np.nanargmax(np.abs(fsprime[startw : endw + 1])))
+    x = startw + _argmax_matlab(np.abs(fsprime[startw : endw + 1]))
     k = 50.0
     while k > 1.25:
         below = np.flatnonzero(np.abs(fsprime[startw : x + 1]) / dmax < 1.0 / k)
@@ -130,7 +149,7 @@ def wave_end2(
     recovers above ``dmax/k``. Returns ``None`` if none.
     """
     dmax = np.nanmax(-fsprime[pk : endw + 1])
-    x = startw + int(np.nanargmax(-fsprime[startw : endw + 1]))
+    x = startw + _argmax_matlab(-fsprime[startw : endw + 1])
     k = 50.0
     while k > 1.25:
         above = np.flatnonzero(-fsprime[x : endw + 1] / dmax < 1.0 / k)
@@ -194,7 +213,10 @@ def energyoff(
             energy[i - 1] = energy[i - 2]
 
     emin, emax = energy.min(), energy.max()
-    energy_normal = (energy - emin) / (emax - emin)
+    # A flat energy window (emax == emin) gives a benign 0/0 -> NaN, handled
+    # downstream; silence the RuntimeWarning. Result matches MATLAB.
+    with np.errstate(invalid="ignore", divide="ignore"):
+        energy_normal = (energy - emin) / (emax - emin)
     derivative_energy = deriv5(energy_normal, "T")
 
     n_min = len(idxmin)
@@ -203,7 +225,7 @@ def energyoff(
     for i in range(1, n_min + 1):
         toff2 = idxmin[i - 1]
         # steepest negative slope between the previous minimum and this one
-        toff1 = j + int(np.nanargmin(fspl[j - 1 : toff2]))
+        toff1 = j + _argmin_matlab(fspl[j - 1 : toff2])
         if toff1 > toff2:
             raise AssertionError("energyoff: toff_index1 > toff_index2")
         if toff1 == toff2:
@@ -249,7 +271,7 @@ def wave_end(fsprime: npt.NDArray[np.float64], pk: int, endw: int) -> int | None
     """
     seg = np.abs(fsprime[pk : endw + 1])
     dmax = np.nanmax(seg)
-    x = pk + int(np.nanargmax(seg))  # abs = pk + local (0-based)
+    x = pk + _argmax_matlab(seg)  # abs = pk + local (0-based)
     k = 50.0
     while k > 1.25:
         below = np.flatnonzero(np.abs(fsprime[x : endw + 1]) / dmax < 1.0 / k)

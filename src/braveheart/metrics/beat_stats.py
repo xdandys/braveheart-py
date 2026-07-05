@@ -34,9 +34,16 @@ def _rms(x: npt.NDArray[np.float64]) -> float:
 
 
 def _std1(x: npt.NDArray[np.float64]) -> float:
-    """MATLAB ``std(x)`` (sample std, ``ddof=1``); empty/scalar -> NaN."""
-    if x.size < 2:
+    """MATLAB ``std(x)`` (sample std, ``ddof=1``).
+
+    MATLAB-parity: ``std`` of a single observation is ``0`` (not ``0/0`` -> NaN);
+    ``std([])`` is NaN. Matches ``std(RR_n)`` in ``HRV_Calc.m`` when only one
+    normal-to-normal interval survives (e.g. a 3-beat record -> SDNN = 0).
+    """
+    if x.size == 0:
         return float("nan")
+    if x.size == 1:
+        return 0.0
     return float(np.std(x, ddof=1))
 
 

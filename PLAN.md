@@ -19,7 +19,7 @@
 | 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ✅ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
-| 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
+| 11 | Extended ECG corpus & resilience-branch validation | 🟨 |
 
 **Execution order ≠ table order for the two appended stages** (added 2026-07-05
 after the Stage-6 completion audit; numbered by append, not by sequence).
@@ -1572,6 +1572,50 @@ pipeline to reproduce MATLAB batch outputs end-to-end, so run it after Stage 8
 **Done when:** the corpus reproduces MATLAB batch outputs, exercising the
 Quality-flag, `pvc_stats` bigeminy, `find_outliers` NaN-column, and `HRV_Calc`
 empty-RR branches that the clean examples leave untested.
+
+### 🟨 Stage 11 tranche 1 — real 200 Hz EDF resilience-parity (2026-07-05)
+
+First tranche done: a MATLAB-vs-port batch comparison on the user's real 200 Hz
+EDF corpus (`_temp_test_batch/`, 3198 files, format `edf`) exposed four pathological
+records that hard-crashed the port inside `batch_calc` where MATLAB 1.8.1 degraded
+gracefully. All four are the same class of bug — a leaf numeric function that
+*raised* on a degenerate input where MATLAB returns a finite/NaN value and keeps
+going. Fixed to numerically **match** MATLAB (not merely swallow the exception),
+each flagged `# MATLAB-parity` with a golden test:
+
+- **conv `'same'`** (`math/sgolay.py` `_conv_same_matlab`): numpy's `mode="same"`
+  returns `max(len(x),len(k))`; MATLAB returns `len(x)`. Bit the sgolay path in
+  `baseline_shift_hfs` when `framelen > len(seg)` (few-beat/low-rate records).
+- **`deriv5`/`deriv2nd5` N<5** (`math/derivatives.py`): all-NaN for short windows,
+  matching `deriv5.m` (empty interior); numpy mis-sliced `x[0:n-4]` at n=3.
+- **all-NaN `nanargmax`/`nanargmin`** (`annotate/heuristic.py` `_argmax_matlab`/
+  `_argmin_matlab`): return 0 (MATLAB `[~,i]=max/min` first index) instead of
+  raising, in `wave_start2`/`wave_end2`/`wave_end`/`energyoff`.
+- **`std` of one NN interval** (`metrics/beat_stats.py` `_std1`): MATLAB `std([x])`
+  is 0 (not NaN). Uncovered by the 50-file CSV diff (SDNN on a 3-beat record); this
+  is the `HRV_Calc` ≤1-RR branch in the Stage-11 scope above.
+
+**Goldens:** `gen_goldens_stage11.m` → `func_goldens_stage11.mat`; `func_goldens_stage11`
+fixture in `conftest.py`; tests in `tests/math/{test_derivatives,test_sgolay}.py`,
+`tests/annotate/test_heuristic.py`, `tests/metrics/test_beat_stats.py`, and
+`tests/pipeline/test_stage11.py` (end-to-end row parity for the 4 files).
+
+**Achieved parity (50-file subset, seed 20250705, both engines at
+`wavelet_level_highpass = 9`; the required 200 Hz filter level — level 10 is
+mathematically impossible at 6000 mirrored samples and crashes both engines):**
+50/50 files processed on both, headers identical (438 cols), non-`sum_se` scalar
+`max|Δ| = 7.4e-9`, `sum_se ≤ 8.5e-5` (float32 ONNX net), loop-normal vectors
+`≤ 3.0e-11`, **zero NaN-position and zero string mismatches**. Per-file parity
+holds including graceful degradation: 133530's VCG-morph fails on *both* engines
+→ identical `errors.csv` entry + a row with the module NaN'd (module_output's
+per-module try→`allnan`). All gates green: `uv run pytest` (405 tests, +41),
+`ruff`, `mypy`.
+
+**Remaining Stage 11 (tranche 2):** the full 3198-file corpus run (deferred, per
+user); an abnormal corpus exercising the remaining untested branches — all 18
+`Quality` out-of-range flags, `pvc_stats` bigeminy tiebreak, `find_outliers`
+NaN-column; and (optional, separate) porting the GUI's `findHighpassLvl(0.25, hz)`
+auto-level so low-rate data "just works" without the manual level-9 override.
 
 ---
 

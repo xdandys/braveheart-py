@@ -14,8 +14,11 @@ import numpy as np
 import pytest
 
 from braveheart.annotate.heuristic import (
+    _argmax_matlab,
+    _argmin_matlab,
     automf_annotate,
     energyoff,
+    wave_end,
     wave_end2,
     wave_end_pk,
     wave_start2,
@@ -120,3 +123,38 @@ def test_energyoff(g: dict[str, Any], derivs: tuple[Any, Any, Any]) -> None:
         float(g["eoff_RR"]),
     )
     assert off is not None and off + 1 == int(g["eoff_out"])
+
+
+# --- Stage 11 (FIXME Bug #2): all-NaN derivative windows -----------------------
+# On degenerate/noisy beats the wave primitives get an all-NaN derivative window
+# (NaN edges from deriv5/deriv2nd5). MATLAB `[~,x]=max/min` returns index 1 with a
+# NaN value and the threshold loop yields empty; np.nanargmax/nanargmin instead
+# raised "All-NaN slice encountered", crashing the batch on
+# converted_20250831_190030.edf / _215220.edf. The helpers replicate MATLAB.
+
+
+def test_argmax_argmin_matlab_all_nan_returns_zero() -> None:
+    allnan = np.full(4, np.nan)
+    assert _argmax_matlab(allnan) == 0  # MATLAB max([NaN ...]) -> index 1 (0-based 0)
+    assert _argmin_matlab(allnan) == 0
+
+
+def test_argmax_argmin_matlab_ignore_nan_like_nanarg() -> None:
+    a = np.array([np.nan, 3.0, 1.0, np.nan, 5.0, 2.0])
+    assert _argmax_matlab(a) == 4
+    assert _argmin_matlab(a) == 2
+
+
+@pytest.mark.filterwarnings("ignore:All-NaN slice encountered:RuntimeWarning")
+def test_wave_primitives_all_nan_window_return_none() -> None:
+    fsprime = np.full(20, np.nan)
+    # pk / startw / endw within the all-NaN window: no raise, no boundary found.
+    assert wave_start2(fsprime, 10, 5, 15) is None
+    assert wave_end2(fsprime, 10, 5, 15) is None
+    assert wave_end(fsprime, 5, 15) is None
+
+
+def test_energyoff_all_nan_window_no_raise() -> None:
+    fs = np.zeros(12)
+    fsprime = np.full(12, np.nan)  # all-NaN derivative -> no energy minima
+    assert energyoff(fs, fsprime, 2, 8, 0, 100.0) is None

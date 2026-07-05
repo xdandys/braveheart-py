@@ -36,6 +36,11 @@ def deriv5(f: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
     x = np.asarray(f, dtype=float).ravel()
     n = x.size
     der = np.full(n, np.nan, dtype=float)
+    # MATLAB-parity: deriv5.m's interior `der(3:end-2)` is empty when N<5, so short
+    # inputs come back all-NaN. Guard here to match (and avoid numpy's negative-index
+    # slicing at n<4, which mis-slices `x[0:n-4]`).
+    if n < 5:
+        return der
     der[2 : n - 2] = a * (x[0 : n - 4] - x[4:n]) + b * (x[1 : n - 3] - x[3 : n - 1])
     return der
 
@@ -58,6 +63,9 @@ def deriv2nd5(f: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
     x = np.asarray(f, dtype=float).ravel()
     n = x.size
     der = np.full(n, np.nan, dtype=float)
+    # MATLAB-parity: as in deriv5, the interior is empty for N<5 -> all-NaN.
+    if n < 5:
+        return der
     der[2 : n - 2] = (
         a * (x[0 : n - 4] + x[4:n])
         + b * (x[1 : n - 3] + x[3 : n - 1])
