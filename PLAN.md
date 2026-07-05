@@ -16,7 +16,7 @@
 | 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
 | 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ✅ |
-| 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | 🟨 |
+| 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ✅ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
 | 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
@@ -1289,6 +1289,65 @@ on the example set, with `errors`/`check_ecg_list` side files as MATLAB emits th
 pipeline goldens from raw (8a), and the CLI batch runner emits a MATLAB-matching
 CSV + side files (8b), with any untested pacing/pvc/outlier branch deferrals logged.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (364 tests, 31 new in
+`tests/pipeline/test_annoresult.py` + `test_batch.py`), `uv run mypy src` (68 files,
+strict), `uv run ruff check` + `ruff format --check`. `braveheart batch <folder>`
+now produces a 438-column `processed_ecgs_<ts>.csv` matching MATLAB end-to-end.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage8.m` →
+  `reference/func_goldens_stage8.mat` (MATLAB R2026a; a 1×4 `data` struct array +
+  a shared `header` cellstr). Captures the batchout scalars that were only
+  smoke-tested in 8a — `hr_orig`, `noise_hf/lf`, `NQRS_orig`, `num_samples`,
+  `num_beats`, the four `num_*_removed`, `correlation_test` X/Y/Z (+ `cross_corr`),
+  `quality.prob_value/sum_se/missing_lead`, `quality.vector()`+`counter()`, and the
+  `pacing_detected`/`num_paced_leads` cells — plus the full 438-col export header.
+  `conftest.py` gains a `func_goldens_stage8` fixture. `date`/`time` excluded
+  (nondeterministic). Parity: info scalars ≤1e-6 (`sum_se` ≤1e-5, float32 net),
+  metric columns ≤1e-9 (reuse of the 8a seam), header/column count **exact**.
+- **Module homes:** `pipeline/annoresult.py` (`AnnoResult` + `build_header` +
+  `export_table`), `pipeline/batch.py` (`run_batch`/`detect_num_cores`/`FileResult`/
+  `BatchSummary`), `pipeline/serialize.py` (the 3 CSV writers), `core/_export.py`
+  (`format_cell_numeric`), `cli.py` (`batch`/`analyze` subcommands). Re-exported
+  from `pipeline/__init__.py`.
+- **The `cells()` parity glue was NOT already ported** (the plan/PLAN assumed it
+  was). Only `labels()` + `values()` existed. Added MATLAB-faithful `cells()` to
+  `VCGCalc` (scalar identity), `BeatStats`/`Beats`/`VCGMorphology` (`mat2str(x')`-
+  strip; loop-dir strings pass through on `VCGMorphology`), `LeadMorphology`
+  (scalar — the 7 `num2str` `*_individual` fields are **commented out** in this
+  BRAVEHEART version, `Lead_Morphology.m:264+`, so the branch is dead). All six
+  block `labels()` match the MATLAB `export_data` header exactly (verified against
+  the golden `header`).
+- **Deviations from the stage text:**
+  - **CSV only** (confirmed with the user): stdlib `csv` for all three files;
+    `.xlsx` raises `NotImplementedError` (no `openpyxl` dep) — deferred.
+  - **Numeric/structural CSV parity** (confirmed): column order, empty-cell (`''`)
+    semantics, and which fields are string-joined are exact; numbers render `%.15g`
+    single-space. The `num2str` multi-space/5-sig-fig alignment is **not** emulated
+    (a documented cosmetic deviation, flagged `# MATLAB-parity` in `core/_export.py`);
+    dead here anyway (no `*_individual` fields). Golden compares scalars by
+    tolerance, vector cells by parse-back.
+  - **`Beats.cells()` lifts index fields 0→1-based on export** (`Q/QRS/S/Tend` +
+    the four `QRS_rem_*`), mirroring `Annoparams.to_file`'s `beatmatrix()+1`; the
+    scalar `sum_se` passes through. Flagged `# MATLAB-parity`.
+  - **`format_cell_numeric` lives in `core/_export.py`, not `metrics/`** — `Beats`
+    (core) needs it, so it sits at the core layer to avoid a core→metrics import
+    inversion; `metrics/*` import it from there.
+  - **`parfor` → `ProcessPoolExecutor` with the `spawn` start method** (not the
+    Linux-default `fork`): `batch_calc` holds an ONNX Runtime session + numpy
+    thread pools, and forking a multi-threaded process can deadlock. Default is
+    serial (`workers=1`); parallel is smoke-tested (serial==parallel rows).
+  - **`detect_num_cores`** probes the five HPC env vars (`SLURM_CPUS_PER_TASK`,
+    `PBS_NUM_PPN`, `NCPUS`, `LSB_DJOB_NUMPROC`, `NSLOTS`) then `os.cpu_count()`.
+  - **`.anno` manual path:** `Annoparams.from_file` → `(ap, beats)`; when beats
+    present, `replace(ap, outlier_removal=0, pvc_removal=0)`, `note='manual'`,
+    passed as `ovrbeats`. Exercised by a synthetic-`.anno` test (the `ovrbeats`
+    branch the 8a note flagged untested — now covered).
+  - **`waitbar`/figures/`isdeployed`/`batch_settings.csv`/the 13-15-arg variants
+    are not ported** (GUI/deployment concerns → Stage 9). `save_figures`/`save_data`
+    dropped; `save_annotations` kept (writes `.anno` into `annotations_<ts>/`).
+  - **Surfaced by the golden:** **example4 fires the legacy width-filter pacing
+    branch** (`lead_ispaced` = all-`-1`, `pacing_detected=1`) — the 8a note assumed
+    this branch was untested on the example corpus; it is now golden-covered.
+
 ---
 
 ## Stage 9 — GUI (PySide6), built in substages
@@ -1861,3 +1920,17 @@ its golden tests.
   lifts the 0-based `VCG.endspikes` with `+1`; 6c/10b tests feed the 0-based value,
   goldens unchanged). Next: **Stage 8b** (batch runner + `AnnoResult` + CLI), gated
   on the new `gen_goldens_stage8.m` capture — author it while the R2026a trial lasts.
+- _(2026-07-05)_ **Stage 8b ✅ → Stage 8 complete.** Batch runner (`pipeline/batch.py`
+  `run_batch`), `AnnoResult` row/header assembler (`pipeline/annoresult.py`), CSV
+  serialization (`pipeline/serialize.py`), and the `braveheart batch`/`analyze` CLI
+  (`cli.py`). New golden `func_goldens_stage8.mat` (batchout scalars + 438-col
+  header). 364 tests green, mypy strict, ruff clean. **Correction to the 8a-substage
+  note above:** the `.cells()` export machinery was **not** already ported — only
+  `labels()`+`values()` existed, so Stage 8b added MATLAB-faithful `cells()` to
+  `VCGCalc`/`BeatStats`/`Beats`/`VCGMorphology`/`LeadMorphology` + a shared
+  `format_cell_numeric` in `core/_export.py`. User-confirmed scope: **CSV-only**
+  (XLSX deferred, `NotImplementedError`) and **numeric/structural parity** (not
+  byte-exact `num2str` text). `parfor`→`ProcessPoolExecutor(spawn)` (ONNX/fork
+  deadlock avoidance; serial default). The golden surfaced that **example4 exercises
+  the legacy width-filter pacing branch** (`pacing_detected=1`) — previously assumed
+  untested on the example corpus.

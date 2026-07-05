@@ -35,6 +35,7 @@ from braveheart.annotate.median import medianloc as _medianloc
 from braveheart.annotate.nnet import nnet_median_annotate_v2
 from braveheart.annotate.outliers import find_outliers as _find_outliers
 from braveheart.annotate.outliers import pvc_stats
+from braveheart.core._export import format_cell_numeric
 from braveheart.core.annoparams import Annoparams
 from braveheart.math.rounding import matlab_round
 
@@ -43,6 +44,20 @@ if TYPE_CHECKING:
 
 # Fields excluded from labels()/cells() (MATLAB Beats.labels).
 _LABEL_EXCLUDE = frozenset({"T", "outlier", "pvc", "nnet_flag", "nnet_nan"})
+
+# Exported fields holding sample indices (0-based internally -> lifted +1 on export).
+_INDEX_FIELDS = frozenset(
+    {
+        "Q",
+        "QRS",
+        "S",
+        "Tend",
+        "QRS_rem_pvc",
+        "QRS_rem_outlier",
+        "QRS_rem_manual",
+        "QRS_rem_bad",
+    }
+)
 
 
 def _empty_int() -> npt.NDArray[np.intp]:
@@ -350,3 +365,19 @@ class Beats:
     def labels(self) -> list[str]:
         """Exported field names (``Beats.labels``); excludes T/outlier/pvc/nnet_*."""
         return [f.name for f in fields(self) if f.name not in _LABEL_EXCLUDE]
+
+    def cells(self) -> list[str]:
+        """CSV cells (``Beats.cells``): every :meth:`labels` field ``mat2str``-joined.
+
+        # MATLAB-parity: fiducials/removed-R-peak lists are stored 0-based here but
+        # exported 1-based (like :meth:`beatmatrix` in ``Annoparams.to_file``), so
+        # the index fields are lifted ``+1`` to match MATLAB's cells output; the
+        # scalar ``sum_se`` is not an index and passes through unshifted.
+        """
+        out: list[str] = []
+        for name in self.labels():
+            value = getattr(self, name)
+            if name in _INDEX_FIELDS and value is not None:
+                value = np.asarray(value, dtype=float) + 1.0
+            out.append(format_cell_numeric(value))
+        return out

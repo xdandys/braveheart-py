@@ -605,3 +605,12 @@ class LeadMorphology:
     def values(self) -> npt.NDArray[np.float64]:
         """All 215 metric values in property order."""
         return np.array([getattr(self, f.name) for f in fields(self)], dtype=float)
+
+    def cells(self) -> list[float]:
+        """CSV cells (``Lead_Morphology.cells``): the 210 :meth:`labels` scalars.
+
+        MATLAB's ``cells`` would ``num2str`` the 7 per-beat ``*_individual``
+        vectors, but those properties are commented out in this BRAVEHEART version
+        (``Lead_Morphology.m:264+``), so every exported field is a raw scalar.
+        """
+        return [float(getattr(self, n)) for n in self.labels()]

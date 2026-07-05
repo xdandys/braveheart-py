@@ -28,6 +28,7 @@ import numpy as np
 import numpy.typing as npt
 import shapely
 
+from braveheart.core._export import format_cell_numeric
 from braveheart.core.beats import Beats
 from braveheart.core.ecg12 import ECG12
 from braveheart.core.vcg import VCG
@@ -35,6 +36,11 @@ from braveheart.math import dihedral, loop_rotation_dir, matlab_round, xyz2azel
 
 # Lead columns for the 8 independent leads, in the order svd_8lead/svd_twave use.
 _LEADS8 = ("I", "II", "V1", "V2", "V3", "V4", "V5", "V6")
+
+# The loop-direction fields pass through cells() as text, not mat2str-numeric.
+_LOOP_DIR_FIELDS = frozenset(
+    {"xy_qrs_loop_dir", "xz_qrs_loop_dir", "zy_qrs_loop_dir", "best_qrs_loop_dir"}
+)
 
 
 class PlaneSVDResult(NamedTuple):
@@ -455,3 +461,17 @@ class VCGMorphology:
     def labels() -> list[str]:
         """The 42 metric field names in order (``VCG_Morphology.labels``)."""
         return [f.name for f in fields(VCGMorphology)]
+
+    def cells(self) -> list[str]:
+        """CSV cells (``VCG_Morphology.cells``).
+
+        The 4 loop-direction fields (:data:`_LOOP_DIR_FIELDS`) pass through as
+        text; every numeric field is ``mat2str(x')``-stripped (so even scalars
+        render as strings, matching MATLAB).
+        """
+        return [
+            str(getattr(self, n))
+            if n in _LOOP_DIR_FIELDS
+            else format_cell_numeric(getattr(self, n))
+            for n in self.labels()
+        ]

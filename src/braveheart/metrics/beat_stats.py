@@ -17,6 +17,7 @@ from dataclasses import dataclass, fields
 import numpy as np
 import numpy.typing as npt
 
+from braveheart.core._export import format_cell_numeric
 from braveheart.core.beats import Beats
 from braveheart.math.quantile import matlab_median_omitnan, matlab_quantile
 from braveheart.math.rounding import matlab_round
@@ -185,6 +186,14 @@ class BeatStats:
     def labels() -> list[str]:
         """The 22 field names in order (``Beat_Stats`` properties)."""
         return [f.name for f in fields(BeatStats)]
+
+    def cells(self) -> list[str]:
+        """CSV cells (``Beat_Stats.cells``): every field ``mat2str(x')``-stripped.
+
+        Scalar interval stats render as bare numbers; the variable-length RR/HRV
+        vectors render space-joined (e.g. ``"936 936 938"``).
+        """
+        return [format_cell_numeric(getattr(self, n)) for n in self.labels()]
 
 
 def _nanmin(x: npt.NDArray[np.float64]) -> float:

@@ -224,3 +224,11 @@ class VCGCalc:
     def values(self) -> npt.NDArray[np.float64]:
         """The 85 metrics as an array in :meth:`labels` order (``VCG_Calc.values``)."""
         return np.array([getattr(self, name) for name in self.labels()], dtype=float)
+
+    def cells(self) -> list[float]:
+        """The 85 metrics as raw numbers for CSV export (``VCG_Calc.cells``).
+
+        ``VCG_Calc`` has no vector-valued fields (``vector_names`` is empty in
+        MATLAB), so ``cells`` is just the scalar values in :meth:`labels` order.
+        """
+        return [float(getattr(self, name)) for name in self.labels()]
