@@ -24,9 +24,9 @@ from braveheart.core import ECG12, Annoparams
 from braveheart.metrics import Qualparams
 from braveheart.pipeline import batch_calc, detect_num_cores, run_batch
 from braveheart.pipeline.annoresult import build_header
-from tests.golden import REPO_ROOT, assert_close
+from tests.golden import MUSE_DIR, assert_close
 
-EXAMPLE_DIR = REPO_ROOT / "original" / "Example ECGs"
+EXAMPLE_DIR = MUSE_DIR
 _NOW = datetime(2026, 7, 5, 12, 0)
 METRIC_TOL = 1e-9
 

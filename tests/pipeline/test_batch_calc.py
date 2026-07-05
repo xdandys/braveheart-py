@@ -29,9 +29,9 @@ from braveheart.metrics import (
     module_output,
 )
 from braveheart.pipeline import batch_calc
-from tests.golden import REPO_ROOT, assert_close
+from tests.golden import MUSE_DIR, assert_close
 
-EXAMPLE_DIR = REPO_ROOT / "original" / "Example ECGs"
+EXAMPLE_DIR = MUSE_DIR
 
 # The median beat is now self-produced through filter->annotate->median rather
 # than fed from the golden, so allow a little more slack than the Stage-6

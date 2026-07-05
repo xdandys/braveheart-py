@@ -32,13 +32,20 @@ A stage is **not done** until `uv run pytest` is green for its golden tests.
     MATLAB-parity quirk in place with a docstring + a `# MATLAB-parity` marker.
   - `port_feasibility/python/nnet_infer.py` — the NNetV2 ONNX annotation path.
   - `port_feasibility/artifacts/*.onnx` — the exported neural nets.
-  - `port_feasibility/reference/*.mat` — MATLAB golden vectors (the regression
-    oracle: 55 per-function I/O pairs + 4 full-pipeline outputs). **Preserve.**
   - `port_feasibility/FEASIBILITY.md` — the analysis, gotchas, and parity results.
+    (The MATLAB golden `.mat` vectors that used to live in
+    `port_feasibility/reference/` have been consolidated into `tests/data/goldens/`;
+    see below.)
 - `src/braveheart/` — the port (created starting at Stage 1; see `PLAN.md` for
   the subpackage layout: `math/ signal/ annotate/ core/ metrics/ io/
   pipeline/ gui/`).
-- `tests/` — golden-based regression suite, mirroring `src/braveheart/`.
+- `tests/` — golden-based regression suite, mirroring `src/braveheart/`. All on-disk
+  test data is consolidated under `tests/data/` (`goldens/` = the MATLAB regression
+  oracle, 55 per-function I/O pairs + 4 full-pipeline outputs; `ecg/muse/` = the GE
+  MUSE XML inputs; `ecg/edf/` = the 4 pathological 200 Hz resilience EDFs). Paths are
+  resolved from `tests/golden.py` (`GOLDENS_DIR`/`MUSE_DIR`/`EDF_DIR`); see
+  `tests/data/PROVENANCE.md`. **Preserve `goldens/`** — it is regenerable from MATLAB
+  only, never from the port.
 
 ## Key conventions
 

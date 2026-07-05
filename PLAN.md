@@ -1978,3 +1978,13 @@ its golden tests.
   deadlock avoidance; serial default). The golden surfaced that **example4 exercises
   the legacy width-filter pacing branch** (`pacing_detected=1`) — previously assumed
   untested on the example corpus.
+- _(2026-07-05)_ **Test-data consolidation.** Scattered test artifacts collapsed into
+  a single self-contained `tests/data/` tree: `goldens/` (20 `.mat` — **moved** from
+  `port_feasibility/reference/`, which is now removed), `ecg/muse/example{1..4}.xml`
+  (**copied** from the read-only `original/` submodule), and `ecg/edf/` (the 4
+  Stage-11 resilience EDFs — **copied** from `_temp_test_batch/`; the full 163 MB
+  corpus stays untracked). Path constants centralized in `tests/golden.py`
+  (`GOLDENS_DIR`/`MUSE_DIR`/`EDF_DIR`); consumers repointed (`conftest.py`, the 5 MUSE
+  tests, `test_stage11.py`). Side effect: `test_stage11.py` now **runs** instead of
+  skipping (its EDFs are vendored). Provenance moved to `tests/data/PROVENANCE.md`;
+  `CLAUDE.md` updated. No behavior/parity change — all tolerances unchanged.

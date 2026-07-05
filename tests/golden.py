@@ -1,9 +1,11 @@
 """Reusable golden-parity helpers shared across the test suite.
 
-The MATLAB golden vectors live in ``port_feasibility/reference/*.mat`` and are
-referenced in place (single source of truth) rather than copied into the test
-tree. ``REFERENCE_DIR`` is resolved from this file's location so tests run from
-any working directory.
+All on-disk test data lives under ``tests/data/`` so the suite is self-contained
+and anchored to this file's location (works from any working directory):
+
+* ``goldens/`` — the MATLAB golden ``.mat`` vectors (the regression oracle).
+* ``ecg/muse/`` — the vendored GE MUSE ``example{1..4}.xml`` inputs.
+* ``ecg/edf/`` — the 4 pathological 200 Hz EDF resilience fixtures.
 
 Import these directly in tests, e.g. ``from tests.golden import assert_close``.
 """
@@ -18,17 +20,22 @@ from scipy.io import loadmat
 
 # tests/golden.py -> repo root is one level up.
 REPO_ROOT = Path(__file__).resolve().parent.parent
-REFERENCE_DIR = REPO_ROOT / "port_feasibility" / "reference"
+
+# Consolidated test-data tree (anchored to tests/, not the repo root).
+DATA_DIR = Path(__file__).resolve().parent / "data"
+GOLDENS_DIR = DATA_DIR / "goldens"
+MUSE_DIR = DATA_DIR / "ecg" / "muse"
+EDF_DIR = DATA_DIR / "ecg" / "edf"
 
 
 def load_golden(name: str) -> dict[str, Any]:
-    """Load a golden ``.mat`` file from the reference directory.
+    """Load a golden ``.mat`` file from ``tests/data/goldens/``.
 
     ``squeeze_me`` + ``struct_as_record=False`` gives the ergonomic MATLAB-ish
     layout (scalars unwrapped, structs as attribute objects) the ported units
     are validated against.
     """
-    path = REFERENCE_DIR / name
+    path = GOLDENS_DIR / name
     if not path.is_file():
         raise FileNotFoundError(f"golden not found: {path}")
     return loadmat(path, squeeze_me=True, struct_as_record=False)

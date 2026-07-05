@@ -1,6 +1,6 @@
 """Shared pytest fixtures for the golden regression suite.
 
-The reusable helpers (`load_golden`, `assert_close`, `REFERENCE_DIR`) live in
+The reusable helpers (`load_golden`, `assert_close`, `GOLDENS_DIR`) live in
 `tests/golden.py` so they can be imported directly; the fixtures below wrap them
 for convenience.
 """
@@ -12,12 +12,12 @@ from typing import Any
 
 import pytest
 
-from tests.golden import REFERENCE_DIR, load_golden
+from tests.golden import GOLDENS_DIR, load_golden
 
 
 @pytest.fixture(scope="session")
-def reference_dir() -> Path:
-    return REFERENCE_DIR
+def goldens_dir() -> Path:
+    return GOLDENS_DIR
 
 
 @pytest.fixture(scope="session")

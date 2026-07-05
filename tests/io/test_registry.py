@@ -10,9 +10,9 @@ import pytest
 from braveheart.core import ECG12
 from braveheart.io import REGISTRY, load
 from braveheart.io.registry import FormatSpec
-from tests.golden import REPO_ROOT
+from tests.golden import MUSE_DIR
 
-EXAMPLE1 = REPO_ROOT / "original" / "Example ECGs" / "example1.xml"
+EXAMPLE1 = MUSE_DIR / "example1.xml"
 
 
 def test_registry_has_implemented_formats() -> None:

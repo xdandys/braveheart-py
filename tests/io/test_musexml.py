@@ -17,9 +17,9 @@ import pytest
 from braveheart.core import ECG12
 from braveheart.core.ecg12 import LEAD_ORDER
 from braveheart.io import load_musexml
-from tests.golden import REPO_ROOT, assert_close
+from tests.golden import MUSE_DIR, assert_close
 
-EXAMPLE_DIR = REPO_ROOT / "original" / "Example ECGs"
+EXAMPLE_DIR = MUSE_DIR
 EXAMPLES = [EXAMPLE_DIR / f"example{i}.xml" for i in (1, 2, 3, 4)]
 
 

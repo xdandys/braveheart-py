@@ -8,8 +8,9 @@ whole ``AnnoResult`` row: finite cells to ~1e-9, NaN cells where MATLAB NaNs a
 failed module (e.g. VCG-morph on 133530), and identical per-beat fiducials.
 
 Goldens captured by ``gen_goldens_stage11.m`` at ``wavelet_level_highpass = 9``
-(the required 200 Hz filter level -- see FIXME.md §1). The data live outside the
-repo in ``_temp_test_batch/``; tests skip if the files are absent.
+(the required 200 Hz filter level -- see FIXME.md §1). The 4 EDF fixtures are
+vendored at ``tests/data/ecg/edf/``; the skip guard remains for environments
+where they are absent.
 """
 
 from __future__ import annotations
@@ -25,9 +26,9 @@ from braveheart.core.ecg12 import ECG12
 from braveheart.metrics import ModuleFlags, Qualparams, module_output
 from braveheart.pipeline.annoresult import AnnoResult, build_header, export_table
 from braveheart.pipeline.batch_calc import batch_calc
-from tests.golden import REPO_ROOT, assert_close
+from tests.golden import EDF_DIR, assert_close
 
-DATA_DIR = REPO_ROOT / "_temp_test_batch"
+DATA_DIR = EDF_DIR
 
 # Non-sum_se numeric columns match MATLAB to 7.4e-9 (worst: a qrst_area cell);
 # sum_se rides the float32 ONNX net (~1.9e-6). Loop-normal 3-vectors match to 0.

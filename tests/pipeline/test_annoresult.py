@@ -24,9 +24,9 @@ from braveheart.core._export import format_cell_numeric
 from braveheart.metrics import ModuleFlags, Qualparams, module_output
 from braveheart.pipeline import batch_calc
 from braveheart.pipeline.annoresult import AnnoResult, build_header, export_table
-from tests.golden import REPO_ROOT, assert_close
+from tests.golden import MUSE_DIR, assert_close
 
-EXAMPLE_DIR = REPO_ROOT / "original" / "Example ECGs"
+EXAMPLE_DIR = MUSE_DIR
 _NOW = datetime(2026, 7, 5, 12, 0)
 
 # Scalar batchout tolerances: these go through mean/log/quality logistic paths, a
