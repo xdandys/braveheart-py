@@ -18,6 +18,17 @@
 | 7 | IO loaders (first pass) + format registry | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
+| 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ⬜ |
+| 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
+
+**Execution order ≠ table order for the two appended stages** (added 2026-07-05
+after the Stage-6 completion audit; numbered by append, not by sequence).
+**Stage 10** depends only on the compute layer (Stages 2–6) → do it next, before
+or in parallel with Stage 7; it MUST land before Stage 9 exposes the
+`Tendstr`/`baseline_flag`/`origin_flag`/`align_flag`/`transform_matrix_str`
+dropdowns to users. **Stage 11** depends on Stage 8 (needs the headless batch
+pipeline) → run it after Stage 8. Existing Stages 7–9 keep their numbers so
+earlier references stay valid.
 
 ---
 
@@ -1007,6 +1018,101 @@ annotations, and export — matching the MATLAB app's outputs.
 
 ---
 
+## Stage 10 — Non-default configuration completion & parity
+
+**Goal:** finish and validate the `Annoparams` options that the Stage 1–6 build
+left unfinished or unproven, per the 2026-07-05 config-selector audit. Two
+buckets: **(a)** the one **unported** option — `Tendstr ∈ {Tangent, Baseline}`
+(`annomf` currently raises `NotImplementedError`); **(b)** the options that are
+**implemented but golden-untested** because every example ECG uses the default
+(`baseline_flag`, `origin_flag`, `align_flag`, `transform_matrix_str`,
+`median_reanno_method='Std'`). Populates `annotate/` (10a) + tests (10a/10b).
+
+**Sequencing:** compute-layer work — depends only on Stages 2–6, independent of
+IO (7) and batch (8). Do it next (or in parallel with Stage 7). It **must** land
+before Stage 9 exposes these as GUI dropdowns, and before any batch `.anno`
+sidecar can select them (a headless `.anno` with `Tendstr=Tangent` reaches this
+code — `braveheart_batch.m:326`). Goldens need MATLAB (R2026a trial); capture any
+time in the trial window — **no urgency** (≈29 days remain as of 2026-07-05).
+
+### Stage 10a — Tendstr Tangent/Baseline (the unported path)
+
+- Port `findTGauss`, `findT`, `waveEnd` (the standalone `waveEnd.m`, distinct from
+  the already-ported `waveEnd2`/`waveEndPk`), and `waveFitGauss` — the
+  `'baseline'`/`'tangent'` Tend-detection branch of `annoMF.m:186-203`. The
+  nonlinear fit uses MATLAB `fminsearch` → `scipy.optimize.fmin` (Nelder-Mead).
+- Remove the `NotImplementedError` guard in `annotate/heuristic.py::annomf` and
+  wire the `Tendstr` dispatch (Energy → `energyoff` | Tangent/Baseline → `findTGauss`).
+- **Parity expectation — NOT bit-exact.** MATLAB `fminsearch` and scipy's
+  Nelder-Mead differ in initial-simplex construction and default tolerances, so
+  document a **looser tolerance** (target: fiducial agreement within a small
+  window, e.g. `|Δ| ≤ 1–2 samples`), not `max|Δ| = 0`. Pin scipy `fmin` options
+  (`xatol`/`fatol`/`initial_simplex`) to MATLAB's defaults as closely as possible;
+  record the residual + a `# MATLAB-parity` marker on the optimizer seam.
+
+**Golden:** `gen_goldens_stage10a.m` → `func_goldens_stage10a.mat` — `annoMF`
+fiducials (Q/QRS/S/T/Tend) on the example median beats with `Tendstr='Tangent'`
+and `='Baseline'`, plus the `findTGauss`/`waveEnd` primitives on a representative
+window. Add a `func_goldens_stage10a` fixture.
+**Done when:** both methods reproduce the MATLAB fiducials within the documented
+optimizer tolerance; the default Energy-path golden is unchanged.
+
+### Stage 10b — Alternative-option validation (code already implemented)
+
+Validation-only — the branches exist (verified in the audit); this substage
+captures the missing oracle and asserts it. For each, drive the relevant module
+with the non-default override and diff against MATLAB:
+- `baseline_flag ∈ {Tend, Qon, Avg}` — GEH (`saiqrst`, `mean_vector`) + lead-morph
+  (`mean_vector_leadmorph`); the SAI-QRST and area/peak vectors change.
+- `origin_flag ∈ {Avg, Tend}` — `shift_xyz` (GEH origin).
+- `align_flag='Rpeak'` — `com_or_rpeak` / median-beat construction.
+- `transform_matrix_str='Dower'` — `VCG.from_ecg` X/Y/Z/VM.
+- `median_reanno_method='Std'` — `Beats` median re-annotation via the heuristic
+  annotator instead of NNetV2.
+
+**Golden:** `gen_goldens_stage10b.m` → `func_goldens_stage10b.mat` — each metric
+module / VCG re-run under each override on example1 (+ a second example where a
+branch is example-sensitive). Add a `func_goldens_stage10b` fixture.
+**Done when:** every non-default option reproduces the MATLAB metrics/indices at
+the module's documented tolerance; no default-path golden regresses.
+
+**Stage 10 done when:** both substages green — Tangent/Baseline Tend within the
+optimizer tolerance, and all five alternative options validated against MATLAB.
+
+---
+
+## Stage 11 — Extended ECG corpus & resilience-branch validation
+
+**Goal:** validate the resilience / edge-case branches that are **implemented but
+never exercised** by the four clean-sinus example ECGs (all score 0 quality flags,
+no ectopy, no NaN fiducials) — proving the try/catch→NaN and abnormal-input paths
+*match MATLAB*, not merely that they don't crash. In scope:
+- `Quality` out-of-range flags (all 18) + the NaN-fiducial early-out.
+- `pvc_stats` bigeminy QRS/QT width tiebreak.
+- `find_outliers` NaN-fiducial column path.
+- `HRV_Calc` ≤1-RR-interval empty-return.
+- (opportunistically) the paced `endspikes` seam in `rs_values` and any other
+  flagged-but-untested branch the corpus happens to hit.
+
+**Depends on Stage 8** — needs the headless `batch_calc`/`braveheart_batch`
+pipeline to reproduce MATLAB batch outputs end-to-end, so run it after Stage 8
+(before or after Stage 9 GUI — it is headless). No trial urgency (see Stage 10).
+
+- **Assemble an abnormal corpus:** at least one ectopic/bigeminy ECG, one
+  noisy/high-flag ECG, and one short/degenerate case (≤1 usable beat). Prefer real
+  files (`original/Example ECGs/` if any qualify) over synthetic; note provenance.
+- **Capture MATLAB reference:** run the corpus through MATLAB `braveheart_batch`
+  and store the per-file metric + quality + pvc/outlier outputs as goldens
+  (`gen_goldens_stage11.m` → `func_goldens_stage11.mat` / per-file references).
+- **Diff Python end-to-end** against the reference; extend `conftest.py` fixtures.
+
+**Validate against:** the new abnormal-corpus goldens.
+**Done when:** the corpus reproduces MATLAB batch outputs, exercising the
+Quality-flag, `pvc_stats` bigeminy, `find_outliers` NaN-column, and `HRV_Calc`
+empty-RR branches that the clean examples leave untested.
+
+---
+
 ## Verification strategy (end-to-end)
 
 - **Unit/golden tests (every stage):** pytest comparing each ported function/
@@ -1221,3 +1327,24 @@ its golden tests.
   untested (flagged); `module_output`'s NaN→`allnan` fallback is covered.
   **Stage-6 status row flipped to ✅.** Next: **Stage 7** — IO loaders + format
   registry.
+- _(2026-07-05)_ **Stage-6 completion audit + two new stages appended (10, 11).**
+  A deep audit (full MATLAB compute-path call-graph trace + a config-selector
+  sweep) confirmed Stage 6 is genuinely complete for the headless default path:
+  **zero unaccounted-for missing compute functions** (229 pytest green). It also
+  surfaced (a) the only *accidental* selectable-but-unported option —
+  `Tendstr ∈ {Tangent, Baseline}` (needs `fminsearch`); `median_reanno_method=
+  'NNet'` is an intentional V1/FSST drop and `gpu_setting='gpu'` silently runs on
+  CPU (numerically identical), so neither is a real gap; (b) a cluster of
+  *implemented-but-golden-untested* non-default options (`baseline_flag`
+  Tend/Qon/Avg, `origin_flag` Avg/Tend, `align_flag` Rpeak, Dower transform,
+  `median_reanno='Std'`); and (c) resilience branches unexercised by the
+  clean-sinus examples (`Quality` flags, `pvc_stats` bigeminy, `find_outliers`
+  NaN-column, `HRV_Calc` ≤1-RR). Added **Stage 10** (compute-layer: port Tendstr
+  Tangent/Baseline + validate the alternative options — do next, independent of
+  IO/batch, must precede the Stage-9 GUI dropdowns) and **Stage 11** (abnormal-ECG
+  corpus to validate the resilience branches vs a MATLAB batch run — depends on
+  Stage 8). Numbered by append; Stages 7–9 keep their numbers so earlier
+  references stay valid (see the sequencing note under the status table). Trial
+  goldens can be captured any time in the ≈29-day window — no urgency. `median_
+  intervals`/`xyz_stats` confirmed GUI-only (Stage 9); `AnnoResult`/`batch_calc`
+  confirmed Stage-8 orchestration, not Stage-6 gaps.
