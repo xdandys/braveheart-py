@@ -8,7 +8,13 @@ Format metadata is **colocated with each loader module** (its ``FORMAT_ID`` /
 entries — no CSV is parsed at runtime. The vendored ``data/ecg_formats.csv`` remains
 the full 27-format catalog for the future GUI dropdown and as the stub list of
 deferred formats. **To add a loader:** implement it under :mod:`braveheart.io.loaders`
-and append its module to ``_LOADER_MODULES`` below.
+and append its module to ``_LOADERS`` below.
+
+Note: with the Stage-7b loaders registered, the ``.csv`` extension (``generic_csv``
+vs ``physionet_csv``) and the ``.txt`` extension (``bidmc_txt`` vs ``unformatted``)
+are each shared by two formats, so :func:`load` cannot autodetect them — callers
+must pass an explicit ``format``. This matches MATLAB, where the format is always
+chosen explicitly.
 """
 
 from __future__ import annotations
@@ -19,7 +25,15 @@ from pathlib import Path
 from types import ModuleType
 
 from braveheart.core.ecg12 import ECG12
-from braveheart.io.loaders import braveheart_mat, musexml, unformatted
+from braveheart.io.loaders import (
+    bidmc,
+    braveheart_mat,
+    edf,
+    generic_csv,
+    musexml,
+    physionet_csv,
+    unformatted,
+)
 
 
 @dataclass(frozen=True)
@@ -32,12 +46,16 @@ class FormatSpec:
     loader: Callable[..., ECG12]
 
 
-# Implemented loaders (Stage 7a): (module, loader fn). Deferred formats live only
+# Implemented loaders (Stage 7a/7b): (module, loader fn). Deferred formats live only
 # in ecg_formats.csv until their loader lands here.
 _LOADERS: tuple[tuple[ModuleType, Callable[..., ECG12]], ...] = (
     (musexml, musexml.load_musexml),
     (braveheart_mat, braveheart_mat.load_braveheart_mat),
     (unformatted, unformatted.load_unformatted),
+    (generic_csv, generic_csv.load_generic_csv),
+    (physionet_csv, physionet_csv.load_physionet_csv),
+    (bidmc, bidmc.load_bidmc),
+    (edf, edf.load_edf),
 )
 
 REGISTRY: dict[str, FormatSpec] = {

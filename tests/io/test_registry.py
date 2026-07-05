@@ -16,11 +16,29 @@ EXAMPLE1 = REPO_ROOT / "original" / "Example ECGs" / "example1.xml"
 
 
 def test_registry_has_implemented_formats() -> None:
-    assert set(REGISTRY) == {"muse_xml", "braveheart_mat", "unformatted"}
+    assert set(REGISTRY) == {
+        "muse_xml",
+        "braveheart_mat",
+        "unformatted",
+        "generic_csv",
+        "physionet_csv",
+        "bidmc_txt",
+        "edf",
+    }
     assert REGISTRY["muse_xml"].extensions == (".xml",)
     assert REGISTRY["braveheart_mat"].extensions == (".mat",)
     assert REGISTRY["unformatted"].extensions == (".txt",)
+    assert REGISTRY["edf"].extensions == (".edf",)
     assert all(isinstance(s, FormatSpec) for s in REGISTRY.values())
+
+
+def test_ambiguous_extensions_require_explicit_format(tmp_path: Any) -> None:
+    """.csv (generic vs physionet) and .txt (bidmc vs unformatted) can't autodetect."""
+    for ext in (".csv", ".txt"):
+        p = tmp_path / f"data{ext}"
+        p.write_text("0,0\n")
+        with pytest.raises(ValueError, match="ambiguous"):
+            load(p)
 
 
 @pytest.mark.golden

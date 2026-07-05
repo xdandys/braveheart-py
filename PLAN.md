@@ -15,7 +15,7 @@
 | 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
 | 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
-| 7 | IO loaders (first pass) + format registry — substaged 7a/7b | 🟨 |
+| 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ✅ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
@@ -1086,6 +1086,48 @@ orientation matrix) — note the fallback in `PROVENANCE.md`.
 **Done when:** each in-scope tabular/EDF format loads into `ECG12` and reproduces
 its fixture's leads (and, where a MATLAB reference exists, the downstream metrics).
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (317 tests, 15 new in
+`tests/io/`), `uv run mypy src` (63 files, strict), `uv run ruff check` +
+`ruff format --check`. All four loaders round-trip a fabricated fixture built from
+the golden lead set (`func_goldens_stage3::raw_leads`); a `generic_csv` fixture also
+drives cleanly through the Stage-5 `ECG12 → VCG → peaks` spine (8 R-peaks). Parity:
+- **`generic_csv`** cols-orientation round-trip **`max|Δ| = 0`**; the 8-lead
+  (I,II,V1..V6) variant reconstructs the limb leads to the golden at ≤1e-12.
+- **`physionet_csv`** mV + uV(gain 1/1000) round-trip ≤1e-6 (fixture stores 10 sig
+  figs); timestamp-based Hz inference → 500.
+- **`bidmc_txt`** (200 u/mV) and **rdsamp** (16-col, aVR,aVL,aVF order + dropped
+  VM/X/Y/Z) round-trip ≤1e-12.
+- **`edf`** (via `pyedflib`) round-trips within the 16-bit digital quantization step
+  (lossy by format); the label-normalization and flat-artifact-trim branches have
+  dedicated tests.
+- **Module homes:** `io/loaders/{generic_csv,physionet_csv,bidmc,edf}.py` +
+  `io/limb_reconstruct.py` (the 60-rule `reconstruct_limb_leads` port); registered
+  in `io/registry.py`, re-exported from both `io/__init__.py` files. Tests +
+  `PROVENANCE.md` under `tests/io/`.
+- **Deviations from the stage text:**
+  - **No pandas** (user decision): stdlib `csv` + `numpy.genfromtxt`. Only new dep
+    is `pyedflib`, already vendored.
+  - **Fabricated round-trip fixtures** (user decision): no real public sample was
+    sourced in-sandbox; the fixtures fully exercise each loader's parsing/scaling.
+    `PROVENANCE.md` records the fallback per format.
+  - **`.csv` and `.txt` autodetect now ambiguous** — `generic_csv`/`physionet_csv`
+    share `.csv`, and `bidmc_txt`/`unformatted` share `.txt`, so `load()` requires an
+    explicit `format=` for those (faithful: MATLAB always picks format explicitly).
+    Documented in `registry.py`; asserted in `test_registry.py`.
+  - **`bidmc_txt`→`bidmc_format` mismatch resolved:** upstream `ECG12.m` passes the
+    registry id `bidmc_txt` to `load_ecg`, whose switch wants `bidmc_format`; the
+    registered `load_bidmc` wrapper supplies the correct source. `rdsamp_format` is
+    ported but **not registered** (no catalog id; WFDB has its own deferred loader) —
+    reachable via direct `load_ecg(..., "rdsamp_format")`. Its precomputed VM/X/Y/Z
+    are dropped (`ECG12` holds only 12 leads; the pipeline recomputes the VCG).
+  - **`reconstruct_limb_leads`** ported verbatim (60-rule iterative table); only the
+    standard-pair path is fixture-exercised, alternate-pair rules flagged untested.
+  - **Scaling directions preserved** (`# MATLAB-parity`): generic_csv/load_ecg
+    **divide** by unitspermv; physionet_csv/edf **multiply** by gain. physionet Hz
+    `second()`-only divisor and EDF's artifact-trim thresholds/longest-first label
+    match carried faithfully.
+- **Stage-7 status row → ✅.**
+
 **Stage 7 done when:** both substages are green — MUSE + the native/text loaders
 match their goldens (7a) and the tabular/EDF loaders match their fixtures (7b);
 `ECG12.from_file` dispatches every in-scope format and the deferred formats have a
@@ -1644,3 +1686,19 @@ its golden tests.
   runtime CSV parse; `ecg_formats.csv` kept as the GUI/deferred catalog) and
   optional-format autodetect. Details + deviations in the Stage 7a section.
   **Stage-7 status row → 🟨** (7b, the fixture-hungry tabular/EDF loaders, remains).
+- _(2026-07-05)_ **Stage 7b done — tabular + EDF loaders; Stage 7 complete.** The four
+  fixture-hungry loaders land: `io/loaders/{generic_csv,physionet_csv,bidmc,edf}.py`
+  + `io/limb_reconstruct.py` (the 60-rule `reconstruct_limb_leads` port), registered
+  in `io/registry.py`. Each round-trips a fixture built from the golden lead set
+  (`generic_csv`/`bidmc`/`rdsamp` at ≤1e-12, `physionet_csv` ≤1e-6, `edf` within the
+  16-bit digital step); a `generic_csv` fixture also drives cleanly through the
+  Stage-5 `ECG12 → VCG → peaks` spine. 317 tests green (15 new), mypy (63 files) /
+  ruff clean. Two user decisions honoured: **no pandas** (stdlib `csv` +
+  `numpy.genfromtxt`; only new dep `pyedflib`, already vendored) and **fabricated
+  round-trip fixtures** as the guaranteed-offline validation (no redistributable real
+  sample sourced in-sandbox; `PROVENANCE.md` records the fallback per format). Notable
+  faithful details: adding these loaders makes `.csv`/`.txt` autodetect ambiguous
+  (explicit `format=` now required, as in MATLAB); the upstream `bidmc_txt` vs
+  `bidmc_format` string mismatch is resolved in the `load_bidmc` wrapper; `rdsamp` is
+  ported but unregistered (no catalog id) with its VM/X/Y/Z dropped. **Stage-7 status
+  row → ✅** — the IO first pass is complete; Stage 8 (`batch_calc` + CLI) is next.
