@@ -14,14 +14,16 @@ stores the twelve named leads and hands the Stage-3 signal functions a
 orderings in the ``signal`` layer are reconciled by key, never by position.
 
 Value semantics: :meth:`filter`/:meth:`medianbeat`/:meth:`split` return **new**
-``ECG12`` objects; the receiver is never mutated. File-loading constructors
-(``ECG12(filename, format)``) and ``write`` are deferred to Stage 7.
+``ECG12`` objects; the receiver is never mutated. The file-loading constructor
+``ECG12(filename, format)`` is ported as :meth:`from_file` (Stage 7a → the
+:mod:`braveheart.io` registry); ``write`` remains deferred.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from math import floor, log2
+from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
@@ -133,6 +135,18 @@ class ECG12:
             V5,  # type: ignore[arg-type]
             V6,  # type: ignore[arg-type]
         )
+
+    @classmethod
+    def from_file(cls, filename: str | Path, format: str | None = None) -> ECG12:
+        """Load an ECG file (``ECG12(filename, format)`` → :func:`braveheart.io.load`).
+
+        ``format`` is a registered format id (e.g. ``'muse_xml'``); if omitted it is
+        inferred from the file extension among the implemented loaders. Imported
+        lazily to avoid the ``core`` ↔ ``io`` cycle (``io`` depends on ``ECG12``).
+        """
+        from braveheart.io.registry import load
+
+        return load(filename, format)
 
     # -- accessors ------------------------------------------------------------
 

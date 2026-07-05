@@ -15,7 +15,7 @@
 | 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
 | 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
-| 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ⬜ |
+| 7 | IO loaders (first pass) + format registry — substaged 7a/7b | 🟨 |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
@@ -1018,6 +1018,48 @@ round-trip a small fixture built from a golden lead set (or a tiny fresh capture
 **Done when:** MUSE `example1.xml` reproduces `raw_leads` exactly and the four
 examples feed cleanly into Stage-5/6; the two text/mat loaders round-trip.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (302 tests, 13 new in
+`tests/io/`), `uv run mypy src` (58 files, strict), `uv run ruff check` +
+`ruff format --check`. Parity:
+- **MUSE `example1.xml`** decodes **bit-exactly** (`max|Δ| = 0`) to
+  `func_goldens_stage3.mat::raw_leads` across all 12 reconstructed leads — **zero new
+  MATLAB capture**. All four `original/Example ECGs/example{1..4}.xml` load into a
+  well-formed 500 Hz / 5000-sample `ECG12`; the `median` waveform (600 samples) is
+  selectable and distinct from `rhythm`.
+- **`braveheart_mat` / `unformatted`** round-trip fixtures built from the golden lead
+  set at `max|Δ| = 0`.
+- **Module homes:** `io/registry.py` (`FormatSpec`, `REGISTRY`, `load`), `io/loaders/`
+  (`musexml.py`, `braveheart_mat.py`, `unformatted.py`); `ECG12.from_file` added.
+  Tests in `tests/io/` + `tests/io/samples/PROVENANCE.md`.
+- **Deviations from the stage text:**
+  - **Format metadata is hardcoded per-loader** (each module's `FORMAT_ID`/
+    `EXTENSIONS`/`DEFAULT_HZ` constants), assembled into `FormatSpec`s by the registry
+    — no runtime CSV parse (user decision; `read_format_csv` has no golden, principle
+    #2). `data/ecg_formats.csv` stays on disk as the full 27-format catalog for the
+    Stage-9 GUI + deferred-format stub. New loaders register by appending to
+    `registry._LOADERS`.
+  - **`ECG12.from_file(filename, format=None)`** — `format` is **optional with
+    extension autodetect** (user decision), unambiguous among the 3 implemented
+    loaders (`.xml→muse_xml`, `.txt→unformatted`, `.mat→braveheart_mat`); explicit
+    `format` always wins. Delegates to `io.registry.load` via a **lazy import** (avoids
+    the `core`↔`io` cycle, mirroring `vcg.py`). The MATLAB "could not find ECG data"
+    empties check (`ECG12.m:203-209`) lives in `load`; row→column normalization is
+    already handled by `ECG12.__post_init__`.
+  - **MUSE loader reuses `ECG12.from_leads`** for the 8-lead→12-lead limb
+    reconstruction; the int16/baseline/gain/÷1000 decode chain is flagged
+    `# MATLAB-parity`. `xml.etree.ElementTree` + `base64` (no Java/`xmlread`);
+    `np.frombuffer(raw, '<i2')` for the little-endian decode.
+  - **Assertions ported as `ValueError`s** (not `assert`, which `-O` strips), preserving
+    the MATLAB message intent (MICROVOLTS / SampleExponent==0 / LeadSampleSize==2 /
+    frequency-mismatch).
+  - **MUSE examples referenced in place** from `original/Example ECGs/` (not copied to
+    `tests/io/samples/`), parallel to how goldens are referenced from
+    `port_feasibility/reference/`; recorded in `PROVENANCE.md`. `braveheart_mat`/
+    `unformatted` use fabricated round-trip fixtures (no redistributable real sample).
+  - **Deferred (unchanged):** XML demographics/metadata, `ECG12.write`, and the 7b
+    tabular/EDF loaders + the other 24 catalog formats (documented stub in `registry`).
+- **Stage-7 status row → 🟨** (7b, the fixture-hungry tabular/EDF loaders, remains).
+
 ### Stage 7b — Tabular + EDF loaders (fixture-hungry, lower priority)
 
 Grouped because they share the "no real example file in the repo" validation
@@ -1590,3 +1632,15 @@ its golden tests.
   permit redistribution — prefer PhysioNet/CC0), falling back to a fabricated
   fixture only when no redistributable real sample exists. Real files exercise the
   header/encoding/lead-name quirks fabricated ones miss. No code yet — planning only.
+- _(2026-07-05)_ **Stage 7a done — MUSE XML + native/text loaders + registry.** The
+  linchpin substage that unlocks full-pipeline golden testing from real files: all four
+  `Example ECGs/` are MUSE XML, now loadable headless. `io/registry.py` (`FormatSpec` +
+  `REGISTRY` + `load`), `io/loaders/{musexml,braveheart_mat,unformatted}.py`, and
+  `ECG12.from_file(filename, format=None)` (optional extension autodetect) land. **MUSE
+  `example1.xml` reproduces `func_goldens_stage3.mat::raw_leads` bit-exactly
+  (`max|Δ| = 0`)** with zero new MATLAB capture; the two native loaders round-trip
+  golden-derived fixtures; 302 tests green (13 new in `tests/io/`), mypy (58 files) /
+  ruff clean. Two user decisions honoured: per-loader hardcoded format metadata (no
+  runtime CSV parse; `ecg_formats.csv` kept as the GUI/deferred catalog) and
+  optional-format autodetect. Details + deviations in the Stage 7a section.
+  **Stage-7 status row → 🟨** (7b, the fixture-hungry tabular/EDF loaders, remains).
