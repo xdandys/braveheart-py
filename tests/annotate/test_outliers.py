@@ -119,3 +119,69 @@ def test_pvc_vote(g: dict[str, Any]) -> None:
         )
     vote = (np.sum(markers, axis=0) >= 2).astype(int)
     assert_close(vote, np.atleast_1d(g["pvc_vote"]), EXACT, "pvc_vote")
+
+
+# ---------------------------------------------------------------------------
+# Stage 11 abnormal corpus: resilience branches the clean sinus example never
+# hits. Golden ``func_goldens_stage11_abnormal.mat`` pins MATLAB truth on
+# hand-built inputs (see gen_goldens_stage11_abnormal.m). 1-based -> 0-based
+# bridge with -1 (NaN - 1 stays NaN); the index-free flag/corr/RMSE matrices are
+# compared directly, max_index/delete_index bridge with +1.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def gab(func_goldens_stage11_abnormal: dict[str, Any]) -> Any:
+    return func_goldens_stage11_abnormal["G"]
+
+
+@pytest.mark.golden
+def test_pvc_bigeminy_reversal(gab: Any) -> None:
+    """The bigeminy QRS-width label-REVERSAL branch (pvc_stats.m:223-224).
+
+    Two 2-beat clusters (wide vs narrow QRS) make normal/PVC counts comparable,
+    so the ``sum(norm_beats) > N/2+1`` majority test fails and the tie is broken
+    by template width. The provisionally-"PVC" cluster is >10% narrower, so the
+    labels are assumed reversed and ``pvc_marker`` = ``norm_beats`` = ``[1 0 1 0]``
+    (the wide reference cluster is relabeled PVC). Not covered by the clean sinus
+    golden (which only hits the all-normal path).
+    """
+    result = pvc_stats(
+        float(gab.pvc_corr_thresh),
+        float(gab.pvc_rmse_thresh),
+        int(gab.pvc_keep),
+        np.asarray(gab.pvc_beatmatrix, dtype=float) - 1.0,  # 1-based -> 0-based
+        np.asarray(gab.pvc_lead, dtype=float),
+    )
+    assert_close(
+        result.pvc_marker, np.atleast_1d(gab.pvc_pvc_marker), EXACT, "pvc_marker"
+    )
+    assert result.max_index is not None
+    assert result.max_index + 1 == int(gab.pvc_max_index)
+    assert_close(
+        result.delete_index.astype(float) + 1.0,
+        np.atleast_1d(gab.pvc_delete_index).astype(float),
+        EXACT,
+        "pvc_delete_index",
+    )
+    assert_close(result.norm_corr_matrix, np.asarray(gab.pvc_ncm), MAT_TOL, "pvc_ncm")
+    assert_close(result.rmse_matrix, np.asarray(gab.pvc_rmse), MAT_TOL, "pvc_rmse")
+
+
+@pytest.mark.golden
+@pytest.mark.parametrize(
+    "beats_field,out_field",
+    [
+        ("fo_beats", "fo_outlier_matrix"),
+        ("fo_beats_qnan", "fo_outlier_matrix_qnan"),
+    ],
+)
+def test_find_outliers_nan_column(gab: Any, beats_field: str, out_field: str) -> None:
+    """A beat with a NaN fiducial has its whole outlier column forced to 1
+    (find_outliers.m:127-131 / outliers.py). Two variants: Tend=NaN and Q=NaN."""
+    beats = np.asarray(getattr(gab, beats_field), dtype=float) - 1.0  # NaN - 1 = NaN
+    outlier_matrix, legend = find_outliers(
+        beats, np.asarray(gab.fo_lead, dtype=float), float(gab.fo_cutpt)
+    )
+    assert_close(outlier_matrix, np.asarray(getattr(gab, out_field)), EXACT, out_field)
+    assert len(legend) == 6

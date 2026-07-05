@@ -19,7 +19,7 @@
 | 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ✅ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
-| 11 | Extended ECG corpus & resilience-branch validation | 🟨 |
+| 11 | Extended ECG corpus & resilience-branch validation | ✅ |
 
 **Execution order ≠ table order for the two appended stages** (added 2026-07-05
 after the Stage-6 completion audit; numbered by append, not by sequence).
@@ -1662,6 +1662,38 @@ processed on both (identical row + error sets — the 4 both-rejected files
 0 string mismatches** — `compare.py` VERDICT: **CLEAN — full parity**. All gates
 green: `uv run pytest` (410 tests, +5 tranche-2 regressions), `ruff`, `mypy`.
 `FIXME.md` deleted.
+
+### ✅ Stage 11 tranche 3 — abnormal-corpus resilience branches (2026-07-05) — Stage 11 complete
+
+Banked the golden oracle (while the MATLAB trial lasts) for the last resilience
+branches the clean sinus examples never exercise — the ones in the Stage-11 scope
+list above. Authored `port_feasibility/matlab/gen_goldens_stage11_abnormal.m` →
+`tests/data/goldens/func_goldens_stage11_abnormal.mat` (two-tier, like
+`gen_goldens_stage11.m`). Coverage:
+
+- **`pvc_stats` bigeminy QRS-width label-REVERSAL** (`pvc_stats.m:223`) — captured at
+  the **function level** on a hand-built 4-beat input (two 2-beat wide/narrow
+  clusters; the tiebreak width `S−Q` is independent of the correlation window, so
+  clusters and widths are controlled separately). MATLAB **and** the port both yield
+  `pvc_marker=[1 0 1 0]`, `max_index=1`. (No real bigeminy exists in the corpus.)
+- **`find_outliers` NaN-fiducial column** (`find_outliers.m:127`) — function-level,
+  `Tend=NaN` and `Q=NaN` variants; the NaN beat's whole 6-row column forced to 1.
+- **`Quality` all 18 flags + NaN-fiducial early-out** — the **13 range flags** flipped
+  **both polarities** by tightening the mutable `Qualparams` (finite-huge bands, not
+  `Inf`) around the *real example1 median beat* (reused from `func_goldens_stage6d`);
+  the early-out (`sum_se` empty sub-branch) via a synthetic `Beats(...,Tend=NaN)`.
+- **Tier B end-to-end** on **2 new real 200 Hz EDFs** copied into `tests/data/ecg/edf/`
+  (chosen by a full-corpus scan): `134140` (non-early-out `nnet_flag=1` + rich range
+  flags) and `140700` (natural NaN-fiducial early-out, `sum_se` present). All 18
+  `Quality` fields + the 438-col `AnnoResult` row + fiducials + `mb_isnan` reproduce
+  MATLAB.
+
+**Documented uncovered (no real trigger):** the full 3198-file corpus contains **no**
+`missing_lead=1` or genuine non-early-out `nnet_nan=1` record, so those two `Quality`
+sub-branches are left uncovered by golden (`missing_leads` itself is Stage-3
+golden-tested; the Quality forcing they drive is trivial wiring). Recorded in
+`tests/data/PROVENANCE.md`. All gates green: `uv run pytest` (**426 tests**, +16),
+`ruff check` + `ruff format --check`, `mypy src`.
 
 ---
 

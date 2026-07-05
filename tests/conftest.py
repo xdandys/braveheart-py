@@ -91,6 +91,11 @@ def func_goldens_stage11() -> dict[str, Any]:
 
 
 @pytest.fixture(scope="session")
+def func_goldens_stage11_abnormal() -> dict[str, Any]:
+    return load_golden("func_goldens_stage11_abnormal.mat")
+
+
+@pytest.fixture(scope="session")
 def nn_v2_golden() -> dict[str, Any]:
     return load_golden("nn_v2_example1.mat")
 

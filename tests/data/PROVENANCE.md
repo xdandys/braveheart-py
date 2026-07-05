@@ -9,15 +9,16 @@ tests/data/
 ├── goldens/        # MATLAB golden .mat vectors — the regression oracle
 └── ecg/
     ├── muse/       # GE MUSE example{1..4}.xml inputs
-    └── edf/        # 4 pathological 200 Hz EDF resilience fixtures
+    └── edf/        # 6 pathological 200 Hz EDF resilience fixtures
 ```
 
 ## `goldens/` — MATLAB golden vectors
 
 - **Source:** captured from MATLAB runs of the upstream BraveHeart pipeline (the
-  regression oracle the port is validated against). 20 `.mat` files: the
-  `func_goldens*` per-stage I/O vectors, `pipeline_example{1..4}.mat` full-pipeline
-  outputs, and `nn_v{1,2}_example1.mat` neural-net vectors.
+  regression oracle the port is validated against). The `func_goldens*` per-stage
+  I/O vectors (incl. `func_goldens_stage11_abnormal.mat` — the Stage-11 resilience
+  branches), `pipeline_example{1..4}.mat` full-pipeline outputs, and
+  `nn_v{1,2}_example1.mat` neural-net vectors.
 - **History:** relocated here from `port_feasibility/reference/` (see PLAN.md change
   log). Loaded via `tests/golden.py::load_golden` → `tests/conftest.py` fixtures.
 - **Regenerable** from MATLAB only, never from the Python port; treat as truth.
@@ -38,13 +39,24 @@ tests/data/
 
 ## `ecg/edf/` — real 200 Hz EDF resilience fixtures
 
-- **Source:** 4 real-world records (`converted_20250831_{133530,190030,200030,215220}.edf`,
-  200 Hz, 2000 samples/lead), the Stage-11 resilience subset of the user's larger
-  200 Hz EDF corpus. **Copied** here (only these 4 are loaded by the suite).
-- **Usage:** `test_stage11.py` (`EDF_DIR`) runs the full port pipeline on each and
-  diffs the whole `AnnoResult` row against `func_goldens_stage11.mat`. These exercise
-  resilience branches (per-module / per-beat try→NaN) the clean 500 Hz MUSE examples
-  never hit.
+- **Source:** 6 real-world records (200 Hz, 2000 samples/lead), the Stage-11
+  resilience subset of the user's larger 200 Hz EDF corpus. **Copied** here (only
+  these 6 are loaded by the suite). Two groups:
+  - `converted_20250831_{133530,190030,200030,215220}.edf` — the original tranche-1/2
+    subset; each hits a per-module / per-beat try→NaN degradation branch.
+  - `converted_20250831_{134140,140700}.edf` — the abnormal-corpus additions:
+    **134140** has a valid median beat but `nnet_flag = 1` (the non-early-out NNet-flag
+    Quality path) plus a broad spread of range flags; **140700** trips the Quality
+    **NaN-fiducial early-out** end-to-end (`mb_isnan = 1`, `sum_se` present). Selected
+    by a full-corpus scan (see PLAN.md Stage 11).
+- **Usage:** `test_stage11.py` (first 4) and `test_stage11_abnormal.py` (last 2) run
+  the full port pipeline on each (`EDF_DIR`, `wavelet_level_highpass = 9`) and diff the
+  `AnnoResult` row + Quality vector against `func_goldens_stage11{,_abnormal}.mat`.
+  These exercise resilience branches the clean 500 Hz MUSE examples never hit.
+- **Not covered:** the full 3198-file corpus contains **no** `missing_lead = 1` or
+  genuine non-early-out `nnet_nan = 1` record, so those two Quality sub-branches have
+  no real trigger and are left uncovered by golden (`missing_leads` itself is
+  Stage-3 golden-tested; the Quality forcing they drive is trivial wiring).
 
 ---
 
