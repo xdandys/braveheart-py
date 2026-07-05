@@ -1,11 +1,21 @@
 """GEH & morphology calculation modules + Quality (Stage 6)."""
 
+from braveheart.metrics.beat_stats import BeatStats, HRVCalc
 from braveheart.metrics.geh import GEHResult, geh_calculations
 from braveheart.metrics.lead_morphology import (
     LeadMorphology,
     rs_values,
     twave_values,
 )
+from braveheart.metrics.module_output import ModuleFlags, module_output
+from braveheart.metrics.normal_vals import (
+    AbnormalVals,
+    NormalRanges,
+    NormalVals,
+    normal_ranges,
+)
+from braveheart.metrics.quality import Quality
+from braveheart.metrics.qualparams import Qualparams
 from braveheart.metrics.vcg_calc import VCGCalc, tpeak_loc
 from braveheart.metrics.vcg_morphology import (
     PlaneSVDResult,
@@ -18,12 +28,22 @@ from braveheart.metrics.vcg_morphology import (
 )
 
 __all__ = [
+    "AbnormalVals",
+    "BeatStats",
     "GEHResult",
+    "HRVCalc",
     "LeadMorphology",
+    "ModuleFlags",
+    "NormalRanges",
+    "NormalVals",
     "PlaneSVDResult",
+    "Qualparams",
+    "Quality",
     "VCGCalc",
     "VCGMorphology",
     "geh_calculations",
+    "module_output",
+    "normal_ranges",
     "plane_svd",
     "rs_values",
     "svd_8lead",

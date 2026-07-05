@@ -14,7 +14,7 @@
 | 3 | Signal processing: filtering, peaks, pacing-spike, noise | ✅ |
 | 4 | Beat detection & annotation (heuristic + NNetV2) — substaged 4a/4b/4c | ✅ |
 | 5 | Core data classes (the OOP spine) | ✅ |
-| 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ⬜ |
+| 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
 | 7 | IO loaders (first pass) + format registry | ⬜ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
@@ -862,6 +862,67 @@ with NaN fallbacks.
 lead-morphology reproduce `pipeline_example{1..4}.mat` within tolerance, and
 beat stats / quality / reference ranges match the new `func_goldens_stage6.mat`.
 
+**✅ Done (2026-07-05) — Stage 6 complete.** All gates green: `uv run pytest`
+(229 tests, 19 new `@pytest.mark.golden` in `tests/metrics/test_beat_stats.py`,
+`test_quality.py`, `test_normal_vals.py`, `test_module_output.py`), `uv run mypy
+src` (53 files, strict), `uv run ruff check` + `ruff format --check`. Parity vs
+the new `func_goldens_stage6d.mat`:
+- **Beat_Stats + HRV_Calc:** all 22 fields × 4 examples **max|Δ| = 0 (bit-exact)**,
+  including the removed-beat `RR_n` path (examples 2/3/4 drop 3/2/1 beats via
+  `QRS_rem_*`).
+- **Quality:** all 18 flag/value fields × 4 examples **max|Δ| = 0 (bit-exact)**,
+  including the logistic-regression `prob_value` (0.99987… on example1) and
+  `sum_se`.
+- **Reference ranges:** `normal_ranges` low/high/est **2.8e-14**; `NormalVals`
+  population + custom **≤2.8e-14**; `AbnormalVals` classification **exact**.
+- **Module homes:** `metrics/beat_stats.py` (`BeatStats`, `HRVCalc`),
+  `metrics/quality.py` (`Quality`), `metrics/qualparams.py` (`Qualparams`,
+  `QUALITY_ONLY_FIELDS`), `metrics/normal_vals.py` (`normal_ranges`,
+  `NormalRanges`, `NormalVals`, `AbnormalVals` + private
+  `_normal_ranges_data.py`), `metrics/module_output.py` (`module_output`,
+  `ModuleFlags`); all re-exported from `metrics/__init__.py`.
+- **New golden asset:** `port_feasibility/matlab/gen_goldens_stage6d.m` →
+  `reference/func_goldens_stage6d.mat` (R2026a; 1×4 `data` struct array +
+  scalar `refdata`). Mirrors the 6b/6c skeleton: `batch_calc` already builds
+  `batchout.beat_stats`/`batchout.quality` (batch_calc.m:300/341), so it stores
+  both result structs plus every reconstruction input (the `beats_final` rhythm
+  incl. `QRS_rem_*` lists, median VCG, raw 12L ECG, median-beat fiducials + NNet
+  fields, and the `hr_orig`/`NQRS_orig`/`noise`/`correlation_test` scalars). The
+  GUI-only reference ranges land in `refdata`. `conftest.py` gains a
+  `func_goldens_stage6d` fixture.
+- **Deviations from the stage text:**
+  - **`normal_ranges` constants extracted programmatically**, not hand-typed: a
+    one-off parser reads the eight 9×9 covariance matrices + beta/RMSE/quantile
+    coefficients out of `normal_ranges.m` into `metrics/_normal_ranges_data.py`
+    (spot-checked against source; the golden then validates end-to-end). Flagged
+    `# MATLAB-parity` with a "regenerate, don't hand-edit" note.
+  - **`Qualparams` default `qt=(250,700)`** matches the MATLAB in-code default
+    (what `Qualparams()` uses non-deployed, and what the golden ran with), NOT
+    the shipped `data/Qualparams.csv` (`qt=200,700`). `from_csv` gives the CSV
+    values; both paths tested separately. Flagged `# MATLAB-parity`.
+  - **`Beat_Stats`/`HRV_Calc` emit vector fields** (RR/RR_n/RR_pct/RR_sd…),
+    breaking the scalar-per-field `values()` contract of the other containers —
+    the golden test compares per-field over arrays; empty-vs-NaN preserved (the
+    `≤1`-RR-interval case stays empty, not NaN).
+  - **`Quality` uses `zero()` not `allnan()`** (MATLAB `Quality.zero`); flag
+    polarity is 1=suspicious; `vector()` order ≠ property order (flagged); the
+    "magic 5" assert reads against `QUALITY_ONLY_FIELDS`; `t_mag` window
+    `VM[S+1:Tend]` and the hardcoded logistic coefficients flagged.
+  - **`NormalVals.from_demographics` arg order is `(age, male, white, bmi, hr)`**
+    (white 3rd, bmi 4th) and calls `normal_ranges(age, male, bmi, hr, white)`
+    (reordered) — both flagged. `NormalVals()` no-arg → empty object; 5 empty
+    args → population means (matches MATLAB's nargin split).
+  - **`missing_leads`'s vestigial `maxBPM`/`pkthresh` args dropped** — the MATLAB
+    body ignores them (variance-only); its `leads` param widened to `Mapping` so
+    `ECG12.leads` (a `dict[str, ndarray]`) type-checks.
+  - **`module_output` catches `Exception`** per module → the class `allnan()`
+    fallback (`ModuleFlags` dataclass replaces the MATLAB `flags` struct);
+    `VCGMorphology.from_beats` takes no `aps`.
+  - **Untested branches** (clean-sinus / good-quality examples, flagged): the
+    `Quality` NaN-fiducial early-out and every out-of-range flag (all 4 examples
+    score 0 flags); `iqr`'s NaN handling; `HRV_Calc`'s `≤1`-RR empty-return path.
+    The `module_output` NaN-fiducial → `allnan` fallback IS covered by a test.
+
 ---
 
 ## Stage 7 — IO loaders (first pass) + format registry
@@ -1136,3 +1197,27 @@ its golden tests.
   deviations logged in the Stage 6c section. Stage-6 status row stays ⬜ until 6d
   lands. Next: **6d** — Beat stats + Quality + reference ranges (needs a new
   `gen_goldens_stage6.m` capture; `module_output` dispatcher ties the substages).
+- _(2026-07-05)_ **Stage 6d ✅ — Stage 6 complete.** Beat stats (`BeatStats` +
+  `HRVCalc` → `metrics/beat_stats.py`), quality (`Quality` → `metrics/quality.py`,
+  `Qualparams` → `metrics/qualparams.py`), reference ranges (`normal_ranges`/
+  `NormalVals`/`AbnormalVals` → `metrics/normal_vals.py` + a programmatically
+  extracted `_normal_ranges_data.py`), and the `module_output` dispatcher
+  (`metrics/module_output.py`) ported, all golden-gated (229 tests total, 19 new;
+  all gates green). New MATLAB golden captured (`gen_goldens_stage6d.m` →
+  `func_goldens_stage6d.mat`, R2026a) by re-running `batch_calc` (which already
+  builds `batch_stats`/`quality`) and storing both result structs + every
+  reconstruction input, plus a `refdata` struct for the GUI-only reference
+  ranges. **Beat_Stats (22 fields) and Quality (18 fields) reproduce MATLAB
+  bit-exactly (`max|Δ| = 0`) across all 4 examples** — including the removed-beat
+  `RR_n` path (ex 2/3/4) and the logistic `prob_value`; reference ranges ≤2.8e-14,
+  `AbnormalVals` exact. Key decisions honoured: fresh golden captured (trial
+  deadline), reference ranges included now to close Stage 6 (user choice).
+  Deviations logged in the Stage 6d section (`normal_ranges` constants extracted
+  not hand-typed; `Qualparams` default `qt=(250,700)` ≠ shipped CSV; vector-valued
+  Beat_Stats/HRV fields break the scalar `values()` contract; `Quality.zero()` +
+  flag polarity + `vector()` order; `NormalVals` white/bmi arg-order swap;
+  `missing_leads` vestigial args dropped + `Mapping` widening). The clean-sinus
+  examples leave the Quality out-of-range / NaN-early-out and HRV `≤1`-RR paths
+  untested (flagged); `module_output`'s NaN→`allnan` fallback is covered.
+  **Stage-6 status row flipped to ✅.** Next: **Stage 7** — IO loaders + format
+  registry.

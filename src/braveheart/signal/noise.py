@@ -11,6 +11,8 @@ All variances use MATLAB's sample normalization (``ddof=1``).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import numpy as np
 import numpy.typing as npt
 
@@ -76,7 +78,7 @@ def findhighpass_lvl(cut: float, fs: float) -> int:
 
 
 def missing_leads(
-    leads: dict[str, npt.ArrayLike], thresh: float = 1e-5
+    leads: Mapping[str, npt.ArrayLike], thresh: float = 1e-5
 ) -> tuple[int, npt.NDArray[np.intp]]:
     """Detect flat/off leads by near-zero variance.
 
