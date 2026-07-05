@@ -727,6 +727,49 @@ gate 1e-11).
 **Validate against:** `pipeline_example{1..4}.mat` `.vcg_morph` (42 metrics).
 **Done when:** VCG-morphology reproduces the pipeline goldens for all 4 ECGs.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (202 tests, 5 new
+`@pytest.mark.golden` in `tests/metrics/test_vcg_morphology.py`), `uv run mypy src`
+(46 files, strict), `uv run ruff check` + `ruff format --check`. The module lands
+in `metrics/vcg_morphology.py` (`plane_svd` + `PlaneSVDResult`, `svd_twave`,
+`svd_8lead`, `tcrt_width_est`, `tcrt`, and the `VCGMorphology` dataclass), re-exported
+from `metrics/__init__.py`. Parity vs the new `func_goldens_stage6b.mat`: **all 42
+metrics × 4 examples reproduce the MATLAB values with worst-case `max|Δ| = 5.7e-14`**
+(the four `*_loop_dir` string fields match exactly), test gate 1e-9.
+- **NEW GOLDEN CAPTURE REQUIRED (PLAN correction).** The claim that 6a/6b/6c need no
+  new capture was **wrong for 6b**: `tcrt`/`svd_8lead` and `svd_twave` SVD the median
+  **8-lead ECG** (I, II, V1–V6), which `pipeline_example*.mat` does not store (only
+  median VCG X/Y/Z/VM — the 8 leads can't be recovered from a 3-component VCG). New
+  `port_feasibility/matlab/gen_goldens_stage6b.m` → `reference/func_goldens_stage6b.mat`
+  (R2026a; a 1×4 struct array of median 8 leads + median VCG + fiducials + the
+  42-field `vcg_morph`). It mirrors `gen_goldens.m` PART A (`batch_calc` →
+  `batchout.{median_12L, medianvcg1, medianbeat}` → `VCG_Morphology`) and asserts the
+  fresh `vcg_morph` matches `pipeline_example{i}.vcg_morph` (**max|Δ| = 0**, all 4).
+  `conftest.py` gains a `func_goldens_stage6b` fixture. (6c will hit the same wall —
+  `Lead_Morphology` also needs the median 12-lead ECG; capture the same way.)
+- **`fidpts(4) = Tend, not the T peak.**  `beatmatrix()` = `[Q QRS S Tend]` (4 cols);
+  the T loop / `svd_twave` window and `tcrt`'s Toff all use **Tend**. `beats.T` (T peak)
+  is unused by `VCG_Morphology`. (Caught in dev: using T peak mismatched only the
+  T-loop plane fields while QRS/TCRT stayed exact.)
+- **Deviations from the stage text:**
+  - **`polyshape` → shapely `make_valid`** for loop area/perimeter (self-intersection
+    repair); on these clean-sinus loops the loops are simple so it equals the shoelace
+    area (cross-checked: `qrsloop_area` == `best_qrs_signed_area` to ~1e-15). Flagged.
+  - **`plane_svd` uses raw `np.linalg.svd` + explicit sign/handedness rules** (`V[2,2]>0`
+    flip, `V[0,0]<0` flip, `V[:,1]=cross(V[:,2],V[:,0])`), **not `svd_canon`** — PLAN's
+    "reuse `svd_canon`" hint doesn't apply (the conventions differ). `svd_8lead`/
+    `svd_twave` use the raw `V` with no sign fix; the column-sign arbitrariness cancels
+    in the TCRT cosines and in the TMD/TWR magnitudes.
+  - **`tcrt`/`svd_8lead`/`tcrt_width_est` kept in 1-based internally** (0-based fiducials
+    lifted at the boundary), preserving the load-bearing off-by-one rebasing
+    (`timeRs -= qon` with no `+1`) + the 80 ms T-peak offset + hardcoded `cutpt=0.7`.
+    Flagged `# MATLAB-parity`.
+  - **`VCGMorphology.from_beats(ecg, vcg, beats)`** (no `aps` — the MATLAB constructor
+    takes none); `allnan()` sets every field (incl. the two normal vectors + four dir
+    strings) to NaN (`# type: ignore[arg-type]`), mirroring MATLAB. No `values()`
+    (MATLAB's is commented out); the port keeps `labels()`/`allnan()`/`from_beats()`.
+  - **Untested branches** (clean-sinus examples): `plane_svd`'s `roundness` NaN guard
+    and `svd_8lead`'s multi-match `Emax_loc` tiebreak — flagged `# MATLAB-parity`.
+
 ### Stage 6c — Lead morphology — existing golden, largest single cluster
 
 - `Lead_Morphology` (565 lines), `rs_values`, `twave_values`. Uses the
@@ -993,3 +1036,21 @@ its golden tests.
   MATLAB `max`/`min` (Stage-2 golden stays exact). Tolerances + deviations logged
   in the Stage 6a section. Stage-6 status row stays ⬜ until 6b/6c/6d land. Next:
   **6b** — VCG-loop morphology (SVD/planarity/TCRT; existing golden, highest risk).
+- _(2026-07-05)_ **Stage 6b ✅** — VCG-loop morphology ported into
+  `metrics/vcg_morphology.py` (`plane_svd`/`PlaneSVDResult`, `svd_twave`, `svd_8lead`,
+  `tcrt_width_est`, `tcrt`, `VCGMorphology`), golden-gated (202 tests total, 5 new;
+  all gates green). **All 42 metrics × 4 examples reproduce MATLAB with worst-case
+  `max|Δ| = 5.7e-14`** (string direction fields exact). **PLAN correction: 6b DID
+  need a new MATLAB capture** — `tcrt`/`svd_twave` SVD the median 8-lead ECG, absent
+  from `pipeline_example*.mat` (only median VCG stored; 8 leads unrecoverable from a
+  3-component VCG). New `gen_goldens_stage6b.m` → `func_goldens_stage6b.mat` (R2026a,
+  1×4 struct array) mirrors `gen_goldens.m` PART A and cross-checks the fresh
+  `vcg_morph` against the pipeline golden (**max|Δ| = 0**). Key gotcha: `beatmatrix()`
+  = `[Q QRS S Tend]`, so `fidpts(4)` is **Tend, not the T peak** (the T loop /
+  `svd_twave` window / `tcrt` Toff all use Tend). `plane_svd` uses raw `np.linalg.svd`
+  + explicit sign/handedness rules (**not** `svd_canon`, contra the stage hint);
+  `polyshape` → shapely `make_valid`; the `tcrt` 1-based off-by-one rebasing + 80 ms
+  T-peak offset + hardcoded `cutpt=0.7` preserved and flagged. Tolerances + deviations
+  logged in the Stage 6b section. Stage-6 status row stays ⬜ until 6c/6d land. **Note
+  for 6c:** `Lead_Morphology` also needs the median 12-lead ECG — reuse the
+  `gen_goldens_stage6b.m` capture approach. Next: **6c** — lead morphology.

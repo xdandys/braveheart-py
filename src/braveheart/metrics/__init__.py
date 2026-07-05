@@ -2,10 +2,26 @@
 
 from braveheart.metrics.geh import GEHResult, geh_calculations
 from braveheart.metrics.vcg_calc import VCGCalc, tpeak_loc
+from braveheart.metrics.vcg_morphology import (
+    PlaneSVDResult,
+    VCGMorphology,
+    plane_svd,
+    svd_8lead,
+    svd_twave,
+    tcrt,
+    tcrt_width_est,
+)
 
 __all__ = [
     "GEHResult",
+    "PlaneSVDResult",
     "VCGCalc",
+    "VCGMorphology",
     "geh_calculations",
+    "plane_svd",
+    "svd_8lead",
+    "svd_twave",
+    "tcrt",
+    "tcrt_width_est",
     "tpeak_loc",
 ]
