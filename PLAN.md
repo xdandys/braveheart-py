@@ -778,6 +778,69 @@ metrics × 4 examples reproduce the MATLAB values with worst-case `max|Δ| = 5.7
 **Validate against:** `pipeline_example{1..4}.mat` `.lead_morph` (215 metrics).
 **Done when:** lead-morphology reproduces the pipeline goldens for all 4 ECGs.
 
+**✅ Done (2026-07-05).** All gates green: `uv run pytest` (210 tests, 8 new
+`@pytest.mark.golden`: 5 in `tests/metrics/test_lead_morphology.py` + parametrized,
+3 in `tests/signal/test_peaks.py`), `uv run mypy src` (47 files, strict),
+`uv run ruff check` + `ruff format --check`. The module lands in
+`metrics/lead_morphology.py` (`rs_values`, `twave_values`, and the
+`LeadMorphology` dataclass), re-exported from `metrics/__init__.py`. Parity vs the
+new `func_goldens_stage6c.mat`: **all 215 metrics × 4 examples reproduce the MATLAB
+values with worst-case `max|Δ| = 2.8e-14`** (at the trapz area fields; test gate
+1e-9).
+- **NEW GOLDEN CAPTURE REQUIRED (as the 6b note predicted).** `Lead_Morphology`
+  reads all 12 named median leads (I,II,III,avF,avL,avR,V1–V6); the median limb
+  leads are per-lead medians and can't be reconstructed from I+II, and
+  `pipeline_example*.mat` stores only the median VCG. New
+  `port_feasibility/matlab/gen_goldens_stage6c.m` →
+  `reference/func_goldens_stage6c.mat` (R2026a; a 1×4 struct array of all 12 median
+  leads + median VCG + `endspikes` + fiducials + the 215-field `lead_morph`). It
+  mirrors `gen_goldens.m` PART A (`batch_calc` → `Lead_Morphology(m12, mvcg, mbeat,
+  ap)` — note the 4th `ap` arg) and asserts the fresh `lead_morph` matches
+  `pipeline_example{i}.lead_morph` (**max|Δ| = 0**, all 4). Also captures a direct
+  `findpeaks` width/prominence unit golden. `conftest.py` gains a
+  `func_goldens_stage6c` fixture.
+- **`findpeaks` extended with prominence + half-prominence width** (`signal/peaks.py`)
+  — `twave_values` needs `[~,locs,w,p]`, which the Stage-2 port did not compute. Added
+  MATLAB-faithful topographic prominence (`getPeakBase`, per-peak scan = the stack
+  machine on tie-free float data) + `WidthReference='halfprom'` width
+  (`getHalfMaxBounds`, linear-interpolated crossings clamped at the prominence-base
+  saddles) + a `MinPeakProminence` filter applied **before** the `MinPeakDistance`
+  prune (MATLAB's pipeline order). New `min_peak_prominence`/`return_width_prominence`
+  params (default off → existing `(pks, locs)` callers + 38 signal goldens untouched;
+  typed via `@overload`). Validated **bit-exact** (locs/w/p `max|Δ| = 0`) vs the direct
+  findpeaks golden on the J-shifted median II/VM signals.
+- **Deviations from the stage text:**
+  - **`labels()` faithful to MATLAB = 210, not 215.** `length()`/the stored dataclass
+    is 215 properties; `labels()` drops the 5 meaningless VM fields (`VM_s_wave`,
+    `VM_s_wave_loc`, `VM_rs_wave`, `VM_rs_ratio`, `VM_sr_ratio` — VM is a magnitude, no
+    S wave) for CSV export. The golden test diffs all **215** stored fields; a separate
+    test pins `labels()` to the 210. (Contrast VCGMorphology, where `labels()` = all
+    fields.)
+  - **1-based-faithful internals** (Stage-4b/6b discipline): `rs_values`/`twave_values`
+    index in MATLAB's 1-based convention (windows `arr[q-1:s]`, `signal(spt)` etc.);
+    `from_beat` lifts 0-based `beatmatrix()` to 1-based (`+1`) at the boundary.
+    `rs_values` returns `*_loc` in ms; `twave_values` returns a 1-based absolute sample
+    the constructor converts to ms.
+  - **Two T-loc→ms conversion quirks preserved** (flagged `# MATLAB-parity`): the 12L
+    loop rounds the whole product `round((1000/freq)*(loc-Qon))` **outside** the
+    try/catch (:388); the VCG loop binds `round` to `1000/freq` only,
+    `round(1000/freq)*(loc-Qon)`, **inside** the try (:442).
+  - **Three separate try/except→NaN groups** per 12L lead (rs, twave, area), two per VCG
+    lead (rs, twave) — mirroring MATLAB's per-call granularity; `qrst_area =
+    qrs_area + t_area`.
+  - **`endspike` seam:** `rs_values` NaN-blanks `signal[:endspike]` from `vcg.endspikes`
+    (MATLAB 1-based leading-sample count). Example 4 is paced (`endspikes=26`) and
+    exercises it — the reason its avR S-wave is the 2nd-negative trough, not the global
+    min; examples 1–3 are unpaced (`None`). The base convention of the real Stage-5
+    `VCG.endspikes` must be confirmed to match when `batch_calc` wires this in (Stage 8).
+  - **Reuses** the already-ported `mean_vector_leadmorph` (1-based `fidpts`,
+    `t=fidpts[3]=Tend`) and `ecg_axis` unchanged. The dead SAI/SVG per-beat block
+    (`Lead_Morphology.m:472-499`, writes no property) and the `twave_values` `debug`
+    figure block are not ported.
+  - **Untested branches** (flagged): `rs_values`' `jpt60` out-of-range → try/except→NaN
+    path, and `twave_values`' discordant width/amplitude → prominence tiebreak and
+    both-empty NaN returns are not hit by these clean example beats.
+
 ### Stage 6d — Beat stats + Quality + reference ranges — needs new golden
 
 - **Stats:** `Beat_Stats` (+ `HRV_Calc`).
@@ -1054,3 +1117,22 @@ its golden tests.
   logged in the Stage 6b section. Stage-6 status row stays ⬜ until 6c/6d land. **Note
   for 6c:** `Lead_Morphology` also needs the median 12-lead ECG — reuse the
   `gen_goldens_stage6b.m` capture approach. Next: **6c** — lead morphology.
+- _(2026-07-05)_ **Stage 6c ✅** — lead morphology ported into
+  `metrics/lead_morphology.py` (`rs_values`, `twave_values`, `LeadMorphology`),
+  golden-gated (210 tests total, 8 new; all gates green). **All 215 metrics × 4
+  examples reproduce MATLAB with worst-case `max|Δ| = 2.8e-14`** (trapz area fields).
+  As the 6b note predicted, a new capture was needed (`gen_goldens_stage6c.m` →
+  `func_goldens_stage6c.mat`, R2026a, all 12 median leads + VCG + `endspikes` +
+  fiducials + the 215-field `lead_morph`), cross-checking the fresh `lead_morph`
+  against the pipeline golden (**max|Δ| = 0**, all 4). **`findpeaks` was extended with
+  MATLAB-faithful topographic prominence + half-prominence width + a
+  `MinPeakProminence` filter** (`signal/peaks.py`, `@overload`-typed, default-off so
+  existing callers/goldens are untouched) — validated **bit-exact** against a direct
+  findpeaks w/p golden. `labels()` is faithful to MATLAB at **210** (drops the 5
+  meaningless VM fields) while all **215** properties are stored/tested;
+  `rs_values`/`twave_values` are 1-based-faithful internally; the two T-loc→ms
+  conversion quirks + the per-call try/except→NaN granularity + the `endspike`
+  pacing-blank (example 4, `endspikes=26`) are preserved and flagged. Tolerances +
+  deviations logged in the Stage 6c section. Stage-6 status row stays ⬜ until 6d
+  lands. Next: **6d** — Beat stats + Quality + reference ranges (needs a new
+  `gen_goldens_stage6.m` capture; `module_output` dispatcher ties the substages).

@@ -4,10 +4,35 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import pytest
 
 from braveheart.signal.peaks import findpeaks
 from tests.golden import assert_close
+
+
+@pytest.mark.golden
+@pytest.mark.parametrize("lead", ["II", "VM"])
+def test_findpeaks_width_prominence(
+    func_goldens_stage6c: dict[str, Any], lead: str
+) -> None:
+    # Direct [~,locs,w,p] = findpeaks(sig,'MinPeakProminence',0.01) golden on the
+    # J-point-shifted median lead II / VM of example 1 -- validates the ported
+    # topographic prominence + half-prominence width (used by twave_values.m).
+    e = func_goldens_stage6c["data"][0]
+    sig = np.asarray(getattr(e, f"fp_sig_{lead}"), dtype=float)
+    _, locs, widths, proms = findpeaks(
+        sig, min_peak_prominence=0.01, return_width_prominence=True
+    )
+    assert_close(
+        locs, np.atleast_1d(getattr(e, f"fp_locs_{lead}")), 0.0, f"fp_locs_{lead}"
+    )
+    assert_close(
+        widths, np.atleast_1d(getattr(e, f"fp_w_{lead}")), 1e-9, f"fp_w_{lead}"
+    )
+    assert_close(
+        proms, np.atleast_1d(getattr(e, f"fp_p_{lead}")), 1e-12, f"fp_p_{lead}"
+    )
 
 
 @pytest.mark.golden
