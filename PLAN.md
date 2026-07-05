@@ -2066,3 +2066,20 @@ its golden tests.
   tests, `test_stage11.py`). Side effect: `test_stage11.py` now **runs** instead of
   skipping (its EDFs are vendored). Provenance moved to `tests/data/PROVENANCE.md`;
   `CLAUDE.md` updated. No behavior/parity change — all tolerances unchanged.
+- _(2026-07-05)_ **CLI parameter customization + difference docs.** Added
+  `--annoparams` / `--qualparams` (custom parameter CSVs) to both `analyze` and
+  `batch` subcommands (`cli.py`), wiring the already-existing `Annoparams.from_csv` /
+  `Qualparams.from_csv` / `run_batch(aps=, qps=)` into the CLI. Precedence: a
+  co-located `<basename>.anno` sidecar **always overrides** `--annoparams` — the
+  per-file sidecar logic was extracted into `resolve_file_annoparams` in
+  `pipeline/batch.py` (behavior-preserving refactor of `_process_file`) and reused by
+  `analyze`, which now also honors `.anno` sidecars (previously ignored). New
+  `tests/test_cli.py` (8 tests: `--annoparams`/`--qualparams` effect, sidecar-wins
+  precedence for both subcommands, bad-path exit 2). No numeric/parity change — all
+  goldens unchanged. The `batch` CLI now defaults `--workers` to
+  `detect_num_cores()` (all cores) instead of serial, matching MATLAB's
+  `num_par_workers = Inf` (`run_batch`'s library default stays `workers=1`). Also
+  added `doc/DIFFERENCES.md` (user-visible differences vs MATLAB — dropped NNet
+  V1/FSST, the new CLI features, `Qualparams` `qt` quirk, CSV number formatting) and
+  `doc/PARITY.md` (numeric-swap + tolerance + preserved-quirk ledger); scoped to real
+  differences, excluding still-planned roadmap gaps.

@@ -21,6 +21,27 @@ uv sync                 # create the venv and install runtime + dev deps
 uv sync --extra gui     # also install the (optional) GUI dependencies
 ```
 
+## Usage
+
+```bash
+# One ECG -> a single metrics row (stdout, or -o file.csv)
+uv run braveheart analyze ecg.xml --format muse_xml
+
+# A folder of ECGs -> processed_ecgs / check_ecg_list / errors CSVs
+uv run braveheart batch ./ecgs --format muse_xml
+```
+
+Both subcommands accept `--annoparams <file.csv>` and `--qualparams <file.csv>` to
+supply custom annotation / quality parameters (2-column `name,value` and
+`name,low,high` CSVs; see the packaged `Annoparams.csv` / `Qualparams.csv`). A
+co-located `<basename>.anno` sidecar always overrides `--annoparams`.
+
+## Differences from the MATLAB original
+
+See [`doc/DIFFERENCES.md`](doc/DIFFERENCES.md) (features, design, deliberately
+dropped support) and [`doc/PARITY.md`](doc/PARITY.md) (numeric swaps, tolerances,
+preserved MATLAB quirks).
+
 ## Development
 
 ```bash

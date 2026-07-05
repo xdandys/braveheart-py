@@ -10,6 +10,11 @@ Two analysis subcommands (Stage 8b) on top of ``--version``:
 
 ``--format`` is a registered IO format id (e.g. ``muse_xml``); it is required for
 ``.csv``/``.txt`` files whose extension is ambiguous and inferred otherwise.
+
+Both subcommands accept ``--annoparams``/``--qualparams`` (custom parameter CSVs).
+A co-located ``<basename>.anno`` sidecar always overrides ``--annoparams`` (and, for
+a sidecar carrying beats, disables auto PVC/outlier removal and tags the row
+``note='manual'``).
 """
 
 from __future__ import annotations
@@ -24,8 +29,9 @@ from pathlib import Path
 from braveheart import __version__
 from braveheart.core import ECG12, Annoparams
 from braveheart.metrics import ModuleFlags, Qualparams, module_output
-from braveheart.pipeline import batch_calc, run_batch
+from braveheart.pipeline import batch_calc, detect_num_cores, run_batch
 from braveheart.pipeline.annoresult import AnnoResult, export_table
+from braveheart.pipeline.batch import resolve_file_annoparams
 from braveheart.pipeline.serialize import write_processed
 
 
@@ -47,8 +53,16 @@ def build_parser() -> argparse.ArgumentParser:
     batch_p.add_argument("--output-ext", default=".csv", help="output extension (.csv)")
     batch_p.add_argument("--note", default="batch", help="note stamped into each row")
     batch_p.add_argument(
-        "--workers", type=int, default=1, help="parallel worker processes (default 1)"
+        "--annoparams", type=Path, default=None,
+        help="custom Annoparams CSV (a co-located <name>.anno sidecar overrides it)",
+    )  # fmt: skip
+    batch_p.add_argument(
+        "--qualparams", type=Path, default=None, help="custom Qualparams CSV"
     )
+    batch_p.add_argument(
+        "--workers", type=int, default=None,
+        help="parallel worker processes (default: all detected cores)",
+    )  # fmt: skip
     batch_p.add_argument("--no-vcg-calc", action="store_true", help="skip GEH module")
     batch_p.add_argument(
         "--no-lead-morph", action="store_true", help="skip lead-morphology module"
@@ -69,6 +83,13 @@ def build_parser() -> argparse.ArgumentParser:
         "-o", "--output", type=Path, default=None, help="write CSV here (else stdout)"
     )
     analyze_p.add_argument("--note", default="single", help="note stamped into the row")
+    analyze_p.add_argument(
+        "--annoparams", type=Path, default=None,
+        help="custom Annoparams CSV (a co-located <name>.anno sidecar overrides it)",
+    )  # fmt: skip
+    analyze_p.add_argument(
+        "--qualparams", type=Path, default=None, help="custom Qualparams CSV"
+    )
 
     return parser
 
@@ -83,16 +104,22 @@ def _module_flags(args: argparse.Namespace) -> ModuleFlags:
 
 def _run_batch(args: argparse.Namespace) -> int:
     try:
+        aps = Annoparams.from_csv(args.annoparams) if args.annoparams else None
+        qps = Qualparams.from_csv(args.qualparams) if args.qualparams else None
+        # MATLAB defaults num_par_workers to Inf (all cores); mirror that.
+        workers = args.workers if args.workers is not None else detect_num_cores()
         summary = run_batch(
             args.folder,
             format=args.format,
             output_ext=args.output_ext,
             note=args.note,
-            workers=args.workers,
+            workers=workers,
+            aps=aps,
+            qps=qps,
             flags=_module_flags(args),
             save_annotations=args.save_annotations,
         )
-    except (NotImplementedError, ValueError) as exc:
+    except (NotImplementedError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
@@ -111,18 +138,24 @@ def _run_batch(args: argparse.Namespace) -> int:
 def _run_analyze(args: argparse.Namespace) -> int:
     try:
         ecg = ECG12.from_file(args.file, args.format)
-    except (ValueError, FileNotFoundError) as exc:
+        base_aps = (
+            Annoparams.from_csv(args.annoparams) if args.annoparams else Annoparams()
+        )
+        # A co-located <name>.anno sidecar always overrides --annoparams.
+        aps, ovrbeats, note_override = resolve_file_annoparams(args.file, base_aps)
+        qps = Qualparams.from_csv(args.qualparams) if args.qualparams else Qualparams()
+    except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    aps = Annoparams()
+    note = note_override or args.note
     flags = ModuleFlags()
-    batchout = batch_calc(ecg, aps, Qualparams())
+    batchout = batch_calc(ecg, aps, qps, ovrbeats=ovrbeats)
     geh, lead_morph, vcg_morph = module_output(
         batchout.median_12L, batchout.medianvcg1, batchout.medianbeat, aps, flags
     )
     ar = AnnoResult.from_result(
-        filename=args.file.name, note=args.note, source=args.format or "auto",
+        filename=args.file.name, note=note, source=args.format or "auto",
         aps=aps, ecg_raw=ecg, batchout=batchout, geh=geh,
         lead_morph=lead_morph, vcg_morph=vcg_morph, now=datetime.now(),
     )  # fmt: skip

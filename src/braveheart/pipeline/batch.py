@@ -38,6 +38,29 @@ from braveheart.pipeline.serialize import (
 
 _ANNO_EXT = ".anno"
 
+
+def resolve_file_annoparams(
+    ecg_path: Path, default_aps: Annoparams
+) -> tuple[Annoparams, Beats | None, str | None]:
+    """Resolve annotation params for one ECG, honoring a co-located ``.anno`` sidecar.
+
+    A ``<basename>.anno`` sidecar next to ``ecg_path`` **always overrides**
+    ``default_aps`` (the per-file layer of ``braveheart_batch.m``). Manual editing
+    stored in the sidecar has already handled PVCs/outliers, so auto removal is
+    disabled. Returns ``(aps, ovrbeats, note_override)`` where ``note_override`` is
+    ``'manual'`` only when the sidecar carries beats (else ``None``, so the caller
+    keeps its own note).
+    """
+    apfile = ecg_path.with_name(ecg_path.stem + _ANNO_EXT)
+    if apfile.exists():
+        aps, beats = Annoparams.from_file(apfile)
+        aps = replace(aps, outlier_removal=0, pvc_removal=0)
+        if beats is not None:
+            return aps, beats, "manual"
+        return aps, None, None
+    return default_aps, None, None
+
+
 # HPC scheduler env vars probed by detect_num_cores (``detect_num_cores.m``).
 _CORE_ENV_VARS = (
     "SLURM_CPUS_PER_TASK", "PBS_NUM_PPN", "NCPUS", "LSB_DJOB_NUMPROC", "NSLOTS",
@@ -100,17 +123,9 @@ def _process_file(
     try:
         ecg = ECG12.from_file(path, fmt)
 
-        apfile = path.with_name(basename + _ANNO_EXT)
-        ovrbeats: Beats | None = None
-        if apfile.exists():
-            aps, beats = Annoparams.from_file(apfile)
-            # Manual editing already removed PVCs/outliers -> disable auto removal.
-            aps = replace(aps, outlier_removal=0, pvc_removal=0)
-            if beats is not None:
-                note = "manual"
-                ovrbeats = beats
-        else:
-            aps = default_aps
+        aps, ovrbeats, note_override = resolve_file_annoparams(path, default_aps)
+        if note_override is not None:
+            note = note_override
 
         batchout = batch_calc(ecg, aps, qps, ovrbeats=ovrbeats)
         geh, lead_morph, vcg_morph = module_output(
