@@ -117,8 +117,15 @@ def rs_values(
     else:
         rs_wave = abs(s_wave)
 
-    rs_ratio = r_wave / rs_wave
-    sr_ratio = abs(s_wave) / rs_wave
+    # MATLAB-parity: r_wave/rs_wave in rs_values.m. When the QRS window has no
+    # detectable wave both amplitudes are 0, so rs_wave == 0 and MATLAB yields
+    # 0/0 = NaN (never an error). Python float division would raise
+    # ZeroDivisionError, which the caller's except swallows -> the whole tuple
+    # (incl. the finite r_wave/s_wave=0) becomes NaN. Use numpy so 0/0 -> NaN and
+    # x/0 -> Inf, matching MATLAB and keeping the amplitudes finite.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rs_ratio = float(np.float64(r_wave) / np.float64(rs_wave))
+        sr_ratio = float(np.float64(abs(s_wave)) / np.float64(rs_wave))
 
     jpt = float(sig[spt - 1])  # signal(spt)
     ms60 = int(_mround(60.0 * hz / 1000.0))
@@ -175,6 +182,15 @@ def twave_values(
     shift_signal = sig - sig[s - 1]
     neg_signal = -sig
     neg_shift_signal = neg_signal - neg_signal[s - 1]
+
+    # MATLAB-parity: findpeaks (parse_inputs) errors when its data set has <3
+    # samples. On a degenerate median beat with a collapsed T-window (Tend <= S,
+    # so the search window shrinks below 3 samples) MATLAB's twave_values raises
+    # here. Replicate the raise so Lead_Morphology's unwrapped VM-lead seed
+    # propagates it -> module_output falls back to the all-NaN lead-morph module,
+    # matching MATLAB (which drops the whole module for such beats).
+    if win_end - win_st + 1 < 3:
+        raise ValueError("Data set must contain at least 3 samples.")
 
     mpd = win_end - win_st - 1
     _, pos_locs, w_pos, p_pos = findpeaks(

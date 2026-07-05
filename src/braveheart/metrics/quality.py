@@ -122,7 +122,13 @@ class Quality:
         qrs = sample_time * (s0 - q0)
         qt = sample_time * (tend0 - q0)
         # MATLAB VM(S+1:Tend) 1-based inclusive -> 0-based VM[s0+1 : tend0+1].
-        t_mag = float(np.max(vm[int(s0) + 1 : int(tend0) + 1]))
+        # MATLAB-parity: on a degenerate median beat with Tend <= S the slice is
+        # empty; MATLAB max([]) returns [] (undefined), so map the empty slice to
+        # NaN. Downstream the NaN forces prob_value = NaN and flags t_mag as bad,
+        # and the file still gets a row (only VCG-morph later NaNs) -- matching
+        # MATLAB rather than aborting batch_calc.
+        seg = vm[int(s0) + 1 : int(tend0) + 1]
+        t_mag = float(np.max(seg)) if seg.size else float("nan")
 
         num_beats = beats.length()
         pct_beats_removed = 100.0 * (num_initial_beats - num_beats) / num_initial_beats

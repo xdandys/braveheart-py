@@ -182,11 +182,21 @@ def min_max_locs(
             loc_time2=float(time2),
         )
 
-    max_i = int(np.nanargmax(seg))
-    min_i = int(np.nanargmin(seg))
-    max_ext = build(max_i, seg[max_i])
-    min_ext = build(min_i, seg[min_i])
-    median_val = float(np.nanmedian(seg))
+    # MATLAB-parity: MATLAB max/min skip NaN, but on an all-NaN window (e.g. a
+    # degenerate median beat with qend == 1 -> the QRS speed segment is just the
+    # NaN sample-1 placeholder) MATLAB returns (NaN, index 1) rather than erroring.
+    # np.nanargmax/argmin raise "All-NaN slice" there, which module_output would
+    # swallow into a fully-NaN VCGCalc; instead mirror MATLAB and keep the NaN
+    # extremum local so the non-speed GEH fields (SAI/SVG/area/angles) stay finite.
+    if seg.size == 0 or np.all(np.isnan(seg)):
+        max_i = min_i = 0
+        median_val = float("nan")
+    else:
+        max_i = int(np.nanargmax(seg))
+        min_i = int(np.nanargmin(seg))
+        median_val = float(np.nanmedian(seg))
+    max_ext = build(max_i, seg[max_i] if seg.size else float("nan"))
+    min_ext = build(min_i, seg[min_i] if seg.size else float("nan"))
     return max_ext, min_ext, median_val
 
 

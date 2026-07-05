@@ -124,6 +124,34 @@ def test_lead_morphology_labels() -> None:
     assert labels == [n for n in all_fields if n not in _VM_DROP]
 
 
+# Stage 11 tranche 2 (FIXME Gap B): a flat / single-polarity QRS window has no
+# detectable wave -> r_wave == s_wave == 0, so rs_wave == 0. MATLAB yields
+# rs_ratio = 0/0 = NaN (never an error); the port used Python float division,
+# which raised ZeroDivisionError. The caller's except then NaN'd the whole tuple
+# (incl. the finite 0 amplitudes) -> port NaN vs MATLAB 0 on 133550/133700/133800.
+def test_rs_values_flat_window_no_zero_division() -> None:
+    from braveheart.metrics.lead_morphology import rs_values
+
+    signal = np.zeros(40, dtype=float)  # perfectly flat -> no R and no S
+    r, r_loc, s, s_loc, rs, rs_ratio, sr_ratio, jpt, jpt60 = rs_values(
+        signal, [5.0, 12.0, 20.0, 35.0], 200.0, None
+    )
+    assert r == 0.0 and s == 0.0 and rs == 0.0  # amplitudes finite (MATLAB parity)
+    assert np.isnan(rs_ratio) and np.isnan(sr_ratio)  # 0/0 -> NaN, not an exception
+
+
+# Stage 11 tranche 2 (FIXME Gap A): MATLAB findpeaks errors on a <3-sample data
+# set. On a collapsed T-window (Tend <= S) twave_values must raise so
+# Lead_Morphology's unwrapped VM seed drops the whole module to all-NaN.
+def test_twave_values_collapsed_window_raises() -> None:
+    from braveheart.metrics.lead_morphology import twave_values
+
+    signal = np.zeros(40, dtype=float)
+    # fidpts [Q QRS S Tend] with Tend == S -> T-search window < 3 samples
+    with pytest.raises(ValueError, match="at least 3 samples"):
+        twave_values(signal, 200.0, [5.0, 12.0, 20.0, 20.0], 0.0)
+
+
 @pytest.mark.golden
 def test_lead_morphology_allnan() -> None:
     nan_beat = Beats.from_fiducials(

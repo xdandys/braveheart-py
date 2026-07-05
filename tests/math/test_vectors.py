@@ -83,6 +83,20 @@ def test_min_max_locs(func_goldens_layer0: dict[str, Any]) -> None:
     assert_close(median_val, g["min_max_median"], TOL, "min_max_median")
 
 
+# Stage 11 tranche 2 (FIXME Gap B): MATLAB max/min skip NaN, but on an all-NaN
+# window MATLAB returns (NaN, index 1) instead of erroring. The port used
+# np.nanargmax, which raises "All-NaN slice" -- on a degenerate median beat
+# (qend == 1) that error propagated into a fully-NaN VCGCalc for 133720. The
+# extremum value must be NaN, the location local, and no exception raised.
+def test_min_max_locs_all_nan_window_no_raise() -> None:
+    seg = np.array([np.nan, 1.0, 2.0, 3.0], dtype=float)
+    # window S(start+B : stop) = S(1:1) -> just the NaN sample-1 placeholder
+    max_ext, min_ext, median_val = min_max_locs(seg, 1, 1, 0, 200.0)
+    assert np.isnan(max_ext.val) and np.isnan(min_ext.val)
+    assert np.isnan(median_val)
+    assert max_ext.loc_samp == 1 and min_ext.loc_samp == 1  # MATLAB index 1
+
+
 @pytest.mark.golden
 @pytest.mark.parametrize("flag", ["Avg", "Tend", "zero_origin"])
 def test_shift_xyz(func_goldens_layer0: dict[str, Any], flag: str) -> None:

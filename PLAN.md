@@ -1611,11 +1611,57 @@ holds including graceful degradation: 133530's VCG-morph fails on *both* engines
 per-module try→`allnan`). All gates green: `uv run pytest` (405 tests, +41),
 `ruff`, `mypy`.
 
-**Remaining Stage 11 (tranche 2):** the full 3198-file corpus run (deferred, per
-user); an abnormal corpus exercising the remaining untested branches — all 18
-`Quality` out-of-range flags, `pvc_stats` bigeminy tiebreak, `find_outliers`
-NaN-column; and (optional, separate) porting the GUI's `findHighpassLvl(0.25, hz)`
-auto-level so low-rate data "just works" without the manual level-9 override.
+**Remaining Stage 11 (after tranche 2):** an abnormal corpus exercising the
+remaining untested branches — all 18 `Quality` out-of-range flags, `pvc_stats`
+bigeminy tiebreak, `find_outliers` NaN-column; and (optional, separate) porting
+the GUI's `findHighpassLvl(0.25, hz)` auto-level so low-rate data "just works"
+without the manual level-9 override.
+
+### ✅ Stage 11 tranche 2 — full 3198-file corpus parity (2026-07-05)
+
+Ran **both engines over all 3198 files** at `wavelet_level_highpass = 9`
+(MATLAB 1.8.1 vs port, 16 workers). The full corpus surfaced a handful of new
+degenerate-file edge cases (`FIXME.md`, now closed). Same discipline as tranche 1
+— reproduce, fix to numerically **match** MATLAB, capture goldens, re-run the full
+corpus. Five port fixes, each `# MATLAB-parity` + a regression test:
+
+- **Gap A — `Quality` empty-slice `max`** (`metrics/quality.py`): on a collapsed
+  median beat (`Tend <= S`) the VM slice `VM(S+1:Tend)` is empty; MATLAB `max([])`
+  → `[]`, the port's `np.max` raised and *dropped the whole file*. Guard → NaN
+  `t_mag` (→ `prob_value` NaN, row still emitted). Recovered the 2 dropped rows
+  (`134140`, `190240`) → 3194 rows / 1995 flagged, matching MATLAB.
+- **Gap A upstream — `findpeaks` <3 samples** (`metrics/lead_morphology.py`
+  `twave_values`): MATLAB `findpeaks` errors on a <3-sample data set; on the same
+  collapsed beats that raise propagates through `Lead_Morphology`'s unwrapped VM
+  seed → `module_output` drops the whole lead-morph module to all-NaN. The port
+  tolerated it and computed partial finite values; now raises at the exact site so
+  `134140`/`190240`'s lead-morph goes all-NaN like MATLAB (scoped to `twave_values`,
+  **not** global `findpeaks`, which the annotation heuristic calls with short
+  windows for these same files).
+- **Gap B — `rs_values` 0/0 division** (`metrics/lead_morphology.py`): a flat QRS
+  window → `r=s=rs_wave=0`; MATLAB `rs_ratio = 0/0 = NaN` (never errors), the port's
+  Python float division raised `ZeroDivisionError` and the caller's `except` NaN'd
+  the whole tuple (incl. the finite `0` amplitudes). Now numpy division → `0/0 = NaN`,
+  amplitudes stay `0`. Fixed `133550`/`133700`/`133800`.
+- **Gap B — `min_max_locs` all-NaN window** (`math/vectors.py`): `np.nanargmax`
+  raises "All-NaN slice"; MATLAB `max([NaN…])` → `(NaN, index 1)`. On `qend == 1`
+  (`133720`) the QRS speed segment is the lone NaN placeholder → the raise cascaded
+  into a fully-NaN `VCGCalc`. Guard → NaN extremum, local index, no raise; the
+  non-speed GEH fields (SAI/SVG/area/angles) stay finite. Fixed `133720`.
+- **Gap C — HRV `[]` vs `"NaN"`** (`metrics/beat_stats.py`): with ≤1 RR interval
+  MATLAB `HRV_Calc` leaves `SDNN/SDRR/RMSSD_*` empty (`writecell([])` → empty cell);
+  the port wrote `"NaN"`. Undefined scalars now `None` → `""`, kept distinct from a
+  real NaN (the `>1`-RR / collapsed-`RR_n` sub-case still renders `"NaN"`). Fixed
+  `133450`/`133700`.
+
+**Achieved parity (full 3198 files, both engines at level 9):** 3194/3194 rows
+processed on both (identical row + error sets — the 4 both-rejected files
+`133710`/`133930`/`134640`/`222650` stay rejected with the same outcome; port wall
+**~40 s** vs MATLAB ~87 s), 438 identical columns, **1,379,808 cells**, scalar
+`max|Δ| = 1.6e-8`, loop-normal vectors `≤ 1.7e-10`, **0 numeric / 0 NaN-position /
+0 string mismatches** — `compare.py` VERDICT: **CLEAN — full parity**. All gates
+green: `uv run pytest` (410 tests, +5 tranche-2 regressions), `ruff`, `mypy`.
+`FIXME.md` deleted.
 
 ---
 

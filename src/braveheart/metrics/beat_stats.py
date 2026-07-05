@@ -6,8 +6,12 @@ Ports ``original/Beat_Stats.m`` and ``original/HRV_Calc.m``. Unlike the other
 :meth:`values` cannot be a flat array and golden comparison is per-field.
 
 MATLAB empty (``[]``) vs NaN is preserved: HRV fields that MATLAB leaves ``[]``
-(the ``<= 1`` RR-interval case) become empty arrays here, not NaN. ``std`` uses
-the sample (``ddof=1``) denominator and ``rms`` is ``sqrt(mean(x**2))``.
+(the ``<= 1`` RR-interval case) become empty arrays -- or ``None`` for the scalar
+``SDNN/SDRR/RMSSD_*`` -- here, not NaN, so ``cells()`` renders the MATLAB empty
+cell (``writecell([])`` -> ``""``) rather than the string ``"NaN"``. A *real* NaN
+(the distinct ``> 1`` RR case where ``RR_n`` collapses, ``std([]) = NaN``) is
+kept as NaN and still renders ``"NaN"``. ``std`` uses the sample (``ddof=1``)
+denominator and ``rms`` is ``sqrt(mean(x**2))``.
 """
 
 from __future__ import annotations
@@ -57,10 +61,10 @@ class HRVCalc:
     RR_sd: npt.NDArray[np.float64]
     RR_pct_n: npt.NDArray[np.float64]
     RR_pct: npt.NDArray[np.float64]
-    SDNN: float
-    SDRR: float
-    RMSSD_n: float
-    RMSSD_all: float
+    SDNN: float | None
+    SDRR: float | None
+    RMSSD_n: float | None
+    RMSSD_all: float | None
 
     @classmethod
     def from_beats(cls, beats: Beats, sample_time: float) -> HRVCalc:
@@ -109,16 +113,21 @@ class HRVCalc:
             rr_sd_n = np.concatenate([[0.0], np.diff(rr_n)]) if rr_n.size > 1 else empty
             rr_sd = np.concatenate([[0.0], np.diff(rr)])
 
-            sdrr = _std1(rr)
-            sdnn = _std1(rr_n)
-            rmssd_all = _rms(np.diff(rr))
-            rmssd_n = _rms(np.diff(rr_n)) if rr_n.size > 1 else float("nan")
+            sdrr: float | None = _std1(rr)
+            sdnn: float | None = _std1(rr_n)
+            rmssd_all: float | None = _rms(np.diff(rr))
+            rmssd_n: float | None = (
+                _rms(np.diff(rr_n)) if rr_n.size > 1 else float("nan")
+            )
         else:
+            # <= 1 RR interval: MATLAB HRV_Calc leaves these []; render as the
+            # empty cell (None -> "") rather than "NaN". Distinct from a real NaN
+            # in the > 1 branch above (RR_n collapsed -> std([]) = NaN).
             rr_pct = empty
             rr_pct_n = empty
             rr_sd_n = empty
             rr_sd = empty
-            sdrr = sdnn = rmssd_all = rmssd_n = float("nan")
+            sdrr = sdnn = rmssd_all = rmssd_n = None
 
         return cls(
             RR_n=rr_n, RR=rr, RR_sd_n=rr_sd_n, RR_sd=rr_sd,
@@ -154,10 +163,10 @@ class BeatStats:
     RR: npt.NDArray[np.float64]
     RR_pct: npt.NDArray[np.float64]
     RR_sd: npt.NDArray[np.float64]
-    SDNN: float
-    SDRR: float
-    RMSSD_n: float
-    RMSSD_all: float
+    SDNN: float | None
+    SDRR: float | None
+    RMSSD_n: float | None
+    RMSSD_all: float | None
 
     @classmethod
     def from_beats(cls, beats: Beats, sample_time: float) -> BeatStats:

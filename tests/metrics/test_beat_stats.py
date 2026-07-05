@@ -90,3 +90,29 @@ def test_std1_matlab_scalar_and_empty() -> None:
     assert_close(
         _std1(np.array([1005.0, 950.0])), float(np.std([1005.0, 950.0], ddof=1)), 0.0
     )
+
+
+# Stage 11 tranche 2 (FIXME Gap C): with <= 1 RR interval HRV is undefined.
+# MATLAB HRV_Calc leaves SDNN/SDRR/RMSSD_* as [] -> writecell renders an empty
+# cell; the port used float("nan") -> the string "NaN". A single beat (no RR)
+# must now yield None -> "" (matching MATLAB), on 133450/133700.
+def test_hrv_single_beat_undefined_renders_empty_cell() -> None:
+    one_beat = Beats(
+        Q=np.array([90.0]),
+        QRS=np.array([100.0]),
+        S=np.array([110.0]),
+        T=np.array([130.0]),
+        Tend=np.array([150.0]),
+        QRS_rem_outlier=np.array([], dtype=np.intp),
+        QRS_rem_pvc=np.array([], dtype=np.intp),
+        QRS_rem_manual=np.array([], dtype=np.intp),
+        QRS_rem_bad=np.array([], dtype=np.intp),
+    )
+    hrv = HRVCalc.from_beats(one_beat, 5.0)
+    assert hrv.SDNN is None and hrv.SDRR is None
+    assert hrv.RMSSD_n is None and hrv.RMSSD_all is None
+
+    bs = BeatStats.from_beats(one_beat, 5.0)
+    cells = dict(zip(BeatStats.labels(), bs.cells(), strict=True))
+    for col in ("SDNN", "SDRR", "RMSSD_n", "RMSSD_all"):
+        assert cells[col] == "", f"{col} should be an empty cell, got {cells[col]!r}"
