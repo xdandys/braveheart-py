@@ -69,11 +69,5 @@ def test_split(ecg: ECG12) -> None:
     assert np.array_equal(second.V6, ecg.V6[1000:])
 
 
-def test_filter_guard_raises(ecg: ECG12, aps: Annoparams) -> None:
-    from dataclasses import replace
-
-    short = replace(
-        ecg, **{name: ecg.lead(i)[:100] for i, name in enumerate(LEAD_ORDER)}
-    )
-    with pytest.raises(ValueError, match="maximum decomposition"):
-        short.filter(60, aps)  # level 10 > floor(log2(100)) = 6
+# Short-signal wavelet-level auto-adjustment (replacing the old fail-hard guard)
+# is covered in tests/core/test_ecg12_filter_autoadjust.py.

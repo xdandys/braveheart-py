@@ -2083,3 +2083,18 @@ its golden tests.
   V1/FSST, the new CLI features, `Qualparams` `qt` quirk, CSV number formatting) and
   `doc/PARITY.md` (numeric-swap + tolerance + preserved-quirk ledger); scoped to real
   differences, excluding still-planned roadmap gaps.
+
+- _(2026-07-05)_ **Short-signal wavelet-level auto-adjust (CLI robustness).**
+  `ECG12.filter` (`core/ecg12.py`) no longer raises when `wavelet_level_highpass`
+  exceeds the max feasible decomposition level for a short recording (e.g. a brief
+  200 Hz EDF run with default level 10). It now clamps to the largest feasible
+  level and emits a `FilterLevelAdjustedWarning`, letting the file process instead
+  of erroring out. The binding ceiling is `wander_remove`'s mirrored
+  `wmaxlev(3·L, name)` (leads are reflect-padded to 3× length), which is stricter
+  than the old `floor(log2(L))` guard. For 200 Hz N≈2000 files this lands on level
+  9 — exactly MATLAB's `findHighpassLvl(0.25, 200)` and the Stage 11 golden level —
+  so the CLI-with-defaults path converges on the validated level. **Divergence from
+  MATLAB**, which hard-errors here (logged in `doc/DIFFERENCES.md`); no golden
+  change (the validated corpus/goldens run at feasible levels, never triggering the
+  clamp). New `tests/core/test_ecg12_filter_autoadjust.py`; obsolete
+  `test_filter_guard_raises` removed. 436 tests green.

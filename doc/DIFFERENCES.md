@@ -38,3 +38,11 @@ additional input formats, XLSX output); see `PLAN.md` for that. For the numeric 
   numbers, but numbers are written in plain full precision rather than MATLAB's
   aligned `num2str` spacing — so a byte-for-byte text diff against MATLAB output will
   differ even when the values are identical.
+
+- **Over-large baseline-wander wavelet level is auto-reduced, not fatal.** When
+  `wavelet_level_highpass` is too high for a short recording (e.g. the default
+  level 10 on a brief 200 Hz strip), the filter clamps it to the largest feasible
+  decomposition level, prints a `FilterLevelAdjustedWarning`, and continues.
+  MATLAB instead throws a hard error and stops. The clamped level matches MATLAB's
+  own frequency-ideal (`findHighpassLvl(0.25, fs)`), so a recording long enough to
+  keep the configured level is unaffected — output is identical to MATLAB there.

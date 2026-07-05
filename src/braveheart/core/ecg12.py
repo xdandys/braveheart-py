@@ -21,6 +21,7 @@ Value semantics: :meth:`filter`/:meth:`medianbeat`/:meth:`split` return **new**
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from math import floor, log2
 from pathlib import Path
@@ -31,6 +32,12 @@ import numpy.typing as npt
 from braveheart.core.annoparams import Annoparams
 from braveheart.math.curves import medianbeat as _medianbeat
 from braveheart.signal.ecgfilter import ecgfilter
+from braveheart.signal.wander import wmaxlev
+
+
+class FilterLevelAdjustedWarning(UserWarning):
+    """Raised when ``wavelet_level_highpass`` is auto-reduced to fit a short signal."""
+
 
 # Canonical compute/lead order (== ecgfilter LEAD_ORDER == lead() index map).
 LEAD_ORDER: tuple[str, ...] = (
@@ -172,19 +179,41 @@ class ECG12:
     def filter(self, maxRR_hr: float, aps: Annoparams) -> tuple[ECG12, int | str]:
         """Wavelet-filter all 12 leads (``ECG12.filter`` → ``ecgfilter``).
 
-        Returns ``(filtered ECG12, highpass_lvl_min)``. Guards against a
-        high-pass wavelet level exceeding the max decomposition level. Note the
-        BraveHeart naming inversion carried by ``ecgfilter``: ``aps.lowpass``
-        drives the HF-denoise pass and ``aps.highpass`` the LF baseline-wander
-        pass (see :mod:`braveheart.signal.ecgfilter`).
+        Returns ``(filtered ECG12, highpass_lvl_min)``. When the configured
+        high-pass wavelet level exceeds the maximum feasible decomposition level
+        for the signal (short recordings — MATLAB errors here), it is auto-reduced
+        to that maximum and a :class:`FilterLevelAdjustedWarning` is emitted, so
+        the returned level reflects the level actually used. Note the BraveHeart
+        naming inversion carried by ``ecgfilter``: ``aps.lowpass`` drives the
+        HF-denoise pass and ``aps.highpass`` the LF baseline-wander pass (see
+        :mod:`braveheart.signal.ecgfilter`).
         """
-        if aps.highpass == 1 and aps.wavelet_level_highpass > floor(
-            log2(self.length())
-        ):
-            raise ValueError(
-                "wavelet_level_highpass exceeds the maximum decomposition level "
-                f"for a signal of length {self.length()}"
+        hp_level = aps.wavelet_level_highpass
+        if aps.highpass == 1:
+            # The binding ceiling is wander_remove's mirrored wmaxlev (mirror()
+            # triples the length), not the looser floor(log2(L)) guard. When the
+            # configured level overflows a short recording, auto-reduce to the
+            # largest feasible level and warn instead of failing (MATLAB errors).
+            length = self.length()
+            feasible_max = min(
+                int(floor(log2(length))),
+                wmaxlev(3 * length, aps.wavelet_name_highpass),
             )
+            # feasible_max is exactly wander_remove's own ceiling for this wavelet,
+            # so the clamp is valid for any wavelet_name_highpass. Only clamp to a
+            # usable level (>= 1): a degenerate <~5-sample signal yields 0, and 0
+            # would silently trigger wander_remove's HR-auto branch instead of a
+            # clean out-of-range error, so leave the configured level to raise.
+            if 1 <= feasible_max < hp_level:
+                warnings.warn(
+                    f"wavelet_level_highpass={hp_level} exceeds the maximum "
+                    f"feasible decomposition level {feasible_max} for a "
+                    f"{length}-sample recording ({self.hz:g} Hz); "
+                    f"auto-reducing to {feasible_max}.",
+                    FilterLevelAdjustedWarning,
+                    stacklevel=2,
+                )
+                hp_level = feasible_max
 
         leads: dict[str, npt.ArrayLike] = dict(self.leads)
         filtered, hp_lvl = ecgfilter(
@@ -195,7 +224,7 @@ class ECG12:
             aps.wavelet_level_lowpass,
             aps.wavelet_name_lowpass,
             aps.highpass,
-            aps.wavelet_level_highpass,
+            hp_level,
             aps.wavelet_name_highpass,
         )
         return ECG12.from_all(self.hz, self.units, **filtered), hp_lvl
