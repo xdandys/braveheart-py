@@ -16,7 +16,7 @@
 | 5 | Core data classes (the OOP spine) | ✅ |
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
 | 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ✅ |
-| 8 | `batch_calc` orchestrator + CLI / batch mode | ⬜ |
+| 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ⬜ |
 | 9 | GUI (PySide6), built in substages | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
 | 11 | Extended ECG corpus & resilience-branch validation | ⬜ |
@@ -1139,25 +1139,93 @@ documented stub/extension point.
 
 **Goal:** the end-to-end headless pipeline and the `braveheart` CLI.
 
+Populates `pipeline/` (+ `cli.py`). Built in **two independently golden-gated
+substages** (decided 2026-07-05 after a feasibility audit — see the change log).
+Stage 8 is *low algorithmic risk* (every compute unit it touches is already
+ported and golden-tested) but *broad in new surface* (orchestrator + runner +
+`AnnoResult` + CLI + serialization + side files) and it carries a **new-golden
+dependency** that must be captured while the MATLAB trial license lasts. That
+combination — new glue + new golden capture — is the same one that got Stages 4,
+6, and 7 substaged; do the same here. Keep the established discipline: pure/
+class-driven signatures from the Stage-5 classes, per-function golden tests at a
+documented `max|Δ|`, try/catch→NaN resilience preserved, and the `save_figures`
+plotting path (`batch_calc.m:345–507`) **deferred to Stage 9**.
+
+**Golden oracle — mixed availability (read before starting):**
+- The existing `pipeline_example{1..4}.mat` carry `median_X/Y/Z/VM`, `fid_*`, and
+  the three metric structs (`geh`/`lead_morph`/`vcg_morph`) — but **only** those.
+  So **8a can validate the full raw→median→metrics chain against existing
+  goldens with no new MATLAB capture**: run `batch_calc` from the raw example
+  ECG and diff its self-produced median beat + fiducials + 3 metric structs.
+- They do **not** carry the batchout scalars `AnnoResult` needs — `noise`,
+  `hr_orig`, `NQRS_orig`, `correlation_test`, `beat_stats`, `quality.*`
+  (`prob_value`/`sum_se`/`missing_lead`), the `num_*_removed` counts, or
+  `lead_ispaced`. **8b therefore requires a new `gen_goldens_stage8.m` →
+  `func_goldens_stage8.mat` capture** (the batchout scalars + a full `AnnoResult`
+  header+row for each example), authored **early while the R2026a trial lasts**
+  (live deadline — see memory). Add a `func_goldens_stage8` fixture to `conftest.py`.
+
+### Stage 8a — `batch_calc` orchestrator — existing golden, do first
+
 - **`batch_calc`** — the compute orchestrator tying Stages 3–6 together: noise
   test → raw VCG → R-peaks → pacing-spike interpolation → filter → baseline
   shift → `Beats` annotate → PVC/outlier removal → median-beat build (VCG + 12L)
   → NNetV2 median re-annotation → `median_fit` correlation → `Beat_Stats` →
-  `Quality`. Returns the `batchout` result bundle.
-- **Batch runner** — port `braveheart_batch`: directory scan by extension,
-  per-file try/except with error/quality accumulation, `.anno` sidecar support,
-  optional per-file `.mat`/`.anno`/figure output. Replace `parfor` with
-  `concurrent.futures`/`joblib` (`detect_num_cores` → CPU/HPC-aware worker count).
-- **Output serialization** — `AnnoResult` aggregation → CSV/XLSX via pandas
-  (header from `.labels()` + rows from `.cells()` across the result modules);
-  `errors_*` and `check_ecg_list_*` side files.
-- **CLI** — `argparse`/`typer` front end: single-file analyze, batch-folder,
-  params overrides, output format.
+  `Quality`. Returns the `batchout` result bundle (a typed dataclass, not a
+  MATLAB struct). Pure orchestration of already-ported, golden-tested units; the
+  STend-scaling seam (`batch_calc.m:290`) was already validated in Stage 6d.
+- **Skip the `save_figures` half** (`batch_calc.m:345–507`) — GUI, Stage 9.
+- **Flag-and-carry the untested branches** (the clean/unpaced example corpus does
+  not exercise them, per the Stage-4/6 precedent): the pacing-spike interpolation
+  paths (`ap.interpolate==0` restore, `ap.cwt_spike_removal` lead-count gate), the
+  legacy width-based `ap.spike_removal` path, and PVC/outlier removal. Wire them
+  faithfully, mark `# MATLAB-parity`, and note them untested.
 
-**Validate against:** full raw-file → CSV run on `Example ECGs/`, diffed against
-`pipeline_example{1..4}.mat` end-to-end. **This is the headless MVP milestone.**
+**Validate against:** `pipeline_example{1..4}.mat` — feed each raw example ECG
+through `batch_calc` and confirm the self-produced `median_X/Y/Z/VM` + `fid_*`
+and the three metric structs reproduce the goldens. **This is the true headless
+integration milestone** (first time the full raw→median chain runs end-to-end
+from raw, vs. Stage 6's fed-golden-median tests). **Watch:** metric tolerances
+may need slight loosening vs. the 6a–6c fed-golden-median tolerances, since the
+median is now self-produced through the full filter/annotate chain (expected
+drift ~1e-13, given Stage-5's `medianbeat` 2.2e-16 + NNetV2 exact fiducials).
+**Done when:** `batch_calc` reproduces the pipeline goldens for all 4 examples
+from raw, at documented tolerances, with no default-path metric golden regressing.
+
+### Stage 8b — Batch runner + `AnnoResult` + CLI — needs `gen_goldens_stage8.m`
+
+- **Batch runner** — port `braveheart_batch`: directory scan by extension
+  (via the Stage-7 io registry), per-file try/except with error/quality
+  accumulation, `.anno` sidecar support (`Annoparams(apfile)` → beats + params;
+  disables auto pvc/outlier removal, note='manual'), optional per-file
+  `.mat`/`.anno`/figure output. Replace `parfor` with `concurrent.futures`
+  (`detect_num_cores` → CPU/HPC-aware worker count); the 13/14/15-arg MATLAB
+  variants + `waitbar` progress are **not** ported — replaced by a clean CLI +
+  optional `tqdm`/counter.
+- **`AnnoResult`** — the row-aggregation class (`AnnoResult.m`, 190 lines). Its
+  `.cells()`/`.labels()` machinery is **already ported** on all 9 metric/core
+  classes, so this is: gather per-property cells, build the ~400-col header from
+  blank-object `.labels()` (info(23) + geh(85) + ap(55) + beat_stats + beats +
+  lead_morph(215) + vcg_morph(42)), emit rows. The fiddly parts are the
+  `pacing_detected`/`num_paced_leads` logic (CWT vs. legacy width filter, the
+  `lead_ispaced` sign conventions) and exact empty-cell/`num2cell` formatting to
+  match MATLAB `writecell` ordering.
+- **Output serialization** — `AnnoResult` → CSV/XLSX (honour the Stage-7 "no
+  pandas" decision: stdlib `csv` for `.csv`; add a minimal writer or `openpyxl`
+  for `.xlsx` only if `.xlsx` is required); `errors_*` and `check_ecg_list_*`
+  side files with their exact headers (`braveheart_batch.m:500–503`).
+- **CLI** — `argparse` front end (extend the existing `cli.py` stub): single-file
+  analyze, batch-folder, params overrides, output format/note, worker count.
+
+**Validate against:** `func_goldens_stage8.mat` (new) for the batchout scalars +
+`AnnoResult` row/header; plus a full `braveheart batch <Example ECGs>` run whose
+metric columns match MATLAB end-to-end. **This is the headless MVP milestone.**
 **Done when:** `braveheart batch <folder>` produces a metrics CSV matching MATLAB
-on the example set.
+on the example set, with `errors`/`check_ecg_list` side files as MATLAB emits them.
+
+**Stage 8 done when:** both substages are green — `batch_calc` reproduces the
+pipeline goldens from raw (8a), and the CLI batch runner emits a MATLAB-matching
+CSV + side files (8b), with any untested pacing/pvc/outlier branch deferrals logged.
 
 ---
 
@@ -1702,3 +1770,22 @@ its golden tests.
   `bidmc_format` string mismatch is resolved in the `load_bidmc` wrapper; `rdsamp` is
   ported but unregistered (no catalog id) with its VM/X/Y/Z dropped. **Stage-7 status
   row → ✅** — the IO first pass is complete; Stage 8 (`batch_calc` + CLI) is next.
+- _(2026-07-05)_ **Stage 8 substaged (8a/8b)** after a feasibility audit. Rationale:
+  Stage 8 is *low algorithmic risk* — `batch_calc`'s compute core (`batch_calc.m:58–342`)
+  is pure orchestration of already-ported, golden-tested units, and half the file
+  (`345–507`) is `save_figures` plotting deferred to Stage 9 — but *broad in new
+  surface* (orchestrator + `braveheart_batch` runner + `AnnoResult` + CLI +
+  CSV/XLSX serialization + `errors`/`check_ecg_list` side files + `.anno` sidecar +
+  `save_data`) and it carries a **new-golden dependency**: the existing
+  `pipeline_example{1..4}.mat` carry the median beat + fiducials + 3 metric structs
+  but **none** of the batchout scalars `AnnoResult` needs (`noise`, `hr_orig`,
+  `NQRS_orig`, `correlation_test`, `beat_stats`, `quality.*`, `num_*_removed`,
+  `lead_ispaced`). Split: **8a** = `batch_calc` orchestrator, validated raw→median→
+  metrics against the *existing* pipeline goldens (no new MATLAB) — the true
+  headless integration milestone; **8b** = batch runner + `AnnoResult` + CLI +
+  serialization, gated on a new `gen_goldens_stage8.m` capture (batchout scalars +
+  full `AnnoResult` row/header) to be authored early while the R2026a trial lasts.
+  Mirrors the Stage-4/6/7 precedent (substage when new glue meets a new golden
+  capture). Confirmed no algorithmic blocker: every `batch_calc` dependency is
+  ported + green, the `.cells()`/`.labels()` export machinery already exists on all
+  9 metric/core classes, and the io format→extension registry (Stage 7) is done.
