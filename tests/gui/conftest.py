@@ -27,3 +27,18 @@ def qapp() -> QApplication:
         app = QApplication([])
     assert isinstance(app, QApplication)
     return app
+
+
+@pytest.fixture(autouse=True)
+def _restore_app_palette(qapp: QApplication):  # noqa: ANN202
+    """Snapshot and restore the global palette around each test.
+
+    ``MainWindow``/``Controller`` theme toggles mutate the shared ``QApplication``
+    palette, and ``qt_palette(Theme.LIGHT)`` returns ``QPalette()`` (the current
+    global default). Without this, a test that leaves the app in dark mode would
+    make a later test's light palette compare equal to dark. Restoring keeps the
+    suite order-independent.
+    """
+    original = qapp.palette()
+    yield
+    qapp.setPalette(original)

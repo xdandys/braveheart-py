@@ -615,6 +615,52 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 
 ## 9. Change log
 
+- **A2 — DONE (2026-07-06).** Static layout, left & center (Sections 1–4), all inert.
+  - New `src/braveheart/gui/panels/` package: `load_panel.py` (Section 1), `annotation_panel.py`
+    (Section 3), `rhythm_panel.py` (Section 2), `median_panel.py` (Section 4), plus
+    `_widgets.py` (shared factories: `titled_combo`, `numeric_edit`, `plot_placeholder`,
+    `css_rgb`). Each Section is a `QGroupBox` subclass; `main_window.py` rewired from the
+    A1 full-width banner into a **3-column layout** (left = logo/Help/About/theme cluster +
+    Sections 2 & 4; center = Sections 1 & 3 + an A3 placeholder; right = A3 placeholder,
+    stretch 40/46/14). The `_apply_theme` logo-swap/toggle-relabel behaviour is preserved.
+  - **Authoritative widget inventory** was extracted directly from `braveheart_gui.fig`
+    (GUIDE binary — the `.m` holds only callbacks) via an Explore agent, reconciled with
+    `push_guiparams.m`/`pull_guiparams.m` enum tables + the preset CSVs. Every dropdown that
+    MATLAB wraps in a titled `uipanel` (ECG Format, Transform. Matrix, Signal Data, Tend
+    Method, Beat Alignment, Preset Values, Zero Reference, VCG Origin, Median Beat
+    Annotation) is a small titled `QGroupBox` → reproduces the title-above-combo look 1:1.
+  - **Defaults are the `Annoparams()` startup state** (MATLAB calls
+    `push_guiparams(Annoparams(), …)` in the OpeningFcn), which overrides the FIG's stale
+    statics — notably the LP wavelet **Level default = 1** (FIG had 2). Dropdown option
+    lists live as module constants (`WAVELETS`/`LP_LEVELS`/`HP_LEVELS` in `load_panel`;
+    `TEND_METHODS`/`ALIGN_METHODS`/`ZERO_REF`/`VCG_ORIGIN`/`MEDIAN_ANNO` in
+    `annotation_panel`). **C1 hand-off:** `params.py` will own the widget↔`Annoparams`
+    marshalling + index→enum tables and should reuse these constants (flagged in each
+    module docstring).
+  - **Plot areas are swappable placeholders** (`plot_placeholder()` sunken `QFrame`,
+    palette-`Base` background so it reads white/dark with the theme). B1 (rhythm) / D1
+    (median) replace the placeholder child without disturbing the surrounding controls.
+  - **UX improvement over MATLAB (allowed by §4.1):** trimmed combo widths / column
+    stretch so no control label clips (the reference relies on GUIDE pixel offsets).
+  - **Compact density pass (user request 2026-07-06):** the airy Qt/Fusion defaults made
+    the faithful-structure window ~1/4 larger than MATLAB's. `theme.apply_compact_chrome(app)`
+    is the single lever — base font 9→8 pt + low-risk control-padding QSS (buttons/combos/
+    line-edits/checkbox-spacing only; deliberately **no** `QGroupBox`/indicator restyling,
+    which would drop Fusion's native group-box frame / check glyphs) — plus tightened
+    top-level layout margins. Natural window ~1652×765 (was ~1700+ and clipping). **To revert
+    to airy defaults, just don't call `apply_compact_chrome`.**
+  - **Tests:** `tests/gui/test_panels.py` (9 tests — combo contents/counts/defaults, edit
+    defaults, checked-states, stats grid, X-Corr/NaN readouts, per-panel offscreen grab) +
+    `test_main_window.py` extended (Sections 1–4 present, both-theme grab). Added an autouse
+    `_restore_app_palette` fixture in `conftest.py` so theme-toggling tests can't pollute the
+    shared `QApplication` palette (was making `qt_palette(LIGHT)` compare equal to dark).
+    Full gate green: `ruff` + `mypy src` + `pytest` (**464 passed**).
+  - **Eye-test:** self-rendered light + dark to PNG (offscreen `.grab()` + `processEvents()`)
+    and compared against `port_feasibility/gui_reference/screen-mainwindow-before-load.png` —
+    Sections 1–4 controls, labels, sub-boxes, green NaN quality panels, and X-Corr readouts
+    all present and correctly placed in both themes; logo swaps; toggle relabels. Right column
+    + center-bottom are labeled A3 placeholders.
+
 - **A1 — DONE (2026-07-06).** App skeleton, theme, resources, view-model.
   - Created `src/braveheart/gui/`: `app.py` (entry `main()`, lazy PySide6 import so
     the base `braveheart` CLI import graph stays Qt-free), `__main__.py`

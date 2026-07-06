@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import QApplication
 
 #: An RGB color as floats in ``0..1`` (matplotlib / pyqtgraph convention).
 RGB = tuple[float, float, float]
@@ -131,6 +132,33 @@ def palette_for(theme: Theme) -> Palette:
     return DARK_PALETTE if theme is Theme.DARK else LIGHT_PALETTE
 
 
+#: Base point size for the compact chrome. MATLAB GUIDE packs its controls much
+#: tighter than Qt's airy Fusion defaults (9 pt + generous widget padding), so the
+#: faithful-structure port would otherwise be ~1/4 larger than the original window.
+COMPACT_FONT_PT = 8
+
+#: Low-risk padding trims only (no border/indicator restyling, which would drop
+#: Fusion's native group-box frame / checkbox glyphs). Pairs with the smaller font.
+_COMPACT_QSS = """
+QPushButton { padding: 1px 6px; }
+QComboBox { padding: 0px 3px; }
+QLineEdit { padding: 0px 3px; }
+QCheckBox { spacing: 3px; }
+"""
+
+
+def apply_compact_chrome(app: QApplication) -> None:
+    """Shrink the app font + control padding to MATLAB-like compactness.
+
+    Centralized on purpose: this is the single lever for the whole window's
+    density. To revert to Qt's airy defaults, simply don't call it.
+    """
+    font = app.font()
+    font.setPointSize(COMPACT_FONT_PT)
+    app.setFont(font)
+    app.setStyleSheet(_COMPACT_QSS)
+
+
 def qt_palette(theme: Theme) -> QPalette:
     """Build the Qt chrome :class:`~PySide6.QtGui.QPalette` for ``theme``.
 
@@ -185,4 +213,5 @@ __all__ = [
     "DARK_PALETTE",
     "palette_for",
     "qt_palette",
+    "apply_compact_chrome",
 ]
