@@ -27,4 +27,7 @@ coverage.xml
 .claude/scheduled_tasks.lock
 .claude/*.lock
 
+# Project-local test corpus (3198 real 200 Hz EDFs; regenerable, never committed)
+_temp_test_batch/
+
 # uv keeps uv.lock tracked for reproducible installs (not ignored)

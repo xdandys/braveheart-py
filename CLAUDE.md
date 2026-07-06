@@ -16,6 +16,14 @@ reading it — it holds the staged roadmap, the current status of each stage, th
 confirmed design decisions, and the change log. Keep it updated as you work:
 mark stage status, record achieved validation tolerances, and log any deviation.
 
+**GUI sessions (Stage 9) — read `PORTING-GUI.md`, not all of `PLAN.md`.** Stages
+1–8/10/11 are complete; their ~2000-line detail is irrelevant to GUI work and
+just wastes context. For any GUI stage, read **`PORTING-GUI.md`** (self-contained:
+compute-API table, 10-section map, architecture, all substages A–H) plus only
+`PLAN.md`'s status table (top) and the Stage 9 pointer (~line 1353). Pull specific
+`PLAN.md` compute-stage sections on demand if a stage references one. Update
+`PORTING-GUI.md` (status + change log) as you work, same discipline as `PLAN.md`.
+
 A stage is **not done** until `uv run pytest` is green for its golden tests.
 
 ## Repo layout

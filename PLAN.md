@@ -17,7 +17,7 @@
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
 | 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ✅ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ✅ |
-| 9 | GUI (PySide6), built in substages | ⬜ |
+| 9 | GUI (PySide6) — **expanded into `PORTING-GUI.md`** (8 phases A–H, ~26 sessions) | ⬜ |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
 | 11 | Extended ECG corpus & resilience-branch validation | ✅ |
 
@@ -1350,36 +1350,31 @@ now produces a 438-column `processed_ecgs_<ts>.csv` matching MATLAB end-to-end.
 
 ---
 
-## Stage 9 — GUI (PySide6), built in substages
+## Stage 9 — GUI (PySide6) — see **`PORTING-GUI.md`**
 
-**Goal:** rebuild the desktop app on top of the finished headless library. Each
-substage is independently shippable and context-window-sized. Framework: PySide6
-+ embedded matplotlib (2D) + pyqtgraph/VisPy (3D loops, draggable fiducials).
+**A single stage here is unrealistic.** The MATLAB GUI is a 6164-line
+`braveheart_gui.m` + ~45 helper `.m` files: a fixed 10-section main window
+(~150 widgets), a swappable center panel, 3D + animated plots, a draggable
+fiducial editor, and ~9 secondary figure windows — **many sessions**, most
+ending in a *visual* checkpoint a human must judge by eye. It is therefore
+planned in its own living document, **[`PORTING-GUI.md`](PORTING-GUI.md)**, which
+expands Stage 9 into **8 phases (A–H), ~26 single-session stages**, each with
+explicit eye-test acceptance criteria. Track GUI status there, not here.
 
-- **9a — App skeleton & main window:** file open (`ecg_source_gui` equivalent),
-  12-lead display (`view_12lead_ecg`, `display_leads`), the "Calculate" driver
-  (`calc_plot`), demographics, results tables (`view_lead_morph_fig`,
-  `lead_morph_uitable`, `clear_GEH_calculations_GUI`). Widget↔`Annoparams`
-  marshalling (`push_guiparams`/`pull_guiparams`).
-- **9b — VCG loop & median-beat visualization:** `view_vcgloops`, `plot_vcg_gui`,
-  `vcg_loop_fig_GUI`, `view_xyz_ecg`, `view_median12lead_ecg`,
-  `display_medianbeats`, `plane_svd`/`loop_rotation_dir` overlays.
-- **9c — Interactive beat/annotation editing (hardest):** draggable fiducials
-  (`draggable.m` → pyqtgraph interaction), `add_beat_GUI`, `delete_beat_GUI`,
-  `update_select_beat_GUI`, `shift_annotations_GUI`, `median_offset_measure_GUI`.
-- **9d — Outlier / PVC / quality figures:** `remove_outliers_GUI`,
-  `remove_pvcs_GUI`, `outlier_figure`, `graph_outliers_pvcs`,
-  `pvc_data_visualization`, `quality_figure`, `noise_reduction_figure`,
-  `threshold_figure_gui`.
-- **9e — Stats dialogs, animation, theming, settings:** `normal_ranges`/
-  `normal_range_figure`, `polar_figures`, `geh_sensitivity`, `summary_figure`,
-  `plot_animated_VCG` (→ matplotlib FuncAnimation / pyqtgraph), annotation/quality
-  settings dialogs, dark mode / fonts.
+**Framework (confirmed):** PySide6 + embedded matplotlib (2D) + pyqtgraph GL (3D).
+**The one rule:** no computation logic in `gui/` — every action calls the
+already-validated headless library. **Validation:** two oracles — the CLI output
+(numeric parity, automatable) and MATLAB reference screenshots (layout/plots,
+by eye). **⚠ Capture the MATLAB GUI reference screenshots before the trial
+expires** — they are the eye-test baseline and cannot be regenerated later (see
+`PORTING-GUI.md` §6). **Done when:** the app can open a file, calculate, display
+all figures, edit annotations, and export — matching the MATLAB app.
 
-**Validate:** interactive parity is visual/manual; every GUI action must call the
-already-validated headless library (no computation logic in the GUI layer).
-**Done when:** the GUI can open a file, calculate, display all figures, edit
-annotations, and export — matching the MATLAB app's outputs.
+Phase map: **A** foundations/static shell · **B** load & display · **C** params
+marshalling · **D** calculate & results · **E** VCG 3D/morphology/speed · **F**
+interactive beat editing · **G** secondary figures/reporting · **H**
+diagnostics/utilities/animation/export/polish. Critical path to a usable app:
+A1→A2→A3→B1→C1→D1→D2→D3 (open → set params → calculate → read all metrics).
 
 ---
 
