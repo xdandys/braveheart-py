@@ -28,10 +28,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gui = ["PySide6", "pyqtgraph"]
+# GUI stack (Stage 9 / PORTING-GUI.md). matplotlib+mplcursors are the 2D plot
+# canvas + data cursors; imageio-ffmpeg backs the animated-VCG AVI export. All
+# reserved up front though only later phases use them; the base install and the
+# `braveheart` CLI never import any of these.
+gui = ["PySide6", "pyqtgraph", "matplotlib", "mplcursors", "imageio-ffmpeg"]
 
 [project.scripts]
 braveheart = "braveheart.cli:main"
+braveheart-gui = "braveheart.gui.app:main"
 
 # Dev tooling as a PEP 735 dependency group — installed by default on `uv sync`.
 [dependency-groups]
@@ -42,7 +47,12 @@ packages = ["src/braveheart"]
 # The vendored data/ assets (ONNX net + preset CSVs) live inside the package and
 # are picked up automatically; list them as artifacts so no VCS-ignore rule can
 # accidentally drop the binary net from the wheel.
-artifacts = ["src/braveheart/data/*.onnx", "src/braveheart/data/*.csv"]
+artifacts = [
+    "src/braveheart/data/*.onnx",
+    "src/braveheart/data/*.csv",
+    # GUI image assets (logo + icon) — same guard so no VCS-ignore rule drops them.
+    "src/braveheart/gui/resources/*",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -61,7 +71,11 @@ python_version = "3.12"
 strict = true
 # scientific deps ship without type stubs (used once src imports them, from Stage 2)
 [[tool.mypy.overrides]]
-module = ["scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*"]
+module = [
+    "scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*",
+    # GUI stack: PySide6 ships partial stubs, the rest ship none.
+    "PySide6.*", "pyqtgraph.*", "matplotlib.*", "mplcursors.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

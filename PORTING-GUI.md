@@ -142,6 +142,12 @@ gui/
 
 **Explicitly NOT ported** (MATLAB-GUIDE artifacts; Qt does them natively):
 
+- `darkmode.m` (~400-line `findobj` per-widget recolor loop) + `check_darkmode.m`
+  (the `colors` struct + mode detection) — **chrome** theming is a native Qt
+  `QPalette` swap under the Fusion style (see A1 / `theme.py`). Only the *plot-
+  signifier* RGB values from `check_darkmode.m` (+ the colors MATLAB hardcodes at
+  plot sites) are ported, into `theme.py`'s `Palette`, since Qt's palette can't
+  reach matplotlib/pyqtgraph content.
 - `changeGUIfont.m`, `changeGUIfont_linux.m` — per-OS pixel font hacks → Qt
   layouts + point fonts + DPI scaling handle this.
 - `r2025_GUI.m` — ~540 lines of R2025a pixel offsets → irrelevant.
@@ -609,5 +615,34 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 
 ## 9. Change log
 
-- *(add entries here as stages land — status, achieved parity, deviations,
-  which reference screenshots were used, per `PLAN.md` conventions.)*
+- **A1 — DONE (2026-07-06).** App skeleton, theme, resources, view-model.
+  - Created `src/braveheart/gui/`: `app.py` (entry `main()`, lazy PySide6 import so
+    the base `braveheart` CLI import graph stays Qt-free), `__main__.py`
+    (`python -m braveheart.gui`), `main_window.py` (`QMainWindow` shell: title
+    `BRAVEHEART GUI v1.8.1`, logo banner + `Version 1.8.1` + Dark/Light toggle,
+    empty central placeholder), `theme.py`, `resources.py`, `state.py`,
+    `controller.py`, and `resources/` (logo bmps + icon copied from `original/`).
+  - **Theme decision (the A-prereq judgment): hybrid, native-Qt-first.** Chrome is a
+    Fusion `QPalette` swap — `darkmode.m`/`check_darkmode.m` deliberately **not**
+    ported (added to the §3 NOT-ported list). Only the plot-signifier RGB values are
+    ported into `theme.py`'s `Palette` (light/dark), keyed by semantic name, because
+    Qt's palette can't color matplotlib/pyqtgraph content. Launch in **light** mode
+    with a manual toggle (confirmed with user); does not follow the OS scheme.
+  - **Correction:** `PORTING-GUI.md`'s `AnnoResult().version` shorthand does not
+    exist — the banner uses the module constant
+    `braveheart.pipeline.annoresult.VERSION` (`"1.8.1"`). `resources.app_version()`
+    wraps it.
+  - **pyproject:** added `braveheart-gui` console script; expanded `[gui]` extra with
+    `matplotlib`/`mplcursors`/`imageio-ffmpeg`; added `gui/resources/*` to wheel
+    artifacts; added the GUI libs to the mypy `ignore_missing_imports` override.
+  - **Tests:** `tests/gui/` (18 tests, offscreen `QApplication` fixture) — resources
+    parse (27 formats, Kors/Dower, 4 presets), version, icon/logo load, both palettes
+    populated, `qt_palette` light≠dark, controller empty-state + theme toggle/emit +
+    stub methods, main-window title/toggle/offscreen `.grab()`. Full gate green:
+    `ruff` + `mypy src` + `pytest` (454 passed).
+  - **Eye-test:** self-rendered light + dark to PNG (offscreen `.grab()`, needs
+    `processEvents()` after a palette swap for the grab to flush); both correct —
+    logo swaps to the dark variant and blends, version label readable in both (bold
+    via `QFont`, **not** QSS, to keep palette-driven color), toggle relabels
+    Dark↔Light. Structural match to `port_feasibility/gui_reference/screen-
+    mainwindow-before-load.png` banner (full Sections deferred to A2/A3).

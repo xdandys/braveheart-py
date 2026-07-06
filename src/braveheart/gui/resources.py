@@ -1,0 +1,129 @@
+"""Packaged GUI assets: preset CSVs, the logo/icon images, and the app version.
+
+Thin loaders over the already-established resource mechanism. The preset CSVs
+live in the shared ``braveheart.data`` package (reused via
+:func:`braveheart.data.preset_path`); the image assets live alongside this module
+in ``braveheart/gui/resources/`` and are read through ``importlib.resources`` so
+everything keeps working from an installed wheel.
+
+Only the CSV parsing is Qt-free; the image helpers import :mod:`PySide6` lazily
+and require a running ``QGuiApplication``.
+"""
+
+from __future__ import annotations
+
+import csv
+from dataclasses import dataclass
+from importlib.resources import files
+from typing import TYPE_CHECKING
+
+from braveheart.data import preset_path
+from braveheart.gui.theme import Theme
+
+if TYPE_CHECKING:
+    from PySide6.QtGui import QIcon, QPixmap
+
+# Image assets shipped in braveheart/gui/resources/ (see pyproject wheel
+# artifacts). The dir has no __init__.py, so anchor on the gui package and
+# joinpath into it — same shape as braveheart.data.preset_path.
+_RESOURCE_DIR = "resources"
+_ICON_FILE = "braveheart_icon.png"
+_LOGO_LIGHT = "logo_t.bmp"  # dark text on white — for light mode
+_LOGO_DARK = "logo_t_dark.bmp"  # light text on dark — for dark mode
+
+
+@dataclass(frozen=True)
+class EcgFormat:
+    """One row of ``ecg_formats.csv`` — an entry for the format dropdown."""
+
+    display_name: str  # e.g. "MUSE .xml"
+    key: str  # loader key, e.g. "muse_xml"
+    extension: str  # e.g. ".xml"
+    default_hz: int  # default sampling frequency
+
+
+@dataclass(frozen=True)
+class SearchPreset:
+    """One row of ``search_presets.csv`` — an annotation-parameter preset."""
+
+    name: str
+    pkthresh: int
+    max_bpm: int
+    qr_width: int
+    rs_width: int
+    st_start: int
+    st_end: int
+
+
+def _read_rows(name: str) -> list[list[str]]:
+    """Parse a packaged preset CSV into a list of stripped, non-empty rows."""
+    text = preset_path(name).read_text(encoding="utf-8")
+    return [row for row in csv.reader(text.splitlines()) if row]
+
+
+def ecg_formats() -> list[EcgFormat]:
+    """The full ECG-format catalog (``ecg_formats.csv``, no header)."""
+    return [
+        EcgFormat(name, key, ext, int(hz))
+        for name, key, ext, hz in _read_rows("ecg_formats.csv")
+    ]
+
+
+def transform_mats() -> list[str]:
+    """Available VCG transform matrices (``transform_mats.csv``): Kors, Dower."""
+    return [row[0] for row in _read_rows("transform_mats.csv")]
+
+
+def search_presets() -> list[SearchPreset]:
+    """Annotation search-parameter presets (``search_presets.csv``, with header)."""
+    rows = _read_rows("search_presets.csv")
+    return [
+        SearchPreset(r[0], *(int(v) for v in r[1:7]))
+        for r in rows[1:]  # skip the header row
+    ]
+
+
+def app_version() -> str:
+    """The BraveHeart application version shown in the title/banner (``1.8.1``).
+
+    Note: the ``PORTING-GUI.md`` shorthand ``AnnoResult().version`` does not
+    exist; the value is the module constant that the exporter stamps into results.
+    """
+    from braveheart.pipeline.annoresult import VERSION
+
+    return VERSION
+
+
+def _image_bytes(name: str) -> bytes:
+    return files("braveheart.gui").joinpath(_RESOURCE_DIR, name).read_bytes()
+
+
+def app_icon() -> QIcon:
+    """The application/window icon (requires a running ``QGuiApplication``)."""
+    from PySide6.QtGui import QIcon, QPixmap
+
+    pix = QPixmap()
+    pix.loadFromData(_image_bytes(_ICON_FILE))
+    return QIcon(pix)
+
+
+def logo_pixmap(theme: Theme) -> QPixmap:
+    """The BRAVEHEART wordmark logo for ``theme`` (light/dark variants baked in)."""
+    from PySide6.QtGui import QPixmap
+
+    name = _LOGO_DARK if theme is Theme.DARK else _LOGO_LIGHT
+    pix = QPixmap()
+    pix.loadFromData(_image_bytes(name))
+    return pix
+
+
+__all__ = [
+    "EcgFormat",
+    "SearchPreset",
+    "ecg_formats",
+    "transform_mats",
+    "search_presets",
+    "app_version",
+    "app_icon",
+    "logo_pixmap",
+]
