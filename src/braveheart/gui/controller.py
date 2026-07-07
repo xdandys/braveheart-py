@@ -27,9 +27,11 @@ class Controller(QObject):
     #: Emitted after any data change that panels should redraw from.
     state_changed = Signal()
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(
+        self, parent: QObject | None = None, theme: Theme = Theme.LIGHT
+    ) -> None:
         super().__init__(parent)
-        self._state = AppState()
+        self._state = AppState(theme=theme)
 
     @property
     def state(self) -> AppState:

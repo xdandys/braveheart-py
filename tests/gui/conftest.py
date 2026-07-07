@@ -31,14 +31,18 @@ def qapp() -> QApplication:
 
 @pytest.fixture(autouse=True)
 def _restore_app_palette(qapp: QApplication):  # noqa: ANN202
-    """Snapshot and restore the global palette around each test.
+    """Snapshot and restore the global palette + color scheme around each test.
 
-    ``MainWindow``/``Controller`` theme toggles mutate the shared ``QApplication``
-    palette, and ``qt_palette(Theme.LIGHT)`` returns ``QPalette()`` (the current
-    global default). Without this, a test that leaves the app in dark mode would
-    make a later test's light palette compare equal to dark. Restoring keeps the
-    suite order-independent.
+    ``apply_theme`` mutates the shared ``QApplication``'s palette *and* pins its
+    ``QStyleHints.colorScheme()``; ``system_theme`` reads that scheme. Without
+    restoring both, a test that leaves the app dark (or the scheme pinned) would
+    make a later test's light palette / scheme read the wrong value. Restoring
+    keeps the suite order-independent.
     """
     original = qapp.palette()
+    sh = qapp.styleHints()
+    original_scheme = sh.colorScheme() if hasattr(sh, "colorScheme") else None
     yield
     qapp.setPalette(original)
+    if original_scheme is not None and hasattr(sh, "setColorScheme"):
+        sh.setColorScheme(original_scheme)

@@ -186,18 +186,76 @@ def apply_compact_chrome(app: QApplication) -> None:
     app.setStyleSheet(_COMPACT_QSS)
 
 
+def system_theme(app: QApplication) -> Theme:
+    """The OS color scheme at startup; :attr:`Theme.LIGHT` when unknown.
+
+    Lets the app launch matching the desktop (a dark desktop opens dark), with the
+    manual toggle still free to override afterwards. Must be read **before**
+    :func:`apply_theme` pins the scheme — once pinned, ``colorScheme()`` echoes the
+    pinned value rather than the desktop's. Offscreen (tests) has no platform theme
+    and reports ``Unknown`` → LIGHT, preserving the default launch behaviour.
+    """
+    from PySide6.QtCore import Qt
+
+    sh = app.styleHints()
+    if hasattr(sh, "colorScheme") and sh.colorScheme() == Qt.ColorScheme.Dark:
+        return Theme.DARK
+    return Theme.LIGHT
+
+
+def apply_theme(app: QApplication, theme: Theme) -> None:
+    """Apply the chrome theme: pin Qt's color scheme, set the palette, re-polish.
+
+    Pinning the scheme via ``QStyleHints.setColorScheme`` is load-bearing: on a
+    Linux desktop with a system-wide dark theme, Qt seeds the *default* palette
+    from the OS scheme, so a plain (empty) light palette resolves against those
+    dark colors and light mode renders dark. Pinning makes Qt treat the app as
+    genuinely light/dark regardless of the desktop setting — and it must happen
+    before :func:`qt_palette`, whose light branch reads the pinned scheme to derive
+    Fusion's light palette. This is the only place chrome theming is applied; call
+    it from the entry point and on every toggle.
+
+    The final re-polish is the second half of the fix. :func:`apply_compact_chrome`
+    installs an application-wide stylesheet, and Qt's stylesheet style *caches* the
+    palette it resolves per widget. A runtime ``setPalette`` then repaints only the
+    top-level window and leaves every child widget on the old theme (the "toggle
+    barely changes anything" symptom). Re-applying the same stylesheet forces Qt to
+    re-polish all widgets against the new palette. It is a no-op before the
+    stylesheet is installed (e.g. the entry-point's first call).
+    """
+    from PySide6.QtCore import Qt
+
+    scheme = Qt.ColorScheme.Light if theme is Theme.LIGHT else Qt.ColorScheme.Dark
+    sh = app.styleHints()
+    if hasattr(sh, "setColorScheme"):  # Qt >= 6.8
+        sh.setColorScheme(scheme)
+    app.setPalette(qt_palette(theme))
+    stylesheet = app.styleSheet()
+    if stylesheet:
+        app.setStyleSheet(stylesheet)  # re-polish children against the new palette
+
+
 def qt_palette(theme: Theme) -> QPalette:
     """Build the Qt chrome :class:`~PySide6.QtGui.QPalette` for ``theme``.
 
-    Light mode returns Qt's default (the Fusion light gray, ~MATLAB ``0.94`` bg).
-    Dark mode returns a palette whose backgrounds/text approximate MATLAB's dark
-    struct (``bg 0.15`` / ``text 0.85`` / ``bgfigcolor 0.2``). This is chrome
-    only — plot content is themed via :func:`palette_for`.
+    **Apply via :func:`apply_theme`, not directly** — the light branch returns
+    Fusion's standard palette, which honors the *pinned* color scheme, and
+    :func:`apply_theme` pins it to Light first. (A bare ``QPalette()`` here would
+    instead inherit the application's current default palette, which on a dark
+    desktop is the OS dark palette — the exact bug this replaces.) Dark mode
+    returns a palette whose backgrounds/text approximate MATLAB's dark struct
+    (``bg 0.15`` / ``text 0.85`` / ``bgfigcolor 0.2``). This is chrome only — plot
+    content is themed via :func:`palette_for`.
     """
     from PySide6.QtGui import QColor, QPalette
 
     if theme is Theme.LIGHT:
-        return QPalette()  # Fusion default = light
+        from PySide6.QtWidgets import QStyleFactory
+
+        # Fusion's standard palette resolves light once apply_theme has pinned the
+        # scheme to Light — an explicit, concrete palette rather than an inheriting
+        # empty one, so it never adopts the desktop's dark colors.
+        return QStyleFactory.create("Fusion").standardPalette()
 
     p = QPalette()
     bg = QColor.fromRgbF(0.15, 0.15, 0.15)  # MATLAB dark bgcolor
@@ -240,5 +298,7 @@ __all__ = [
     "DARK_PALETTE",
     "palette_for",
     "qt_palette",
+    "apply_theme",
+    "system_theme",
     "apply_compact_chrome",
 ]

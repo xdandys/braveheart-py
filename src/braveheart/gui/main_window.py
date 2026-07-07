@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from braveheart.gui import resources
 from braveheart.gui.controller import Controller
 from braveheart.gui.panels import AnnotationPanel, LoadPanel, MedianPanel, RhythmPanel
-from braveheart.gui.theme import Theme, apply_compact_chrome, qt_palette
+from braveheart.gui.theme import Theme, apply_compact_chrome, apply_theme
 
 # Fixed, non-resizable client size — mirrors the original MATLAB GUI, whose
 # window the user likewise can't resize, and is sized to fit a FullHD screen with
@@ -180,7 +180,7 @@ class MainWindow(QMainWindow):
         theme = self.controller.state.theme
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            app.setPalette(qt_palette(theme))
+            apply_theme(app, theme)
         pixmap = resources.logo_pixmap(theme)
         self._logo.setPixmap(pixmap)
         # A pixmap QLabel reports ~0 minimum width, so pin it to the logo's own

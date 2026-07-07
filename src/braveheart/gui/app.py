@@ -23,17 +23,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         ) from exc
 
     from braveheart.gui import resources
+    from braveheart.gui.controller import Controller
     from braveheart.gui.main_window import MainWindow
-    from braveheart.gui.theme import Theme, qt_palette
+    from braveheart.gui.theme import apply_theme, system_theme
 
     app = QApplication(list(argv) if argv is not None else sys.argv)
     app.setApplicationName("BraveHeart")
     app.setApplicationDisplayName("BraveHeart")
     app.setStyle("Fusion")  # respects our QPalette on every platform
-    app.setPalette(qt_palette(Theme.LIGHT))  # launch in light mode, like MATLAB
+    initial = system_theme(app)  # read the OS scheme BEFORE apply_theme pins it
+    apply_theme(app, initial)  # launch matching the desktop; toggle overrides later
     app.setWindowIcon(resources.app_icon())
 
-    window = MainWindow()
+    window = MainWindow(Controller(theme=initial))
     window.show()
     return app.exec()
 
