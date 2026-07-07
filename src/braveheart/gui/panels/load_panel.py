@@ -62,6 +62,7 @@ class LoadPanel(QGroupBox):
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Initialize/Load ECG", parent)
+        set_bold(self)
         self.controller = controller
 
         # Column-split layout: rather than two stacked rows (which made the tall

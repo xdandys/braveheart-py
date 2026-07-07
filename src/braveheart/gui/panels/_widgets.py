@@ -48,7 +48,14 @@ BATCH_BUTTON_HEIGHT = 40
 
 
 def set_bold[W: QWidget](widget: W) -> W:
-    """Make ``widget``'s text bold, leaving its size unchanged; returns it."""
+    """Make ``widget``'s text bold, leaving its size unchanged; returns it.
+
+    Also the way to bold a ``QGroupBox`` *title*: a ``QGroupBox::title`` QSS rule
+    is silently ignored by Qt for ``font-weight``, and the title is painted in the
+    widget's own font — so bolding the group box bolds its title. Child controls
+    are unaffected: they resolve against the app-global font (``apply_compact_chrome``
+    calls ``app.setFont``), whose weight attribute shields them from the parent's.
+    """
     font = widget.font()
     font.setBold(True)
     widget.setFont(font)

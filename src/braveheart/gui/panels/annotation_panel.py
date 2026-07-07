@@ -60,6 +60,7 @@ class AnnotationPanel(QGroupBox):
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Fiducial Point Detection && Annotation", parent)
+        set_bold(self)
         self.controller = controller
 
         body = QHBoxLayout(self)
@@ -215,7 +216,7 @@ class AnnotationPanel(QGroupBox):
     # -- Export Annotations ----------------------------------------------------
 
     def _build_export(self) -> QGroupBox:
-        box = QGroupBox("Export Annotations/Annoparams (.anno)")
+        box = QGroupBox("Export Annotations/Annoparams")
         layout = QHBoxLayout(box)
         layout.setContentsMargins(6, 1, 6, 2)
         self.include_beats_check = QCheckBox("Include Beats")

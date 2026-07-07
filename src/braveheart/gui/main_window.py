@@ -48,6 +48,15 @@ _FIXED_WINDOW_SIZE = QSize(1648, 1011)
 # (e.g. the logo) does. Pinning a floor keeps it comfortably wide. Tweak freely.
 _LEFT_COLUMN_MIN_WIDTH = 640
 
+# Placement of the floating "Version x.y.z" label over the logo. MATLAB drops it
+# into the whitespace to the right of the "Beth Israel Analysis of Vectors of the
+# Heart Software" subtitle, right-aligned to the wordmark and on the subtitle's
+# baseline. The subtitle occupies the bottom band of the 473×65 logo, so we anchor
+# the label's vertical centre at ~82 % of the pixmap height and flush its right
+# edge to the pixmap's right edge (less a hair of margin).
+_VERSION_SUBTITLE_FRAC = 0.90
+_VERSION_RIGHT_MARGIN = 2
+
 
 class MainWindow(QMainWindow):
     """BraveHeart's top-level window (A2: Sections 1-4 static shell)."""
@@ -138,15 +147,19 @@ class MainWindow(QMainWindow):
     def _build_header(self) -> QHBoxLayout:
         self._logo = QLabel()
         self._logo.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
         )
 
-        version_label = QLabel(f"Version {resources.app_version()}")
+        # The version string floats *on* the logo (child of the pixmap label),
+        # not in the button stack — matching MATLAB, where it sits in the
+        # whitespace right of the subtitle. Positioned in _position_version().
+        self._version_label = QLabel(f"Version {resources.app_version()}", self._logo)
         # Bold via QFont, not a stylesheet — a QSS rule would detach the label
         # from the palette and leave its text dark-on-dark in dark mode.
-        bold = version_label.font()
+        bold = self._version_label.font()
         bold.setBold(True)
-        version_label.setFont(bold)
+        self._version_label.setFont(bold)
+        self._version_label.adjustSize()
 
         self.help_button = QPushButton("Help")
         self.about_button = QPushButton("About")
@@ -157,12 +170,12 @@ class MainWindow(QMainWindow):
         buttons = QVBoxLayout()
         buttons.addWidget(self.help_button)
         buttons.addWidget(self.about_button)
-        buttons.addWidget(version_label)
         buttons.addWidget(self._theme_button)
         buttons.addStretch(1)
 
         header = QHBoxLayout()
-        header.addWidget(self._logo, stretch=1)
+        header.addWidget(self._logo)
+        header.addStretch(1)
         header.addLayout(buttons)
         return header
 
@@ -183,13 +196,24 @@ class MainWindow(QMainWindow):
             apply_theme(app, theme)
         pixmap = resources.logo_pixmap(theme)
         self._logo.setPixmap(pixmap)
-        # A pixmap QLabel reports ~0 minimum width, so pin it to the logo's own
-        # width — otherwise the left column can shrink and crop the wordmark.
-        self._logo.setMinimumWidth(pixmap.width())
+        # Size the label exactly to the pixmap so the floating version label,
+        # which is its child, positions against the wordmark's true bounds (a
+        # stretched/undersized pixmap QLabel would otherwise report ~0 min width
+        # and let the column crop the wordmark).
+        self._logo.setFixedSize(pixmap.size())
+        self._position_version(pixmap.width(), pixmap.height())
         # The button offers the *other* mode (like MATLAB's toggling label).
         self._theme_button.setText(
             "Dark Mode" if theme is Theme.LIGHT else "Light Mode"
         )
+
+    def _position_version(self, logo_w: int, logo_h: int) -> None:
+        """Float the version label bottom-right over the logo, at subtitle level."""
+        vw = self._version_label.width()
+        vh = self._version_label.height()
+        x = logo_w - vw - _VERSION_RIGHT_MARGIN
+        y = round(logo_h * _VERSION_SUBTITLE_FRAC - vh / 2)
+        self._version_label.move(x, y)
 
 
 __all__ = ["MainWindow"]
