@@ -46,6 +46,6 @@ def test_logo_pixmaps(qapp: object) -> None:
     light = resources.logo_pixmap(Theme.LIGHT)
     dark = resources.logo_pixmap(Theme.DARK)
     assert not light.isNull() and not dark.isNull()
-    # Both wordmark bitmaps are 600x65.
-    assert (light.width(), light.height()) == (600, 65)
-    assert (dark.width(), dark.height()) == (600, 65)
+    # Both wordmark bitmaps are 473x65.
+    assert (light.width(), light.height()) == (473, 65)
+    assert (dark.width(), dark.height()) == (473, 65)

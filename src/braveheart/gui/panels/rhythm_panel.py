@@ -21,7 +21,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from braveheart.gui.panels._widgets import plot_placeholder
+from braveheart.gui.panels._widgets import (
+    LEAD_LABEL_COL_WIDTH,
+    LEAD_SIDE_COL_WIDTH,
+    plot_placeholder,
+    set_bold,
+    tiny,
+)
+from braveheart.gui.theme import LEAD_LABEL_FONT_PT, SMALL_FONT_PT
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -41,13 +48,15 @@ def _lead_label(name: str) -> QWidget:
     title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
     font = title.font()
     font.setBold(True)
+    font.setPointSize(LEAD_LABEL_FONT_PT)
     title.setFont(font)
-    unit = QLabel("mV")
+    unit = tiny(QLabel("mV"), SMALL_FONT_PT)
     unit.setAlignment(Qt.AlignmentFlag.AlignHCenter)
     layout.addWidget(title)
     layout.addWidget(unit)
     layout.addStretch(1)
-    block.setFixedWidth(34)
+    # Shared with the median panel so the two panels' chart columns line up.
+    block.setFixedWidth(LEAD_LABEL_COL_WIDTH)
     return block
 
 
@@ -62,9 +71,9 @@ class RhythmPanel(QGroupBox):
         self.plot_areas: list[QWidget] = []
 
         grid = QGridLayout(self)
-        grid.setContentsMargins(6, 4, 6, 4)
+        grid.setContentsMargins(6, 2, 6, 2)
         grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(6)
+        grid.setVerticalSpacing(4)
 
         for row, name in enumerate(LEAD_ROWS):
             grid.addWidget(_lead_label(name), row, 0)
@@ -73,15 +82,17 @@ class RhythmPanel(QGroupBox):
             grid.addWidget(area, row, 1)
             grid.setRowStretch(row, 1)
 
-        # Export sits to the right of the traces (centered vertically), as in the
+        # Pin the right column to the same width the median panel uses, so both
+        # panels' chart columns end at the same x (horizontally aligned traces).
+        grid.setColumnMinimumWidth(2, LEAD_SIDE_COL_WIDTH)
+
+        # Export sits to the right of the VM trace, centered on it, as in the
         # MATLAB Section-2 screenshot.
-        self.export_button = QPushButton("Export")
+        self.export_button = set_bold(QPushButton("Export"))
         grid.addWidget(
             self.export_button,
-            0,
+            len(LEAD_ROWS) - 1,
             2,
-            len(LEAD_ROWS),
-            1,
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter,
         )
 

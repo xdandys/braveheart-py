@@ -28,8 +28,8 @@ if TYPE_CHECKING:
 # joinpath into it — same shape as braveheart.data.preset_path.
 _RESOURCE_DIR = "resources"
 _ICON_FILE = "braveheart_icon.png"
-_LOGO_LIGHT = "logo_t.bmp"  # dark text on white — for light mode
-_LOGO_DARK = "logo_t_dark.bmp"  # light text on dark — for dark mode
+_LOGO_LIGHT = "logo_t.png"  # dark ink, transparent bg — for light mode
+_LOGO_DARK = "logo_t_dark.png"  # light ink, transparent bg — for dark mode
 
 
 @dataclass(frozen=True)

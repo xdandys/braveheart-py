@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from braveheart.gui.main_window import MainWindow
+from braveheart.gui.main_window import _FIXED_WINDOW_SIZE, MainWindow
 from braveheart.gui.theme import Theme
 
 
@@ -39,6 +39,31 @@ def test_sections_1_to_4_present(qapp: object) -> None:
     assert w.annotation_panel.title() == "Fiducial Point Detection && Annotation"
     assert w.rhythm_panel.title() == "X-, Y-, Z-, Vector Magnitude Leads"
     assert w.median_panel.title() == "Median Beats"
+
+
+def test_window_is_fixed_size(qapp: object) -> None:
+    # The window is pinned non-resizable at the MATLAB-like budget (min == max).
+    w = MainWindow()
+    assert w.minimumSize() == w.maximumSize() == _FIXED_WINDOW_SIZE
+    w.resize(2500, 1400)  # a resize request must be refused
+    assert w.size() == _FIXED_WINDOW_SIZE
+
+
+def test_layout_fits_the_fixed_budget(qapp: object) -> None:
+    # Dev-time guard rail: the layout's honest content minimum must fit inside the
+    # fixed window budget, so no A3+ layout change can silently outgrow a FullHD
+    # screen (or clip controls). If this fails, shrink the layout or, if the growth
+    # is intentional, raise _FIXED_WINDOW_SIZE in main_window.py.
+    w = MainWindow()
+    required = w.centralWidget().minimumSizeHint()
+    assert required.width() <= _FIXED_WINDOW_SIZE.width(), (
+        f"layout needs {required.width()}px wide > budget "
+        f"{_FIXED_WINDOW_SIZE.width()}px"
+    )
+    assert required.height() <= _FIXED_WINDOW_SIZE.height(), (
+        f"layout needs {required.height()}px tall > budget "
+        f"{_FIXED_WINDOW_SIZE.height()}px"
+    )
 
 
 def test_window_renders_offscreen_both_themes(qapp: object) -> None:

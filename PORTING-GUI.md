@@ -311,6 +311,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   **Builds on:** A1.
   **Eye-test:** side-by-side with the MATLAB empty-window screenshot — Sections
   1–4 have the right controls in the right places; nothing responds yet.
+  **Note:** the window is pinned to a fixed, non-resizable ~1648×1011 (fits FullHD, mirrors the non-resizable MATLAB GUI), and a test asserts the layout's content minimum stays within that budget — a dev-time guard against oversized layouts; relax once the layout is finalised.
 
 - **A3 — Static layout, right/top/figures (Sections 5–10).**
   **Scope:** Section 5 selector row + Section 6 `QStackedWidget` with six empty

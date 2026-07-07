@@ -135,15 +135,42 @@ def palette_for(theme: Theme) -> Palette:
 #: Base point size for the compact chrome. MATLAB GUIDE packs its controls much
 #: tighter than Qt's airy Fusion defaults (9 pt + generous widget padding), so the
 #: faithful-structure port would otherwise be ~1/4 larger than the original window.
-COMPACT_FONT_PT = 8
+COMPACT_FONT_PT = 9
 
-#: Low-risk padding trims only (no border/indicator restyling, which would drop
-#: Fusion's native group-box frame / checkbox glyphs). Pairs with the smaller font.
+#: Point size for the "tiny" caption/label text — the small titled-panel captions,
+#: dropdown-group titles, the Signal-Data readouts and the Pacing box. Notably
+#: smaller than the base so the dense secondary labels recede and the top control
+#: area packs closer to the MATLAB original's height. Tunable in the eye-test.
+TINY_FONT_PT = 8
+
+#: Point size for the "small" text — one step below tiny, for the most incidental
+#: labels (the median panel's ``X-Corr:`` readout) that should recede furthest.
+SMALL_FONT_PT = 7
+
+#: Point size for the trace-row lead names (``X``/``Y``/``Z``/``VM``) down the left
+#: edge of the rhythm & median panels — bumped a step *above* the base so the lead
+#: identity reads at a glance, above its tiny ``mV`` unit. Tunable in the eye-test.
+LEAD_LABEL_FONT_PT = 14
+
+#: Padding trims + the group-box title-band reclaim — the single biggest density
+#: lever. Fusion reserves ~1.2 em *above* every ``QGroupBox``'s content for its
+#: title; with ~13 boxes that overhead alone was ~56 px of window height, and it
+#: (not the font) is what made the faithful-structure port oversized. Pulling the
+#: title into a 0.7 em top margin reclaims that space at a *readable* 9 pt font,
+#: instead of the earlier workaround of shrinking the font to fit. We restyle only
+#: the group-box *title geometry* (margin + subcontrol position) — NOT its border
+#: or the checkbox indicator — so Fusion still paints the native frame and check
+#: glyphs. Combo horizontal padding must stay >=5 px: styling a combo switches it
+#: to the CSS box model, which reserves less width than native Fusion, so <5 px
+#: clips 2-digit / long values like "10"/"sym10".
 _COMPACT_QSS = """
-QPushButton { padding: 1px 6px; }
-QComboBox { padding: 0px 3px; }
+QPushButton { padding: 4px 8px; }
+QComboBox { padding: 0px 5px; }
 QLineEdit { padding: 0px 3px; }
 QCheckBox { spacing: 3px; }
+QGroupBox { margin-top: 0.7em; padding-top: 2px; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
+                   left: 7px; padding: 0 2px; }
 """
 
 

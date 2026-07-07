@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -29,7 +30,17 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui import resources
-from braveheart.gui.panels._widgets import make_combo, numeric_edit, titled_combo
+from braveheart.gui.panels._widgets import (
+    BATCH_BUTTON_HEIGHT,
+    LOAD_BUTTON_HEIGHT,
+    make_combo,
+    numeric_edit,
+    set_bold,
+    tiny,
+    tiny_title,
+    tiny_tree,
+    titled_combo,
+)
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -53,19 +64,29 @@ class LoadPanel(QGroupBox):
         super().__init__("Initialize/Load ECG", parent)
         self.controller = controller
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(6, 4, 6, 4)
-        root.setSpacing(4)
+        # Column-split layout: rather than two stacked rows (which made the tall
+        # Pacing box add its full height on top of the load-controls row), the two
+        # columns overlap vertically so the panel is only as tall as the taller
+        # column. Left = path + load controls + Filtering; right = Signal Data
+        # squeezed directly above Pacing.
+        root = QHBoxLayout(self)
+        root.setContentsMargins(6, 2, 6, 2)
+        root.setSpacing(6)
 
-        top = QHBoxLayout()
-        top.addLayout(self._build_load_controls(), stretch=1)
-        top.addWidget(self._build_signal_data())
-        root.addLayout(top)
+        left = QVBoxLayout()
+        left.setSpacing(4)
+        left.addLayout(self._build_load_controls())
+        left.addWidget(self._build_filtering())
+        left.addStretch(1)
 
-        filters = QHBoxLayout()
-        filters.addWidget(self._build_filtering(), stretch=1)
-        filters.addWidget(self._build_pacing())
-        root.addLayout(filters)
+        right = QVBoxLayout()
+        right.setSpacing(4)
+        right.addWidget(self._build_signal_data())
+        right.addWidget(self._build_pacing())
+        right.addStretch(1)
+
+        root.addLayout(left, stretch=1)
+        root.addLayout(right)
 
     # -- top: path + format/transform + batch + load buttons -------------------
 
@@ -95,8 +116,9 @@ class LoadPanel(QGroupBox):
         controls.addWidget(fmt_box)
         controls.addWidget(xform_box)
 
-        self.batch_button = QPushButton("Batch")
+        self.batch_button = set_bold(QPushButton("Batch"))
         self.batch_button.setMaximumWidth(52)
+        self.batch_button.setMinimumHeight(BATCH_BUTTON_HEIGHT)
         controls.addWidget(self.batch_button)
 
         # Batch-output checkboxes, 2x2 as in the reference.
@@ -123,10 +145,11 @@ class LoadPanel(QGroupBox):
         # Load/Reload + directory browsing.
         loadcol = QVBoxLayout()
         load_row = QHBoxLayout()
-        self.reload_button = QPushButton("Reload")
-        self.load_button = QPushButton("Load")
-        load_row.addWidget(self.reload_button)
-        load_row.addWidget(self.load_button)
+        self.reload_button = set_bold(QPushButton("Reload"))
+        self.load_button = set_bold(QPushButton("Load"))
+        for b in (self.reload_button, self.load_button):
+            b.setMinimumHeight(LOAD_BUTTON_HEIGHT)
+            load_row.addWidget(b)
         loadcol.addLayout(load_row)
 
         dir_row = QHBoxLayout()
@@ -148,23 +171,50 @@ class LoadPanel(QGroupBox):
         col.addLayout(controls)
         return col
 
-    def _build_signal_data(self) -> QGroupBox:
-        box = QGroupBox("Signal Data")
+    def _build_signal_data(self) -> QFrame:
+        # A borderless bordered frame (no title) to reclaim the caption's vertical
+        # band; all its readouts are tiny, and Dur / 1 Samp share one row.
+        box = QFrame()
+        box.setFrameShape(QFrame.Shape.StyledPanel)
         grid = QGridLayout(box)
-        grid.setContentsMargins(6, 2, 6, 6)
+        grid.setContentsMargins(6, 1, 6, 1)
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(2)
-        rows = (
-            ("Sampling Frequency:", "0000 Hz", "freq_txt"),
-            ("# Samples:", "0000000", "num_samples_txt"),
-            ("Dur:", "000 s", "duration_txt"),
-            ("1 Samp:", "0.000 ms", "sample_time_txt"),
-        )
-        for r, (label, value, attr) in enumerate(rows):
-            grid.addWidget(QLabel(label), r, 0)
-            value_label = QLabel(value)
+
+        def _value(text: str, attr: str) -> QLabel:
+            value_label = QLabel(text)
             setattr(self, attr, value_label)
-            grid.addWidget(value_label, r, 1)
+            return value_label
+
+        labels = [
+            QLabel("Sampling Frequency:"),
+            QLabel("# Samples:"),
+            QLabel("Dur:"),
+            QLabel("1 Samp:"),
+        ]
+        grid.addWidget(labels[0], 0, 0)
+        grid.addWidget(_value("0000 Hz", "freq_txt"), 0, 1)
+        grid.addWidget(labels[1], 1, 0)
+        grid.addWidget(_value("0000000", "num_samples_txt"), 1, 1)
+        # Dur / 1 Samp share a row, packed together (not spread across the grid).
+        dur_row = QHBoxLayout()
+        dur_row.setSpacing(4)
+        dur_row.addWidget(labels[2])
+        dur_row.addWidget(_value("000 s", "duration_txt"))
+        dur_row.addSpacing(10)
+        dur_row.addWidget(labels[3])
+        dur_row.addWidget(_value("0.000 ms", "sample_time_txt"))
+        dur_row.addStretch(1)
+        grid.addLayout(dur_row, 2, 0, 1, 2)
+        # Top-pack the rows: the taller load-controls column beside this frame
+        # stretches it, and without a slack row Qt spreads the lines far apart.
+        grid.setRowStretch(grid.rowCount(), 1)
+
+        # Explicitly shrink the whole subtree (container inheritance is suppressed
+        # by the app stylesheet), then bold the labels — values stay tiny non-bold.
+        tiny_tree(box)
+        for lbl in labels:
+            set_bold(lbl)
         return box
 
     # -- Filtering and Peak Detection sub-box ----------------------------------
@@ -172,12 +222,12 @@ class LoadPanel(QGroupBox):
     def _build_filtering(self) -> QGroupBox:
         box = QGroupBox("Filtering and Peak Detection")
         grid = QGridLayout(box)
-        grid.setContentsMargins(6, 2, 6, 6)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(4)
+        grid.setContentsMargins(6, 2, 6, 4)
+        grid.setHorizontalSpacing(4)
+        grid.setVerticalSpacing(6)
 
         # Row 0: low-pass wavelet
-        self.wavelet_lp_check = QCheckBox("Wavelet Low Pass:")
+        self.wavelet_lp_check = set_bold(QCheckBox("Wavelet Low Pass:"))
         self.wavelet_lp_check.setChecked(True)
         self.wavelet_lp_combo = make_combo(WAVELETS, 0)
         self.wavelet_lp_level = make_combo(LP_LEVELS, 0)  # default "1"
@@ -189,7 +239,7 @@ class LoadPanel(QGroupBox):
         grid.addWidget(self.hf_freq_label, 0, 4)
 
         # Row 1: high-pass wavelet
-        self.wavelet_hp_check = QCheckBox("Wavelet High Pass:")
+        self.wavelet_hp_check = set_bold(QCheckBox("Wavelet High Pass:"))
         self.wavelet_hp_check.setChecked(True)
         self.wavelet_hp_combo = make_combo(WAVELETS, 7)  # default "db4"
         self.wavelet_hp_level = make_combo(HP_LEVELS, 4)  # default "10"
@@ -199,33 +249,55 @@ class LoadPanel(QGroupBox):
         grid.addWidget(self.wavelet_hp_level, 1, 3)
         self.hpf_freq_label = QLabel("HPF:  freq")
         grid.addWidget(self.hpf_freq_label, 1, 4)
+        grid.setColumnStretch(4, 1)
 
-        # Row 2: baseline + peak detection params
-        self.baseline_check = QCheckBox("Baseline Correct")
+        # Row 2: baseline + peak-detection params + diagnostic buttons, all on one
+        # line (as in the reference). Two-line "Max\nbpm"/"Peak\nThresh"/"Peak\nFilter"
+        # labels halve their width, freeing the room the three buttons need to fit.
+        self.baseline_check = set_bold(QCheckBox("Baseline Correct"))
         self.baseline_check.setChecked(True)
-        grid.addWidget(self.baseline_check, 2, 0)
-        params_row = QHBoxLayout()
-        params_row.addWidget(QLabel("Max bpm"))
-        self.maxbpm_edit = numeric_edit("150")
-        params_row.addWidget(self.maxbpm_edit)
-        params_row.addWidget(QLabel("Peak Thresh"))
-        self.pkthresh_edit = numeric_edit("95")
-        params_row.addWidget(self.pkthresh_edit)
-        params_row.addWidget(QLabel("Peak Filter"))
-        self.pkfilter_check = QCheckBox()
-        params_row.addWidget(self.pkfilter_check)
-        params_row.addStretch(1)
-        grid.addLayout(params_row, 2, 1, 1, 4)
 
-        # Row 3: diagnostic figure buttons
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
+        # The Max-bpm / Peak-Thresh / Peak-Filter captions are small **and bold** (per
+        # the reference). Collected so the tiny size can be re-applied after
+        # ``tiny_title`` below — that helper pins direct children back to base size to
+        # protect them, which would otherwise undo a size set here (bold survives).
+        stacked_labels: list[QLabel] = []
+
+        def _stacked(text: str) -> QLabel:
+            label = set_bold(QLabel(text))
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            stacked_labels.append(label)
+            return label
+
+        self.maxbpm_edit = numeric_edit("150")
+        self.pkthresh_edit = numeric_edit("95")
+        self.pkfilter_check = QCheckBox()
         self.offsets_button = QPushButton("Offsets")
         self.filtering_button = QPushButton("Filtering")
         self.threshold_button = QPushButton("Threshold")
+
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        row.addWidget(self.baseline_check)
+        row.addWidget(_stacked("Max\nbpm"))
+        row.addWidget(self.maxbpm_edit)
+        row.addWidget(_stacked("Peak\nThresh"))
+        row.addWidget(self.pkthresh_edit)
+        row.addWidget(_stacked("Peak\nFilter"))
+        row.addWidget(self.pkfilter_check)
+        row.addStretch(1)
         for b in (self.offsets_button, self.filtering_button, self.threshold_button):
-            buttons.addWidget(b)
-        grid.addLayout(buttons, 3, 0, 1, 5)
+            row.addWidget(b)
+        grid.addLayout(row, 2, 0, 1, 5)
+        # Top-pack the three rows: the taller Pacing box beside this one stretches
+        # the Filtering box, and without a slack row Qt would spread these rows apart.
+        grid.setRowStretch(grid.rowCount(), 1)
+        tiny_title(box)  # caption tiny; contents stay readable
+        # Re-apply tiny to the secondary labels *after* tiny_title reset them to base.
+        tiny(self.hf_freq_label)
+        tiny(self.hpf_freq_label)
+        for lb in stacked_labels:
+            tiny(lb)  # small + bold Max-bpm / Peak-Thresh / Peak-Filter captions
         return box
 
     # -- Pacing Spike Removal sub-box ------------------------------------------
@@ -233,53 +305,82 @@ class LoadPanel(QGroupBox):
     def _build_pacing(self) -> QGroupBox:
         box = QGroupBox("Pacing Spike Removal")
         grid = QGridLayout(box)
-        grid.setContentsMargins(6, 2, 6, 6)
+        grid.setContentsMargins(6, 1, 6, 2)
         grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(4)
+        grid.setVerticalSpacing(2)
 
+        # Row 0: CWT checkbox + (right) the paced-count and the yellow lightning
+        # "is-paced" indicator (both inert until B2) — no dedicated blank row.
         self.cwt_spike_check = QCheckBox("CWT Spike Filter")
         self.paced_count_label = QLabel("0")
-        grid.addWidget(self.cwt_spike_check, 0, 0, 1, 3)
-        grid.addWidget(self.paced_count_label, 0, 3)
+        self.pacing_indicator = QLabel("")
+        cwt_row = QHBoxLayout()
+        cwt_row.setSpacing(4)
+        cwt_row.addWidget(self.cwt_spike_check)
+        cwt_row.addStretch(1)
+        cwt_row.addWidget(self.pacing_indicator)
+        cwt_row.addWidget(self.paced_count_label)
+        grid.addLayout(cwt_row, 0, 0)
 
+        # Row 1: Interpolate + a modest Show button (not stretched full width).
         self.interpolate_check = QCheckBox("Interpolate")
         self.show_spikes_button = QPushButton("Show")
-        grid.addWidget(self.interpolate_check, 1, 0, 1, 2)
-        grid.addWidget(self.show_spikes_button, 1, 2, 1, 2)
+        self.show_spikes_button.setMaximumWidth(60)
+        interp_row = QHBoxLayout()
+        interp_row.setSpacing(4)
+        interp_row.addWidget(self.interpolate_check)
+        interp_row.addStretch(1)
+        interp_row.addWidget(self.show_spikes_button)
+        grid.addLayout(interp_row, 1, 0)
 
-        grid.addWidget(QLabel("Scale:"), 2, 0)
-        self.pacer_scale_edit = numeric_edit("1")
-        grid.addWidget(self.pacer_scale_edit, 2, 1)
-        grid.addWidget(QLabel("Z Cut:"), 2, 2)
-        self.pacer_zcut_edit = numeric_edit("65")
-        grid.addWidget(self.pacer_zcut_edit, 2, 3)
+        # Row 2: the Scale/Z-Cut/Z-Pk/#Leads value grid and the Width-Filter box
+        # sit SIDE BY SIDE (as in the MATLAB reference) so the block is only four
+        # rows tall. Stacking the width-filter box beneath (the previous layout)
+        # made Pacing the tallest element and forced Section 1 taller than the
+        # original; column-packing it here keeps the box ~as tall as Filtering.
+        twocol = QHBoxLayout()
+        twocol.setSpacing(8)
 
-        grid.addWidget(QLabel("Z Pk %:"), 3, 0)
-        self.pacer_zpk_edit = numeric_edit("20")
-        grid.addWidget(self.pacer_zpk_edit, 3, 1)
-        grid.addWidget(QLabel("# Leads:"), 3, 2)
-        self.pacer_leads_edit = numeric_edit("2")
-        grid.addWidget(self.pacer_leads_edit, 3, 3)
+        left = QGridLayout()
+        left.setHorizontalSpacing(4)
+        left.setVerticalSpacing(2)
+        self.pacer_scale_edit = numeric_edit("1", width=34)
+        self.pacer_zcut_edit = numeric_edit("65", width=34)
+        self.pacer_zpk_edit = numeric_edit("20", width=34)
+        self.pacer_leads_edit = numeric_edit("2", width=34)
+        for r, (label, edit) in enumerate(
+            (
+                ("Scale:", self.pacer_scale_edit),
+                ("Z Cut:", self.pacer_zcut_edit),
+                ("Z Pk %:", self.pacer_zpk_edit),
+                ("# Leads:", self.pacer_leads_edit),
+            )
+        ):
+            left.addWidget(QLabel(label), r, 0)
+            left.addWidget(edit, r, 1)
+        twocol.addLayout(left)
 
-        # The yellow lightning "is-paced" indicator (blank/inert until B2).
-        self.pacing_indicator = QLabel("")
-        self.pacing_indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        grid.addWidget(self.pacing_indicator, 4, 0, 1, 4)
-
-        # Nested (untitled) width-filter box.
+        # Nested (untitled) width-filter box, to the right of the value grid.
         inner = QGroupBox()
         inner_grid = QGridLayout(inner)
-        inner_grid.setContentsMargins(6, 4, 6, 4)
-        inner_grid.addWidget(QLabel("Pk %:"), 0, 0)
-        self.pacing_thresh_edit = numeric_edit("20")
-        inner_grid.addWidget(self.pacing_thresh_edit, 0, 1)
-        inner_grid.addWidget(QLabel("Width:"), 0, 2)
-        self.pacing_width_edit = numeric_edit("20")
-        inner_grid.addWidget(self.pacing_width_edit, 0, 3)
+        inner_grid.setContentsMargins(6, 2, 6, 2)
+        inner_grid.setHorizontalSpacing(4)
+        inner_grid.setVerticalSpacing(2)
         self.width_filter_check = QCheckBox("Width Filter")
-        inner_grid.addWidget(self.width_filter_check, 1, 0, 1, 4)
-        grid.addWidget(inner, 5, 0, 1, 4)
-        return box
+        inner_grid.addWidget(self.width_filter_check, 0, 0, 1, 2)
+        self.pacing_thresh_edit = numeric_edit("20", width=34)
+        self.pacing_width_edit = numeric_edit("20", width=34)
+        inner_grid.addWidget(QLabel("Pk %:"), 1, 0)
+        inner_grid.addWidget(self.pacing_thresh_edit, 1, 1)
+        inner_grid.addWidget(QLabel("Width:"), 2, 0)
+        inner_grid.addWidget(self.pacing_width_edit, 2, 1)
+        twocol.addWidget(inner)
+        twocol.addStretch(1)
+
+        grid.addLayout(twocol, 2, 0)
+        grid.setRowStretch(3, 1)
+        # Dense secondary pane: whole box (caption + labels + edits) tiny.
+        return tiny_tree(box)
 
 
 __all__ = ["LoadPanel", "WAVELETS", "LP_LEVELS", "HP_LEVELS"]
