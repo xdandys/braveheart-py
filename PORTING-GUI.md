@@ -313,14 +313,50 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   1–4 have the right controls in the right places; nothing responds yet.
   **Note:** the window is pinned to a fixed, non-resizable ~1648×1011 (fits FullHD, mirrors the non-resizable MATLAB GUI), and a test asserts the layout's content minimum stays within that budget — a dev-time guard against oversized layouts; relax once the layout is finalised.
 
-- **A3 — Static layout, right/top/figures (Sections 5–10).**
-  **Scope:** Section 5 selector row + Section 6 `QStackedWidget` with six empty
-  labeled pages that the Section-5 buttons switch between; Section 7 figure-button
-  bar + gridlines dropdown; Section 8 beat list + selected-beat viewer +
-  shift/edit controls; Section 9 removal controls; Section 10 toolbar.
+- **A3 — Static layout, right/top/figures (Sections 5–10).** **Split into A3a +
+  A3b (2026-07-07)** — Sections 5–10 carry the bulk of the app's ~190 controls
+  (handle-reference density: `beat` 299, `morph` 100, `pvc` 92, `outlier` 79),
+  ~2× A2, too much for one eye-testable session. The two halves are independent
+  (each replaces its own placeholder in `main_window.py`; neither needs the
+  other's widgets), so they split cleanly by region. **Order is A3a (right column)
+  before A3b (center stack)** — Section 8 is the most width-constrained dense
+  region, so laying the right column out first pins down the three-column
+  horizontal budget against the fixed 1648 px window where it is tightest; the
+  Section-6 stack is more width-flexible and slots into the remaining center space
+  afterward. If A3a's Section 8 runs hot mid-session, peel it into its own
+  sub-stage rather than rushing the eye-test.
+
+- **A3a — Static layout, right column + toolbar (Sections 7–10).**
+  **Scope:** Section 7 figure-button bar (12L ECG, X/Y/Z VCG, Med. Beats, Summary,
+  Polar SVG, Normal Vals., VCG Loops — each + Save .png) + gridlines dropdown
+  (`figure_bar.py`); Section 8 (densest region) Annotated-Beats list + Selected-Beat
+  viewer (plot placeholder + 4-line legend) + Beat-Selection textbox + Update/Prev/
+  Next + Shift-Fiducial block (±1, Qon/Rpk/Qoff/Toff, Median toggle) + Remove/Add
+  Beat (`beat_editor.py`); Section 9 removal controls (Remove Outliers + Outlier
+  Data + Cutoff + Auto; X-Corr/RMSE thresholds + Native/PVC radio + PVC Data +
+  Remove PVCs + Auto) (`removal_panel.py`); Section 10 figure toolbar (Pan, Rotate,
+  Data-cursor, Zoom-in/out, Print) as a `QToolBar`. All controls present but
+  **inert**.
   **Builds on:** A2.
-  **Eye-test:** full window matches the MATLAB "Sections 1–10" reference; the six
-  Section-5 buttons visibly swap the empty center panel; all controls inert.
+  **Eye-test:** the right column + toolbar match the MATLAB "Sections 7–10"
+  reference; all controls inert. Confirm the dense Section 8 fits the fixed-width
+  budget without clipping.
+
+- **A3b — Static layout, center selector + swappable panel (Sections 5–6).**
+  **Scope:** Section 5 selector row of six buttons (`display_selector.py`) driving
+  a Section 6 `QStackedWidget` (`info_stack.py`) with six empty labeled pages the
+  buttons switch between, each laid out static/inert: **6.1 Vectorcardiogram**
+  (3D-loop placeholder + option checkboxes + view buttons + Animate + Save),
+  **6.2 VCG Calculations** (the ~90-value measurement table, zero-filled, + export
+  controls), **6.3 Lead Morphology** (16-lead R/S/T table + pop-out), **6.4 VCG
+  Morphology** (loop-metric readouts + View QRS/T Loop buttons), **6.5 VCG Speed**
+  (blanking textboxes + speed-graph placeholder + pop-out), **6.6 Utilities**
+  (angle converter, module flags, GPU/CPU, demographics, Safe Mode / Highlight /
+  Error Logging, info buttons). All controls present but **inert**.
+  **Builds on:** A3a.
+  **Eye-test:** the six Section-5 buttons visibly swap the empty center panel; each
+  page's controls are present and positioned to match the MATLAB Section-6
+  screenshots; all controls inert.
 
 ### Phase B — Load & display (first "it works")
 
@@ -550,7 +586,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   module-flag checkboxes (gate D-phase modules); GPU/CPU dropdowns + core count;
   demographics View-Data chart; Safe Mode / Highlight / Error-Logging checkboxes;
   info buttons (User Manual, Equations, Variables, Check Updates).
-  **Builds on:** A3, D3.
+  **Builds on:** A3b (Section 6.6 shell), D3.
   **Eye-test:** the angle converter computes correctly; toggling a module flag
   then Calculate hides/shows that module's results.
 
@@ -581,7 +617,8 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 |---|---|---|---|
 | A1 | app skeleton, theme, resources, view-model | lib | eye + unit |
 | A2 | static layout, Sections 1–4 (inert) | A1 | eye |
-| A3 | static layout, Sections 5–10 (inert) | A2 | eye |
+| A3a | static layout, Sections 7–10 (right column + toolbar, inert) | A2 | eye |
+| A3b | static layout, Sections 5–6 (center selector + stack, inert) | A3a | eye |
 | B1 | load + signal info + rhythm strip | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
 | C1 | Annoparams ↔ widgets round-trip | A2 | **auto** |
@@ -604,17 +641,33 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | G4 | lead morphology pop-out | D3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
-| H3 | utilities panel | A3,D3 | eye |
+| H3 | utilities panel | A3b,D3 | eye |
 | H4 | animated VCG | E1 | eye |
 | H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
 
-**Critical path to a usable app:** A1→A2→A3→B1→C1→D1→D2→D3 gives *open → set
+**Critical path to a usable app:** A1→A2→A3a→A3b→B1→C1→D1→D2→D3 gives *open → set
 params → calculate → read all metrics* (the core clinical loop). E/F/G/H then add
 visualization, editing, figures, and utilities and can be reordered by priority.
 
 ---
 
 ## 9. Change log
+
+- **A3 split into A3a + A3b, order swapped (2026-07-07, planning).** A3 (static
+  layout, Sections 5–10) was one stage but is ~2× A2 — Sections 5–10 hold the bulk
+  of the ~190 controls (handle-reference density: `beat` 299, `morph` 100, `pvc`
+  92, `outlier` 79, incl. Section 6's six pages + the ~90-value VCG Calculations
+  table + the Utilities grab-bag + the densest Section 8 beat editor), too much for
+  one eye-testable session. Split by region into **A3a — Sections 7–10** (right
+  column `figure_bar.py`/`beat_editor.py`/`removal_panel.py` + Section-10 `QToolBar`)
+  and **A3b — Sections 5–6** (center `display_selector.py` + `info_stack.py` stack).
+  The halves are independent (each replaces its own `main_window.py` placeholder;
+  no cross-dependency). **A3a runs first** (was 5–6 → now 7–10 first): Section 8 is
+  the most width-constrained dense region, so laying the right column out first
+  locks the three-column horizontal budget against the fixed 1648 px window where
+  it is tightest; the width-flexible Section-6 stack fills the remaining center
+  space after. H3 (utilities) now depends on **A3b** (its 6.6 shell). No code
+  written yet — plan change only.
 
 - **A2 — DONE (2026-07-06).** Static layout, left & center (Sections 1–4), all inert.
   - New `src/braveheart/gui/panels/` package: `load_panel.py` (Section 1), `annotation_panel.py`
