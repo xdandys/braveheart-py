@@ -106,9 +106,7 @@ class AnnotationPanel(QGroupBox):
         rpeak_header.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         fields.addWidget(rpeak_header, 0, 1)
 
-        # Captions are right-aligned so each edit box sits directly beside its
-        # caption (matching the reference), instead of a left-aligned label with a
-        # wide gap before a far-right edit column. Edits stay left-aligned in col 1.
+        # Right-aligned captions so each edit sits directly beside its caption.
         cap_align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         edit_align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         self.auto_width_check = QCheckBox("Auto Width")
@@ -132,9 +130,7 @@ class AnnotationPanel(QGroupBox):
         ):
             fields.addWidget(QLabel(label), r, 0, cap_align)
             fields.addWidget(edit, r, 1, edit_align)
-        # Collect slack in a trailing spacer row so the fields top-pack and the
-        # "% Rpeak" header hugs the Auto-Width edit directly beneath it (otherwise
-        # Qt spreads the six rows across the taller neighbouring columns' height).
+        # Trailing spacer row so the fields top-pack against the "% Rpeak" header.
         fields.setRowStretch(fields.rowCount(), 1)
         layout.addLayout(fields)
 
@@ -148,8 +144,7 @@ class AnnotationPanel(QGroupBox):
         middle.addWidget(tend_box)
         middle.addWidget(align_box)
         middle.addWidget(preset_box)
-        # Parameter Info sits directly under the Preset Values combo (matching the
-        # reference), not in the Calculate/Reset/Import action column.
+        # Parameter Info sits under the Preset Values combo, not in the action column.
         self.param_info_button = QPushButton("Parameter Info")
         middle.addWidget(self.param_info_button)
         middle.addStretch(1)
@@ -187,11 +182,8 @@ class AnnotationPanel(QGroupBox):
         grid.setVerticalSpacing(4)
 
         for c, header in enumerate(_STAT_COLS, start=1):
-            label = QLabel(header)
+            label = set_bold(QLabel(header))
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-            font = label.font()
-            font.setBold(True)
-            label.setFont(font)
             grid.addWidget(label, 0, c)
 
         #: {(row_name, col_name): value label} — filled with metrics in D1.
@@ -204,9 +196,7 @@ class AnnotationPanel(QGroupBox):
                 value.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 self.stat_labels[row_name, col_name] = value
                 grid.addWidget(value, r, c)
-        # Spread Med/Min/Max/IQR evenly across the box (like the reference) with a
-        # per-column floor that fits the 3-digit values D1 fills in — instead of
-        # stretching col 0 and bunching the value columns tightly on the right.
+        # Spread the value columns evenly, with a floor that fits D1's 3-digit values.
         for c in range(1, len(_STAT_COLS) + 1):
             grid.setColumnStretch(c, 1)
             grid.setColumnMinimumWidth(c, 40)

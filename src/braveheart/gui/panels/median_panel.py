@@ -22,65 +22,29 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui.panels._widgets import (
-    LEAD_LABEL_COL_WIDTH,
+    LEAD_ROWS,
     LEAD_SIDE_COL_WIDTH,
     css_rgb,
+    lead_label,
     plot_placeholder,
     set_bold,
     tiny,
 )
-from braveheart.gui.theme import LEAD_LABEL_FONT_PT, SMALL_FONT_PT, Theme, palette_for
+from braveheart.gui.theme import Theme, palette_for
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
-
-LEAD_ROWS = ("X", "Y", "Z", "VM")
 
 # The quality panels are green in MATLAB regardless of theme (update_gui_quality.m),
 # so this signifier is theme-invariant; take it from the (identical) light palette.
 _QUALITY_GREEN = css_rgb(palette_for(Theme.LIGHT).quality_good)
 
 
-def _lead_label(name: str, *, show_xcorr: bool) -> tuple[QWidget, QLabel | None]:
-    """Left ``<name>`` / ``mV`` (+ optional ``X-Corr: 0.000``) block for a row."""
-    block = QWidget()
-    layout = QVBoxLayout(block)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(0)
-    layout.addStretch(1)
-    title = QLabel(name)
-    title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-    font = title.font()
-    font.setBold(True)
-    font.setPointSize(LEAD_LABEL_FONT_PT)
-    title.setFont(font)
-    unit = tiny(QLabel("mV"), SMALL_FONT_PT)
-    unit.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-    layout.addWidget(title)
-    layout.addWidget(unit)
-
-    xcorr_value: QLabel | None = None
-    if show_xcorr:
-        caption = tiny(QLabel("X-Corr:"))
-        caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        xcorr_value = tiny(QLabel("0.000"))
-        xcorr_value.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(caption)
-        layout.addWidget(xcorr_value)
-    layout.addStretch(1)
-    # Shared with the rhythm panel so the two panels' chart columns line up.
-    block.setFixedWidth(LEAD_LABEL_COL_WIDTH)
-    return block, xcorr_value
-
-
 def _quality_cell(caption: str) -> tuple[QWidget, QLabel]:
     """A green ``NaN`` panel with a caption below (``Prob (%)`` / ``Counts``).
 
-    Kept compact (tiny caption, snug value box, zero inter-line spacing): the
-    Quality button plus these two stacked cells form the VM row's quality block,
-    and that block sets the whole app's minimum lead-row height (see
-    :data:`~braveheart.gui.panels._widgets.LEAD_PLOT_MIN_HEIGHT`), hence the
-    minimum window height. Trimming the cells keeps the window from overshooting.
+    Kept compact: these two cells plus the Quality button form the VM row's quality
+    block, which sets LEAD_PLOT_MIN_HEIGHT (hence the window's minimum height).
     """
     cell = QWidget()
     layout = QVBoxLayout(cell)
@@ -113,7 +77,7 @@ class MedianPanel(QGroupBox):
         grid.setVerticalSpacing(4)
 
         for row, name in enumerate(LEAD_ROWS):
-            block, xcorr = _lead_label(name, show_xcorr=name != "VM")
+            block, xcorr = lead_label(name, show_xcorr=name != "VM")
             if xcorr is not None:
                 self.xcorr_values[name] = xcorr
             grid.addWidget(block, row, 0)
@@ -130,24 +94,17 @@ class MedianPanel(QGroupBox):
         grid.addWidget(self.y_stats_button, 1, 2, Qt.AlignmentFlag.AlignVCenter)
         grid.addWidget(self.z_stats_button, 2, 2, Qt.AlignmentFlag.AlignVCenter)
 
-        # VM row: the Quality button and the two green quality panels, stacked and
-        # TOP-packed (the stretch sits *below* them) so they stay anchored just
-        # under the top of the VM chart as the window grows, with the slack opening
-        # up beneath them. The whole block lives in the VM chart row alone — it fits
-        # because LEAD_PLOT_MIN_HEIGHT is sized to hold it (see _widgets). Keeping it
-        # out of the bottom row is what lets the median charts stay the *same* height
-        # as the rhythm charts (no extra bottom chrome stealing from the chart rows)
-        # and lets the Export bar sit right at the VM chart's bottom edge.
+        # VM row: Quality button + the two green quality panels, top-packed so they
+        # stay anchored under the VM chart's top edge as the window grows. The whole
+        # block fits within the VM chart row (LEAD_PLOT_MIN_HEIGHT is sized for it),
+        # which keeps the median charts the same height as the rhythm charts. Its
+        # spacing is tight because this block's height sets the window minimum.
         self.quality_button = set_bold(QPushButton("Quality"))
         prob_cell, self.prob_value = _quality_cell("Prob (%)")
         counts_cell, self.counts_value = _quality_cell("Counts")
         vm_right = QWidget()
         vm_layout = QVBoxLayout(vm_right)
         vm_layout.setContentsMargins(0, 0, 0, 0)
-        # Tight inter-item spacing: this block's height sets LEAD_PLOT_MIN_HEIGHT
-        # (and thus the whole window's minimum height), so its whitespace is a
-        # height lever — trimmed here to keep the window within the MATLAB original's
-        # envelope without shrinking any text.
         vm_layout.setSpacing(2)
         vm_layout.addWidget(self.quality_button)
         vm_layout.addWidget(prob_cell)
@@ -155,10 +112,8 @@ class MedianPanel(QGroupBox):
         vm_layout.addStretch(1)
         grid.addWidget(vm_right, 3, 2)
 
-        # Bottom bar (thin — no quality overflow to hold): Export at the far left,
-        # sitting directly under the VM chart's bottom edge, and the Samples caption
-        # centered under the VM chart, both pinned to the top of the row so there is
-        # no wasted gap between the trace and them (as in the rhythm panel).
+        # Bottom bar: Export under the VM chart's left edge, Samples centered under
+        # the VM chart, both top-pinned so there is no gap below the trace.
         self.export_button = QPushButton("Export")
         grid.addWidget(
             self.export_button,
@@ -178,8 +133,7 @@ class MedianPanel(QGroupBox):
         )
 
         grid.setColumnStretch(1, 1)
-        # Pin the right column to the same width the rhythm panel uses, so both
-        # panels' chart columns end at the same x (horizontally aligned traces).
+        # Match the rhythm panel's right-column width so both chart columns align.
         grid.setColumnMinimumWidth(2, LEAD_SIDE_COL_WIDTH)
 
 

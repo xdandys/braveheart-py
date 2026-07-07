@@ -32,28 +32,19 @@ from braveheart.gui.controller import Controller
 from braveheart.gui.panels import AnnotationPanel, LoadPanel, MedianPanel, RhythmPanel
 from braveheart.gui.theme import Theme, apply_compact_chrome, apply_theme
 
-# Fixed, non-resizable client size — mirrors the original MATLAB GUI, whose
-# window the user likewise can't resize, and is sized to fit a FullHD screen with
-# room for window chrome. It also serves as a dev-time layout budget: the test
-# suite asserts the layout's content minimum fits inside it, so a change that
-# would overflow a FullHD monitor fails the stage gate. (The check lives in the
-# tests, not here, because minimumSizeHint varies with a platform's font metrics
-# and must not gate a real user's launch.) Bump this — or relax the whole
-# fixed-size policy — once the layout is finalised.
+# Fixed, non-resizable client size — mirrors the non-resizable MATLAB GUI, sized
+# to fit a FullHD screen. Also a dev-time layout budget: a test asserts the
+# layout's content minimum fits inside it (kept in the tests, not here, because
+# minimumSizeHint varies with font metrics and must not gate a real launch). Bump
+# this — or relax the fixed-size policy — once the layout is finalised.
 _FIXED_WINDOW_SIZE = QSize(1648, 1011)
 
-# Minimum width for the left column (rhythm strip + median beats). The panels'
-# own minimumSizeHint is tiny (~186 px), so without this the column width is left
-# entirely to the root layout's stretch share and shrinks whenever a neighbour
-# (e.g. the logo) does. Pinning a floor keeps it comfortably wide. Tweak freely.
+# Floor for the left column (rhythm + median). The panels' own minimumSizeHint is
+# tiny (~186 px), so without this the column shrinks with its neighbours.
 _LEFT_COLUMN_MIN_WIDTH = 640
 
-# Placement of the floating "Version x.y.z" label over the logo. MATLAB drops it
-# into the whitespace to the right of the "Beth Israel Analysis of Vectors of the
-# Heart Software" subtitle, right-aligned to the wordmark and on the subtitle's
-# baseline. The subtitle occupies the bottom band of the 473×65 logo, so we anchor
-# the label's vertical centre at ~82 % of the pixmap height and flush its right
-# edge to the pixmap's right edge (less a hair of margin).
+# Placement of the floating "Version x.y.z" label over the logo — right-aligned to
+# the wordmark, on the subtitle's baseline in the bottom band of the pixmap.
 _VERSION_SUBTITLE_FRAC = 0.90
 _VERSION_RIGHT_MARGIN = 2
 
@@ -100,9 +91,8 @@ class MainWindow(QMainWindow):
 
         for col in (left, center, right):
             col.setSpacing(4)
-        # Keep the two stacked center sections close (the group-box title-band top
-        # margin already gives the lower panel visual separation); the reclaimed
-        # vertical headroom is better spent as padding *inside* the crowded groups.
+        # Keep the two stacked center sections close — the group-box title band
+        # already separates them, and the headroom is better spent inside the groups.
         center.setSpacing(2)
         root = QHBoxLayout()
         root.setContentsMargins(4, 4, 4, 4)
@@ -111,19 +101,14 @@ class MainWindow(QMainWindow):
         root.addLayout(center, stretch=46)
         root.addLayout(right, stretch=14)
 
-        # Pin honest minimum widths on the widgets whose default minimumSizeHint
-        # under-reports their true footprint — a pixmap QLabel and the sunken plot
-        # frames both report ~0 min width, which would otherwise let the root
-        # 3-column layout compute a minimum narrower than the controls need and
-        # squeeze a column (and its labels) into clipping. With these pinned, the
-        # dense control panels keep their full sizeHint width (measured under the
-        # active font, so this self-adjusts to any platform's font metrics) and no
-        # label can ever be clipped.
+        # Pin the dense control panels to their full sizeHint width. Their default
+        # minimumSizeHint under-reports (the plot frames report ~0), which would let
+        # the 3-column layout squeeze a column into clipping. Measured under the
+        # active font, so this self-adjusts to the platform's metrics.
         self.load_panel.setMinimumWidth(self.load_panel.sizeHint().width())
         self.annotation_panel.setMinimumWidth(self.annotation_panel.sizeHint().width())
 
-        # Give the left column a stable minimum width so it stays comfortably wide
-        # regardless of the logo/header size (see _LEFT_COLUMN_MIN_WIDTH).
+        # Keep the left column comfortably wide regardless of the header size.
         self.rhythm_panel.setMinimumWidth(_LEFT_COLUMN_MIN_WIDTH)
         self.median_panel.setMinimumWidth(_LEFT_COLUMN_MIN_WIDTH)
 
@@ -135,27 +120,21 @@ class MainWindow(QMainWindow):
         self.controller.theme_changed.connect(self._apply_theme)
         self._apply_theme()
 
-        # Lock the window to the fixed, non-resizable budget (pins min == max),
-        # matching the non-resizable MATLAB GUI. A test asserts the layout's
-        # content minimum actually fits inside this budget (see the module comment
-        # on _FIXED_WINDOW_SIZE); should content ever exceed it, the window stays
-        # this size and clips rather than growing past a FullHD screen.
+        # Lock the window non-resizable at the fixed budget (min == max), matching
+        # the MATLAB GUI (see _FIXED_WINDOW_SIZE).
         self.setFixedSize(_FIXED_WINDOW_SIZE)
 
     # -- top-left logo / Help / About / theme cluster --------------------------
 
     def _build_header(self) -> QHBoxLayout:
         self._logo = QLabel()
-        self._logo.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
-        )
+        self._logo.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 
-        # The version string floats *on* the logo (child of the pixmap label),
-        # not in the button stack — matching MATLAB, where it sits in the
-        # whitespace right of the subtitle. Positioned in _position_version().
+        # The version string floats on the logo (child of the pixmap label), as in
+        # MATLAB; positioned in _position_version().
         self._version_label = QLabel(f"Version {resources.app_version()}", self._logo)
-        # Bold via QFont, not a stylesheet — a QSS rule would detach the label
-        # from the palette and leave its text dark-on-dark in dark mode.
+        # Bold via QFont, not QSS — a QSS rule would detach the label from the
+        # palette and leave its text dark-on-dark in dark mode.
         bold = self._version_label.font()
         bold.setBold(True)
         self._version_label.setFont(bold)
@@ -196,10 +175,9 @@ class MainWindow(QMainWindow):
             apply_theme(app, theme)
         pixmap = resources.logo_pixmap(theme)
         self._logo.setPixmap(pixmap)
-        # Size the label exactly to the pixmap so the floating version label,
-        # which is its child, positions against the wordmark's true bounds (a
-        # stretched/undersized pixmap QLabel would otherwise report ~0 min width
-        # and let the column crop the wordmark).
+        # Size the label exactly to the pixmap so its child version label positions
+        # against the wordmark's true bounds (else the pixmap QLabel reports ~0 min
+        # width and the column crops the wordmark).
         self._logo.setFixedSize(pixmap.size())
         self._position_version(pixmap.width(), pixmap.height())
         # The button offers the *other* mode (like MATLAB's toggling label).

@@ -65,11 +65,8 @@ class LoadPanel(QGroupBox):
         set_bold(self)
         self.controller = controller
 
-        # Column-split layout: rather than two stacked rows (which made the tall
-        # Pacing box add its full height on top of the load-controls row), the two
-        # columns overlap vertically so the panel is only as tall as the taller
-        # column. Left = path + load controls + Filtering; right = Signal Data
-        # squeezed directly above Pacing.
+        # Two columns (not stacked rows) so the panel is only as tall as the taller
+        # column. Left = path + load controls + Filtering; right = Signal Data + Pacing.
         root = QHBoxLayout(self)
         root.setContentsMargins(6, 2, 6, 2)
         root.setSpacing(6)
@@ -173,8 +170,8 @@ class LoadPanel(QGroupBox):
         return col
 
     def _build_signal_data(self) -> QFrame:
-        # A borderless bordered frame (no title) to reclaim the caption's vertical
-        # band; all its readouts are tiny, and Dur / 1 Samp share one row.
+        # A bordered, caption-less frame (reclaims the title band); readouts are
+        # tiny, and Dur / 1 Samp share one row.
         box = QFrame()
         box.setFrameShape(QFrame.Shape.StyledPanel)
         grid = QGridLayout(box)
@@ -207,12 +204,10 @@ class LoadPanel(QGroupBox):
         dur_row.addWidget(_value("0.000 ms", "sample_time_txt"))
         dur_row.addStretch(1)
         grid.addLayout(dur_row, 2, 0, 1, 2)
-        # Top-pack the rows: the taller load-controls column beside this frame
-        # stretches it, and without a slack row Qt spreads the lines far apart.
+        # Trailing spacer row so the readouts top-pack against the taller neighbour.
         grid.setRowStretch(grid.rowCount(), 1)
 
-        # Explicitly shrink the whole subtree (container inheritance is suppressed
-        # by the app stylesheet), then bold the labels — values stay tiny non-bold.
+        # Shrink the whole subtree, then bold the labels (values stay tiny non-bold).
         tiny_tree(box)
         for lbl in labels:
             set_bold(lbl)
@@ -252,16 +247,13 @@ class LoadPanel(QGroupBox):
         grid.addWidget(self.hpf_freq_label, 1, 4)
         grid.setColumnStretch(4, 1)
 
-        # Row 2: baseline + peak-detection params + diagnostic buttons, all on one
-        # line (as in the reference). Two-line "Max\nbpm"/"Peak\nThresh"/"Peak\nFilter"
-        # labels halve their width, freeing the room the three buttons need to fit.
+        # Row 2: baseline + peak-detection params + diagnostic buttons on one line.
+        # Two-line captions ("Max\nbpm" etc.) halve their width to fit the buttons.
         self.baseline_check = set_bold(QCheckBox("Baseline Correct"))
         self.baseline_check.setChecked(True)
 
-        # The Max-bpm / Peak-Thresh / Peak-Filter captions are small **and bold** (per
-        # the reference). Collected so the tiny size can be re-applied after
-        # ``tiny_title`` below — that helper pins direct children back to base size to
-        # protect them, which would otherwise undo a size set here (bold survives).
+        # Small + bold captions, collected so their tiny size can be re-applied after
+        # tiny_title (which pins direct children back to base size; bold survives).
         stacked_labels: list[QLabel] = []
 
         def _stacked(text: str) -> QLabel:
@@ -290,8 +282,7 @@ class LoadPanel(QGroupBox):
         for b in (self.offsets_button, self.filtering_button, self.threshold_button):
             row.addWidget(b)
         grid.addLayout(row, 2, 0, 1, 5)
-        # Top-pack the three rows: the taller Pacing box beside this one stretches
-        # the Filtering box, and without a slack row Qt would spread these rows apart.
+        # Trailing spacer row so the rows top-pack against the taller neighbour.
         grid.setRowStretch(grid.rowCount(), 1)
         tiny_title(box)  # caption tiny; contents stay readable
         # Re-apply tiny to the secondary labels *after* tiny_title reset them to base.
@@ -334,11 +325,9 @@ class LoadPanel(QGroupBox):
         interp_row.addWidget(self.show_spikes_button)
         grid.addLayout(interp_row, 1, 0)
 
-        # Row 2: the Scale/Z-Cut/Z-Pk/#Leads value grid and the Width-Filter box
-        # sit SIDE BY SIDE (as in the MATLAB reference) so the block is only four
-        # rows tall. Stacking the width-filter box beneath (the previous layout)
-        # made Pacing the tallest element and forced Section 1 taller than the
-        # original; column-packing it here keeps the box ~as tall as Filtering.
+        # Row 2: the Scale/Z-Cut/Z-Pk/#Leads value grid and the Width-Filter box sit
+        # side by side (reference) so the block is only four rows tall — stacking them
+        # would make Pacing the tallest element and force Section 1 taller.
         twocol = QHBoxLayout()
         twocol.setSpacing(8)
 

@@ -1,28 +1,20 @@
 """Light/dark theming for the GUI.
 
-The MATLAB GUI keeps a single ``colors`` struct (``original/check_darkmode.m``)
-and re-applies it to *every* widget with a 400-line ``findobj`` loop
-(``original/darkmode.m``) on each toggle. That per-widget walk is a MATLAB-GUIDE
-artifact — the same class as ``changeGUIfont.m`` — and Qt makes it unnecessary:
-window chrome (backgrounds, text, buttons, inputs) is handled natively by a
+Window chrome (backgrounds, text, buttons, inputs) is themed natively by a
 :class:`~PySide6.QtGui.QPalette` swap on the ``QApplication`` under the Fusion
-style, so we do **not** port ``darkmode.m``/``check_darkmode.m``.
+style, so we do **not** port MATLAB's per-widget recolor loop
+(``darkmode.m``/``check_darkmode.m``).
 
 What Qt's palette *cannot* reach is the content drawn inside matplotlib /
-pyqtgraph canvases — the ECG trace colors, fiducial lines, PVC/outlier markers,
-VCG-loop colors, etc. Those are load-bearing visual signifiers that must map 1:1
-onto the MATLAB screenshots, so we port exactly those RGB values here into
-:class:`Palette`, keyed by theme, with semantic names. The plot widgets query the
-active ``Palette`` (e.g. ``palette.rpeak_marker``) rather than hardcoding colors.
+pyqtgraph canvases (trace colors, fiducial lines, PVC/outlier markers, VCG-loop
+colors). Those are load-bearing signifiers that must map 1:1 onto the MATLAB
+screenshots, so exactly those RGB values are ported into :class:`Palette`, keyed
+by theme; plot widgets query the active ``Palette`` rather than hardcoding colors.
 
 # MATLAB-parity: the RGB values below are transcribed from
-# ``original/check_darkmode.m:33-54`` (``*_colors`` structs) plus the colors that
-# MATLAB hardcodes at individual plot sites — magenta R-peak stars
-# (``show_fiducialpts_gui.m``, ``display_leads.m``), the green selected-beat star
-# and green R-peak dashed line (``braveheart_gui.m``), the green/red quality
-# panels (``update_gui_quality.m``), and the VCG-loop / best-fit-plane / eigen-axis
-# colors (``vcg_loop_fig_GUI.m``). Values are RGB floats in 0..1 (matplotlib /
-# pyqtgraph convention), matching MATLAB's 0..1 triplets.
+# ``check_darkmode.m:33-54`` plus the colors MATLAB hardcodes at plot sites
+# (R-peak stars, selected-beat star, quality panels, VCG-loop / plane / eigen-axis
+# colors). Values are RGB floats in 0..1 (matplotlib / pyqtgraph convention).
 """
 
 from __future__ import annotations
@@ -132,37 +124,30 @@ def palette_for(theme: Theme) -> Palette:
     return DARK_PALETTE if theme is Theme.DARK else LIGHT_PALETTE
 
 
-#: Base point size for the compact chrome. MATLAB GUIDE packs its controls much
-#: tighter than Qt's airy Fusion defaults (9 pt + generous widget padding), so the
-#: faithful-structure port would otherwise be ~1/4 larger than the original window.
+#: Base point size for the compact chrome — MATLAB GUIDE packs controls tighter
+#: than Qt's airy Fusion defaults, so the faithful port would otherwise run ~1/4
+#: larger than the original window.
 COMPACT_FONT_PT = 9
 
-#: Point size for the "tiny" caption/label text — the small titled-panel captions,
-#: dropdown-group titles, the Signal-Data readouts and the Pacing box. Notably
-#: smaller than the base so the dense secondary labels recede and the top control
-#: area packs closer to the MATLAB original's height. Tunable in the eye-test.
+#: "Tiny" caption/label text (titled-panel captions, group titles, Signal-Data
+#: readouts, Pacing box) — recedes below the base so the dense areas pack tighter.
 TINY_FONT_PT = 8
 
-#: Point size for the "small" text — one step below tiny, for the most incidental
-#: labels (the median panel's ``X-Corr:`` readout) that should recede furthest.
+#: "Small" text, one step below tiny, for the most incidental labels (the median
+#: panel's ``X-Corr:`` readout).
 SMALL_FONT_PT = 7
 
-#: Point size for the trace-row lead names (``X``/``Y``/``Z``/``VM``) down the left
-#: edge of the rhythm & median panels — bumped a step *above* the base so the lead
-#: identity reads at a glance, above its tiny ``mV`` unit. Tunable in the eye-test.
+#: Trace-row lead names (``X``/``Y``/``Z``/``VM``) — a step above base so the lead
+#: identity reads at a glance above its tiny ``mV`` unit.
 LEAD_LABEL_FONT_PT = 14
 
-#: Padding trims + the group-box title-band reclaim — the single biggest density
-#: lever. Fusion reserves ~1.2 em *above* every ``QGroupBox``'s content for its
-#: title; with ~13 boxes that overhead alone was ~56 px of window height, and it
-#: (not the font) is what made the faithful-structure port oversized. Pulling the
-#: title into a 0.7 em top margin reclaims that space at a *readable* 9 pt font,
-#: instead of the earlier workaround of shrinking the font to fit. We restyle only
-#: the group-box *title geometry* (margin + subcontrol position) — NOT its border
-#: or the checkbox indicator — so Fusion still paints the native frame and check
-#: glyphs. Combo horizontal padding must stay >=5 px: styling a combo switches it
-#: to the CSS box model, which reserves less width than native Fusion, so <5 px
-#: clips 2-digit / long values like "10"/"sym10".
+#: Padding trims + the group-box title-band reclaim — the biggest density lever.
+#: Fusion reserves ~1.2 em above every ``QGroupBox``'s content for its title;
+#: pulling the title into a 0.7 em top margin reclaims that at a readable font.
+#: We restyle only the title geometry (margin + subcontrol position), NOT the
+#: border or checkbox indicator, so Fusion still paints the native frame/glyphs.
+#: Combo padding must stay >=5 px: styling a combo switches it to the CSS box
+#: model (narrower than native Fusion), and <5 px clips values like "sym10".
 _COMPACT_QSS = """
 QPushButton { padding: 4px 8px; }
 QComboBox { padding: 0px 5px; }
@@ -189,11 +174,9 @@ def apply_compact_chrome(app: QApplication) -> None:
 def system_theme(app: QApplication) -> Theme:
     """The OS color scheme at startup; :attr:`Theme.LIGHT` when unknown.
 
-    Lets the app launch matching the desktop (a dark desktop opens dark), with the
-    manual toggle still free to override afterwards. Must be read **before**
-    :func:`apply_theme` pins the scheme — once pinned, ``colorScheme()`` echoes the
-    pinned value rather than the desktop's. Offscreen (tests) has no platform theme
-    and reports ``Unknown`` → LIGHT, preserving the default launch behaviour.
+    Must be read **before** :func:`apply_theme` pins the scheme — once pinned,
+    ``colorScheme()`` echoes the pinned value rather than the desktop's. Offscreen
+    (tests) reports ``Unknown`` → LIGHT, preserving the default launch behaviour.
     """
     from PySide6.QtCore import Qt
 
@@ -206,22 +189,19 @@ def system_theme(app: QApplication) -> Theme:
 def apply_theme(app: QApplication, theme: Theme) -> None:
     """Apply the chrome theme: pin Qt's color scheme, set the palette, re-polish.
 
-    Pinning the scheme via ``QStyleHints.setColorScheme`` is load-bearing: on a
-    Linux desktop with a system-wide dark theme, Qt seeds the *default* palette
-    from the OS scheme, so a plain (empty) light palette resolves against those
-    dark colors and light mode renders dark. Pinning makes Qt treat the app as
-    genuinely light/dark regardless of the desktop setting — and it must happen
-    before :func:`qt_palette`, whose light branch reads the pinned scheme to derive
-    Fusion's light palette. This is the only place chrome theming is applied; call
-    it from the entry point and on every toggle.
+    Two load-bearing steps beyond the ``setPalette``:
 
-    The final re-polish is the second half of the fix. :func:`apply_compact_chrome`
-    installs an application-wide stylesheet, and Qt's stylesheet style *caches* the
-    palette it resolves per widget. A runtime ``setPalette`` then repaints only the
-    top-level window and leaves every child widget on the old theme (the "toggle
-    barely changes anything" symptom). Re-applying the same stylesheet forces Qt to
-    re-polish all widgets against the new palette. It is a no-op before the
-    stylesheet is installed (e.g. the entry-point's first call).
+    - **Pin the scheme first** (``QStyleHints.setColorScheme``): on a dark desktop
+      Qt seeds the default palette from the OS scheme, so a plain light palette
+      would resolve against dark colors and light mode renders dark. Pinning must
+      precede :func:`qt_palette`, whose light branch reads the pinned scheme.
+    - **Re-polish the stylesheet:** Qt's stylesheet style caches the palette per
+      widget, so a bare ``setPalette`` only repaints the top-level window (the
+      "toggle barely changes anything" symptom). Re-applying the stylesheet forces
+      a re-polish; it is a no-op before the stylesheet is installed.
+
+    The only place chrome theming is applied; call from the entry point and on
+    every toggle.
     """
     from PySide6.QtCore import Qt
 
@@ -239,12 +219,9 @@ def qt_palette(theme: Theme) -> QPalette:
     """Build the Qt chrome :class:`~PySide6.QtGui.QPalette` for ``theme``.
 
     **Apply via :func:`apply_theme`, not directly** — the light branch returns
-    Fusion's standard palette, which honors the *pinned* color scheme, and
-    :func:`apply_theme` pins it to Light first. (A bare ``QPalette()`` here would
-    instead inherit the application's current default palette, which on a dark
-    desktop is the OS dark palette — the exact bug this replaces.) Dark mode
-    returns a palette whose backgrounds/text approximate MATLAB's dark struct
-    (``bg 0.15`` / ``text 0.85`` / ``bgfigcolor 0.2``). This is chrome only — plot
+    Fusion's standard palette, which honors the color scheme :func:`apply_theme`
+    pins to Light first. Dark mode returns a palette approximating MATLAB's dark
+    struct (``bg 0.15`` / ``text 0.85`` / ``bgfigcolor 0.2``). Chrome only — plot
     content is themed via :func:`palette_for`.
     """
     from PySide6.QtGui import QColor, QPalette
@@ -253,8 +230,7 @@ def qt_palette(theme: Theme) -> QPalette:
         from PySide6.QtWidgets import QStyleFactory
 
         # Fusion's standard palette resolves light once apply_theme has pinned the
-        # scheme to Light — an explicit, concrete palette rather than an inheriting
-        # empty one, so it never adopts the desktop's dark colors.
+        # scheme — a concrete palette, so it never adopts the desktop's dark colors.
         return QStyleFactory.create("Fusion").standardPalette()
 
     p = QPalette()

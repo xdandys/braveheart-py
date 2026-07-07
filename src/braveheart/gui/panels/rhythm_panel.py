@@ -1,10 +1,9 @@
 """Section 2 — "X-, Y-, Z-, Vector Magnitude Leads" (the full-length rhythm strip).
 
-Stage A2 is the static shell: the titled group box, the four stacked lead rows
-(each a ``X``/``Y``/``Z``/``VM`` + ``mV`` label beside an empty plot placeholder),
-the ``Export`` button, and the ``Samples`` x-axis caption. Nothing is wired — the
-real traces (``LeadPanel`` over the filtered signal + magenta R-peak stars) arrive
-in Stage B1, which swaps the placeholder frames for a matplotlib canvas.
+Stage A2 is the static shell: the titled group box, four stacked lead rows (a
+lead-name/``mV`` label beside an empty plot placeholder), the ``Export`` button,
+and the ``Samples`` x-axis caption. The real traces (``LeadPanel`` + magenta
+R-peak stars) arrive in Stage B1, which swaps the placeholder frames for a canvas.
 """
 
 from __future__ import annotations
@@ -17,47 +16,19 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QPushButton,
-    QVBoxLayout,
     QWidget,
 )
 
 from braveheart.gui.panels._widgets import (
-    LEAD_LABEL_COL_WIDTH,
+    LEAD_ROWS,
     LEAD_SIDE_COL_WIDTH,
+    lead_label,
     plot_placeholder,
     set_bold,
-    tiny,
 )
-from braveheart.gui.theme import LEAD_LABEL_FONT_PT, SMALL_FONT_PT
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
-
-#: The four traces stacked top-to-bottom, matching ``display_leads.m``.
-LEAD_ROWS = ("X", "Y", "Z", "VM")
-
-
-def _lead_label(name: str) -> QWidget:
-    """The left-hand ``<name>`` over ``mV`` label block for one lead row."""
-    block = QWidget()
-    layout = QVBoxLayout(block)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(0)
-    layout.addStretch(1)
-    title = QLabel(name)
-    title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-    font = title.font()
-    font.setBold(True)
-    font.setPointSize(LEAD_LABEL_FONT_PT)
-    title.setFont(font)
-    unit = tiny(QLabel("mV"), SMALL_FONT_PT)
-    unit.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-    layout.addWidget(title)
-    layout.addWidget(unit)
-    layout.addStretch(1)
-    # Shared with the median panel so the two panels' chart columns line up.
-    block.setFixedWidth(LEAD_LABEL_COL_WIDTH)
-    return block
 
 
 class RhythmPanel(QGroupBox):
@@ -76,18 +47,17 @@ class RhythmPanel(QGroupBox):
         grid.setVerticalSpacing(4)
 
         for row, name in enumerate(LEAD_ROWS):
-            grid.addWidget(_lead_label(name), row, 0)
+            block, _ = lead_label(name)
+            grid.addWidget(block, row, 0)
             area = plot_placeholder()
             self.plot_areas.append(area)
             grid.addWidget(area, row, 1)
             grid.setRowStretch(row, 1)
 
-        # Pin the right column to the same width the median panel uses, so both
-        # panels' chart columns end at the same x (horizontally aligned traces).
+        # Match the median panel's right-column width so both chart columns align.
         grid.setColumnMinimumWidth(2, LEAD_SIDE_COL_WIDTH)
 
-        # Export sits to the right of the VM trace, centered on it, as in the
-        # MATLAB Section-2 screenshot.
+        # Export to the right of the VM trace, centered on it (Section-2 reference).
         self.export_button = set_bold(QPushButton("Export"))
         grid.addWidget(
             self.export_button,

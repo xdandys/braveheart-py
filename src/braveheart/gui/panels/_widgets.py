@@ -1,10 +1,8 @@
 """Small shared widget factories for the Section panels.
 
-These keep the panel code declarative and reproduce a couple of MATLAB-GUIDE
-idioms that recur across Sections 1-4: a titled ``uipanel`` that wraps a single
-dropdown (rendered as a small titled :class:`QGroupBox`), a labelled numeric edit
-field, and the sunken "empty plot" placeholder that Stage B1/D1 later swaps for a
-real matplotlib canvas. Nothing here computes; it is pure view scaffolding.
+Titled dropdowns, labelled numeric edits, the sunken "empty plot" placeholder,
+the lead-name label block, and a few font/size helpers. Pure view scaffolding —
+nothing here computes.
 """
 
 from __future__ import annotations
@@ -22,39 +20,49 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from braveheart.gui.theme import COMPACT_FONT_PT, RGB, TINY_FONT_PT
+from braveheart.gui.theme import (
+    COMPACT_FONT_PT,
+    LEAD_LABEL_FONT_PT,
+    RGB,
+    SMALL_FONT_PT,
+    TINY_FONT_PT,
+)
 
-# The font helpers below return the widget they were given, so they can wrap a
-# constructor inline (``self.b = set_bold(QPushButton("Batch"))``). The generic
-# ``[W: QWidget]`` type parameter preserves the concrete subclass type through
-# the call, so mypy still sees a QPushButton / QCheckBox / etc. on the other side.
+#: The four traces stacked top-to-bottom (display_leads.m), shared by the rhythm
+#: (Section 2) and median (Section 4) panels.
+LEAD_ROWS = ("X", "Y", "Z", "VM")
 
-#: Minimum height (px) for the primary action buttons (Load/Reload/Batch/
-#: Calculate/Reset/Import). In the MATLAB reference these are distinctly taller
-#: than the secondary buttons; the global button padding alone doesn't reproduce
-#: that contrast, so those six opt in via ``setMinimumHeight(PRIMARY_BUTTON_HEIGHT)``.
-PRIMARY_BUTTON_HEIGHT = 32
+#: Primary-action button heights. The MATLAB reference draws these distinctly
+#: taller than the flat secondary buttons; the global padding alone doesn't
+#: reproduce that, so the buttons opt in via setMinimumHeight.
+PRIMARY_BUTTON_HEIGHT = 32  # Calculate/Reset/Import
+LOAD_BUTTON_HEIGHT = 34  # Load/Reload
+BATCH_BUTTON_HEIGHT = 40  # Batch (tallest; spans two rows in the reference)
 
-#: Taller still for the Load-bar action buttons (Load / Reload), which the MATLAB
-#: reference draws distinctly tall (~30 px) — noticeably above the flat secondary
-#: buttons. We have the vertical budget: MATLAB's figure menubar/toolbar eats top
-#: space we don't. NB these heights only take effect because the app QSS no longer
-#: sets ``QPushButton{min-height:0}`` (which had silently overridden every
-#: ``setMinimumHeight``).
-LOAD_BUTTON_HEIGHT = 34
+#: Minimum height of one lead-trace plot, shared by the rhythm and median panels
+#: so every trace comes out the same height. Sized to hold the tallest thing
+#: beside a single lead row — the median VM row's quality block (Quality button +
+#: stacked Prob/Counts, ~109 px) — so the median panel needs no extra bottom
+#: chrome. Every extra px here costs 8 px of window height (4 rows x 2 panels).
+LEAD_PLOT_MIN_HEIGHT = 96
 
-#: Batch is the tallest button (the reference draws it ~39 px, spanning two rows).
-BATCH_BUTTON_HEIGHT = 40
+#: Shared widths of the left lead-label column and the right button/readout column
+#: in BOTH panels — pinning them equal makes the chart columns start and end at
+#: the same x, so the traces line up horizontally across panels.
+LEAD_LABEL_COL_WIDTH = 48
+LEAD_SIDE_COL_WIDTH = 64
+
+
+# The font helpers return the widget they were given, so a constructor can be
+# wrapped inline (``self.b = set_bold(QPushButton("Batch"))``). The ``[W: QWidget]``
+# type parameter preserves the concrete subclass type through the call.
 
 
 def set_bold[W: QWidget](widget: W) -> W:
     """Make ``widget``'s text bold, leaving its size unchanged; returns it.
 
-    Also the way to bold a ``QGroupBox`` *title*: a ``QGroupBox::title`` QSS rule
-    is silently ignored by Qt for ``font-weight``, and the title is painted in the
-    widget's own font — so bolding the group box bolds its title. Child controls
-    are unaffected: they resolve against the app-global font (``apply_compact_chrome``
-    calls ``app.setFont``), whose weight attribute shields them from the parent's.
+    Also bolds a ``QGroupBox`` *title*: a ``QGroupBox::title`` QSS rule is ignored
+    by Qt for ``font-weight``, but the title is painted in the box's own font.
     """
     font = widget.font()
     font.setBold(True)
@@ -65,10 +73,8 @@ def set_bold[W: QWidget](widget: W) -> W:
 def tiny[W: QWidget](widget: W, pt: int = TINY_FONT_PT) -> W:
     """Shrink ``widget``'s own font to ``pt`` and return it.
 
-    Note this does *not* reliably reach child widgets: the app stylesheet
-    (``_COMPACT_QSS``) suppresses Qt's container→child font inheritance, so a bare
-    ``tiny(box)`` only shrinks the box's own text (e.g. a group-box title). Use
-    :func:`tiny_tree` to shrink a whole subtree.
+    Only the widget's own text — the app stylesheet suppresses container→child
+    font inheritance, so use :func:`tiny_tree` to shrink a whole subtree.
     """
     font = widget.font()
     font.setPointSize(pt)
@@ -79,9 +85,8 @@ def tiny[W: QWidget](widget: W, pt: int = TINY_FONT_PT) -> W:
 def tiny_tree[W: QWidget](box: W, pt: int = TINY_FONT_PT) -> W:
     """Shrink ``box`` and every descendant to ``pt`` (preserving weight); returns it.
 
-    Sets the font explicitly on every child because — with the app stylesheet
-    active — container→child font inheritance does not propagate (a bare
-    ``box.setFont`` would leave the children at the base size).
+    Must set the font on every child explicitly — with the app stylesheet active,
+    a bare ``box.setFont`` does not propagate to descendants.
     """
     tiny(box, pt)
     for child in box.findChildren(QWidget):
@@ -94,19 +99,14 @@ def tiny_tree[W: QWidget](box: W, pt: int = TINY_FONT_PT) -> W:
 def tiny_title[G: QGroupBox](box: G) -> G:
     """Shrink only ``box``'s *title*, keeping its contents at the base size.
 
-    Qt paints a group box's title with the box's own font and offers no separate
-    title font, so we protect the direct contents with an explicit base-size font
-    (an explicit font wins over the inherited one) and then shrink the box font —
-    which now only affects the title. Nested group boxes are skipped: they manage
-    their own explicit fonts (e.g. a :func:`titled_combo` caption must stay tiny),
-    so re-asserting a base font over them would undo that. Call after the box has
-    been populated; returns the box.
+    Qt paints the title in the box's own font, so we pin the direct contents to
+    base size (an explicit font wins over the inherited one) and then shrink the
+    box font — which now only affects the title. Nested group boxes are skipped:
+    they manage their own explicit fonts. Call after the box is populated.
     """
     for child in box.findChildren(QWidget):
         if isinstance(child, QGroupBox) or _within_nested_group_box(child, box):
             continue
-        # Pin the child's *size* to base while preserving its own weight/style, so
-        # a bold label (e.g. a stat name) set earlier stays bold.
         child_font = child.font()
         child_font.setPointSize(COMPACT_FONT_PT)
         child.setFont(child_font)
@@ -139,25 +139,18 @@ def titled_combo(
 ) -> tuple[QWidget, QComboBox]:
     """A small caption above a single dropdown (no surrounding frame).
 
-    Matches the MATLAB reference, where these dropdowns (ECG Format, Tend Method,
-    Zero Reference, …) are a bare label directly above a flat ``popupmenu`` — *not*
-    a bordered ``uipanel``. Wrapping each one in a :class:`QGroupBox` (the earlier
-    A2 approach) added a title band + frame per dropdown: wasted vertical space and
-    a rectangle of visual clutter the original doesn't have. Returns the container
-    and the combo so callers can wire the combo later without a dynamic attribute.
+    Matches the MATLAB reference, where these dropdowns are a bare label directly
+    above a flat ``popupmenu``, not a bordered ``uipanel``. Returns the container
+    and the combo so callers can wire the combo without a dynamic attribute.
     """
     box = QWidget()
-    # Fixed vertical policy so the container never stretches taller than its
-    # caption+combo: in a tall row (e.g. the load bar, sized by the tall Load/Batch
-    # buttons) an expandable box would let the QLabel grow and vertically-centre its
-    # text, floating the caption far above the combo. Fixed height keeps them tight
-    # and the row centres the whole pair.
+    # Fixed vertical policy so the caption+combo stay tight in a tall row instead
+    # of the label growing and floating its text away from the combo.
     box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
     layout = QVBoxLayout(box)
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(0)
-    caption = QLabel(title)
-    tiny(caption)  # captions are in the user's "tiny" set; the value stays base size
+    caption = tiny(QLabel(title))
     combo = make_combo(items, current_index)
     layout.addWidget(caption)
     layout.addWidget(combo)
@@ -172,44 +165,52 @@ def numeric_edit(value: str, width: int = 40) -> QLineEdit:
     return edit
 
 
-#: Minimum height of one lead-trace plot, shared by the rhythm (Section 2) and
-#: median (Section 4) panels. Sized to be >= the tallest thing that sits *beside* a
-#: single lead row, so that every lead row is driven by the *chart* and all eight
-#: traces come out the exact same height. The binding constraint is the median VM
-#: row's quality block (Quality button + the stacked Prob/Counts panels, ~109 px) —
-#: making the chart at least that tall lets the whole block fit within the VM chart
-#: row, so the median panel needs no extra bottom chrome and its charts match the
-#: rhythm panel's. This also matches the MATLAB window's chart proportions (~90-95
-#: px traces in a ~1090 px window) far better than the old cramped 64 px. Runners-up
-#: it must also clear: the X/Y/Z lead-label stacks (name + ``mV`` + ``X-Corr:`` +
-#: value, ~62 px). Raise this if the quality block or those labels grow past it.
-#: Every extra px here costs 8 px of window height (4 lead rows x 2 panels), so it
-#: is kept as low as the quality block allows to stay within MATLAB's ~1060 px.
-LEAD_PLOT_MIN_HEIGHT = 96
+def lead_label(name: str, *, show_xcorr: bool = False) -> tuple[QWidget, QLabel | None]:
+    """Left ``<name>`` / ``mV`` (+ optional ``X-Corr: 0.000``) block for a lead row.
 
-#: Shared width of the left lead-label column (col 0) and the right button/readout
-#: column (col 2) in BOTH the rhythm and median panels. Pinning them equal is what
-#: makes the chart columns (col 1) start and end at the same x in both panels, so
-#: the traces line up horizontally. Sized to fit the widest content: the median
-#: ``X-Corr:`` labels for col 0, and the bold ``Quality`` button for col 2.
-LEAD_LABEL_COL_WIDTH = 48
-LEAD_SIDE_COL_WIDTH = 64
+    Shared by the rhythm and median panels; ``show_xcorr`` adds the median panel's
+    per-lead correlation readout. Returns the block and the X-Corr value label
+    (``None`` when omitted).
+    """
+    block = QWidget()
+    layout = QVBoxLayout(block)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+    layout.addStretch(1)
+    title = set_bold(QLabel(name))
+    title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+    tiny(title, LEAD_LABEL_FONT_PT)
+    unit = tiny(QLabel("mV"), SMALL_FONT_PT)
+    unit.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+    layout.addWidget(title)
+    layout.addWidget(unit)
+
+    xcorr_value: QLabel | None = None
+    if show_xcorr:
+        caption = tiny(QLabel("X-Corr:"))
+        caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        xcorr_value = tiny(QLabel("0.000"))
+        xcorr_value.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        layout.addWidget(caption)
+        layout.addWidget(xcorr_value)
+    layout.addStretch(1)
+    # Shared width so both panels' chart columns line up.
+    block.setFixedWidth(LEAD_LABEL_COL_WIDTH)
+    return block, xcorr_value
 
 
 def plot_placeholder(min_height: int = LEAD_PLOT_MIN_HEIGHT) -> QFrame:
     """An empty, sunken, base-colored frame standing in for a plot canvas.
 
-    Stage B1 (rhythm strip) and D1 (median beats) replace these with the real
-    themed matplotlib ``LeadPanel`` / median canvas; keeping the plot region a
-    swappable child means the surrounding controls never move when that happens.
+    Stages B1/D1 replace these with the real themed canvas; keeping the plot
+    region a swappable child means the surrounding controls never move.
     """
     frame = QFrame()
     frame.setObjectName("plotPlaceholder")
     frame.setFrameShape(QFrame.Shape.StyledPanel)
     frame.setFrameShadow(QFrame.Shadow.Sunken)
     frame.setMinimumHeight(min_height)
-    # Follow the Qt palette's Base role so the "empty plot" reads white in light
-    # mode and dark in dark mode, tracking the theme toggle automatically.
+    # Follow the palette's Base role so the "empty plot" tracks the theme toggle.
     frame.setAutoFillBackground(True)
     frame.setBackgroundRole(QPalette.ColorRole.Base)
     return frame
@@ -219,17 +220,3 @@ def css_rgb(color: RGB) -> str:
     """Convert a 0..1 :data:`~braveheart.gui.theme.RGB` triplet to a CSS ``rgb()``."""
     r, g, b = (int(round(c * 255)) for c in color)
     return f"rgb({r},{g},{b})"
-
-
-__all__ = [
-    "PRIMARY_BUTTON_HEIGHT",
-    "set_bold",
-    "tiny",
-    "tiny_tree",
-    "tiny_title",
-    "make_combo",
-    "titled_combo",
-    "numeric_edit",
-    "plot_placeholder",
-    "css_rgb",
-]
