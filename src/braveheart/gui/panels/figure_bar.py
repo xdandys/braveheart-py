@@ -49,7 +49,7 @@ class FigureBar(QGroupBox):
         self.view_xyz_button = QPushButton("X,Y,Z VCG")
         self.view_median_button = QPushButton("Med. Beats")
         self.polar_button = QPushButton("Polar SVG")
-        self.summary_button = QPushButton("Summary")
+        self.summary_button = set_bold(QPushButton("Summary"))
 
         grid.addWidget(self.view_12lead_button, 0, 0)
         grid.addWidget(self.view_vcgloops_button, 0, 1)

@@ -196,6 +196,7 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if isinstance(app, QApplication):
             apply_theme(app, theme)
+        self.beat_editor.retheme()  # recolor theme-variant fiducial buttons
         pixmap = resources.logo_pixmap(theme)
         self._logo.setPixmap(pixmap)
         # Size the label exactly to the pixmap so its child version label positions

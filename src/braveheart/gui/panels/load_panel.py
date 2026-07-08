@@ -93,7 +93,7 @@ class LoadPanel(QGroupBox):
         col.setSpacing(4)
 
         path_row = QHBoxLayout()
-        path_row.addWidget(QLabel("Path:"))
+        path_row.addWidget(set_bold(QLabel("Path:")))
         self.path_edit = QLineEdit()
         self.path_edit.setPlaceholderText("(no file loaded)")
         path_row.addWidget(self.path_edit, stretch=1)
@@ -316,7 +316,7 @@ class LoadPanel(QGroupBox):
         grid.addLayout(cwt_row, 0, 0)
 
         # Row 1: Interpolate + a modest Show button (not stretched full width).
-        self.interpolate_check = QCheckBox("Interpolate")
+        self.interpolate_check = set_bold(QCheckBox("Interpolate"))
         self.show_spikes_button = QPushButton("Show")
         self.show_spikes_button.setMaximumWidth(60)
         interp_row = QHBoxLayout()

@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from braveheart.gui.panels._widgets import numeric_edit, tiny, tiny_title
+from braveheart.gui.panels._widgets import numeric_edit, set_bold, tiny
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -56,7 +56,7 @@ class RemovalPanel(QWidget):
         row.setSpacing(6)
         # Two-line labels in MATLAB (HTML <center>...<br/>...); a newline renders
         # the same two lines in a Qt button.
-        self.remove_outliers_button = QPushButton("Remove\nOutliers")
+        self.remove_outliers_button = set_bold(QPushButton("Remove\nOutliers"))
         self.outlier_data_button = QPushButton("Outlier\nData")
         row.addWidget(self.remove_outliers_button)
         row.addWidget(self.outlier_data_button)
@@ -64,7 +64,7 @@ class RemovalPanel(QWidget):
         cutoff = QVBoxLayout()
         cutoff.setContentsMargins(0, 0, 0, 0)
         cutoff.setSpacing(0)
-        cutoff.addWidget(tiny(QLabel("Cutoff")))
+        cutoff.addWidget(set_bold(QLabel("Cutoff")))
         self.cutoff_edit = numeric_edit("4")
         cutoff.addWidget(self.cutoff_edit)
         row.addLayout(cutoff)
@@ -73,7 +73,7 @@ class RemovalPanel(QWidget):
         self.auto_outliers_check.setChecked(True)
         row.addWidget(self.auto_outliers_check)
         row.addStretch(1)
-        return tiny_title(box)
+        return set_bold(box)
 
     # -- PVC Removal / Extraction ----------------------------------------------
 
@@ -83,20 +83,21 @@ class RemovalPanel(QWidget):
         layout.setContentsMargins(6, 2, 6, 4)
         layout.setSpacing(4)
 
-        # Thresholds on two compact rows (MATLAB packs X-Corr% + RMSE side by side;
-        # stacking them keeps the far-right column narrow — PORTING-GUI §4.1).
+        thresh = QHBoxLayout()
+        thresh.setSpacing(12)
         self.xcorr_thresh_edit = numeric_edit("95")
         self.rmse_thresh_edit = numeric_edit("0.1")
         for caption, edit in (
-            ("X-Corr Thresh (%)", self.xcorr_thresh_edit),
-            ("RMSE Thresh", self.rmse_thresh_edit),
+            ("X-Corr\nThresh (%):", self.xcorr_thresh_edit),
+            ("RMSE\nThresh:", self.rmse_thresh_edit),
         ):
             row = QHBoxLayout()
             row.setSpacing(4)
-            row.addWidget(tiny(QLabel(caption)))
+            row.addWidget(set_bold(tiny(QLabel(caption))))
             row.addWidget(edit)
             row.addStretch(1)
-            layout.addLayout(row)
+            thresh.addLayout(row)
+        layout.addLayout(thresh)
 
         # Radio pair. NOTE the MATLAB tag names invert their labels (keeppvc_button
         # shows "Remove Native", keepnative_button shows "Remove PVCs"); we keep the
@@ -119,7 +120,7 @@ class RemovalPanel(QWidget):
         actions = QHBoxLayout()
         actions.setSpacing(4)
         self.pvc_data_button = QPushButton("PVC Data")
-        self.remove_pvcs_button = QPushButton("Remove PVCs")
+        self.remove_pvcs_button = set_bold(QPushButton("Remove PVCs"))
         self.auto_pvc_check = QCheckBox("Auto")
         self.auto_pvc_check.setChecked(True)
         actions.addWidget(self.pvc_data_button)
@@ -127,7 +128,7 @@ class RemovalPanel(QWidget):
         actions.addWidget(self.auto_pvc_check)
         actions.addStretch(1)
         layout.addLayout(actions)
-        return tiny_title(box)
+        return set_bold(box)
 
 
 __all__ = ["RemovalPanel"]
