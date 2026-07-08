@@ -186,20 +186,17 @@ drag-**rotate** — so the contract is uniform across 2D and 3D.
 
 These reshape the plan; the plan below assumes the **recommended** answer.
 
-1. **Visual fidelity (highest-leverage). ✅ CONFIRMED 2026-07-06: faithful
-   structure, modern Qt chrome.** Replicate the 10-section layout, region
-   positions, control groupings, and the distinctive plot signifiers
-   (magenta/green `*`, triangle=PVC / circle=outlier, dashed Qon/Qoff/Toff,
-   blue-QRS/red-T loops, green/red quality panels) so eye-tests map 1:1 onto
-   MATLAB screenshots — but use native Qt widget styling, **not** pixel-identical
-   GUIDE fonts/colors/spacing. Do not chase pixel parity; match structure and the
-   signifiers.
-   - **Cosmetic/UX bugs may be fixed.** When something looks quirky, misaligned,
-     or plain wrong in the original GUI (a cut-off label, an awkward layout, a
-     confusing control), it is fine — encouraged — to make the port *better*.
-     This is the deliberate opposite of the compute-core discipline, where we
-     preserved MATLAB quirks bit-for-bit. Applies to *appearance/UX only* —
-     displayed values and plotted data still match the library exactly.
+1. **Visual fidelity. ✅ CONFIRMED 2026-07-06: faithful structure, modern Qt
+   chrome.** Replicate the 10-section layout, region positions, control groupings,
+   and the distinctive plot signifiers (magenta/green `*`, triangle=PVC /
+   circle=outlier, dashed Qon/Qoff/Toff, blue-QRS/red-T loops, green/red quality
+   panels) so eye-tests map 1:1 onto MATLAB screenshots — but use native Qt styling,
+   **not** pixel-identical GUIDE fonts/colors/spacing.
+   - **Cosmetic/UX bugs may be fixed** (standing rule). When something looks quirky,
+     misaligned, or plain wrong in the original GUI, it is encouraged to make the
+     port *better* — the deliberate opposite of the compute-core's bit-for-bit
+     quirk-preservation. *Appearance/UX only* — displayed values and plotted data
+     still match the library exactly.
 2. **3D backend.** Recommended: **pyqtgraph GL** (per §2). Fallback matplotlib-3D
    only if pyqtgraph proves troublesome to package.
 3. **Animated VCG scope.** Recommended: keep it (Stage H4, last), but the "face"
@@ -337,49 +334,20 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   1–4 have the right controls in the right places; nothing responds yet.
   **Note:** the window is pinned to a fixed, non-resizable ~1648×1011 (fits FullHD, mirrors the non-resizable MATLAB GUI), and a test asserts the layout's content minimum stays within that budget — a dev-time guard against oversized layouts; relax once the layout is finalised.
 
-- **A3 — Static layout, right/top/figures (Sections 5–10).** **Split into A3a +
-  A3b (2026-07-07)** — Sections 5–10 carry the bulk of the app's ~190 controls
-  (handle-reference density: `beat` 299, `morph` 100, `pvc` 92, `outlier` 79),
-  ~2× A2, too much for one eye-testable session. The two halves are independent
-  (each replaces its own placeholder in `main_window.py`; neither needs the
-  other's widgets), so they split cleanly by region. **Order is A3a (right column)
-  before A3b (center stack)** — Section 8 is the most width-constrained dense
-  region, so laying the right column out first pins down the three-column
-  horizontal budget against the fixed 1648 px window where it is tightest; the
-  Section-6 stack is more width-flexible and slots into the remaining center space
-  afterward. If A3a's Section 8 runs hot mid-session, peel it into its own
-  sub-stage rather than rushing the eye-test.
+- **A3 — Static layout, right/top/figures (Sections 5–10).** Split into **A3a
+  (Sections 7–9, right column)** + **A3b (Sections 5–6, center stack)** because 5–10
+  carry ~2× A2's controls — too much for one eye-testable session. The halves are
+  independent (each replaces its own `main_window.py` placeholder). **A3a runs first**
+  so Section 8 (the most width-constrained region) pins the three-column budget
+  against the fixed 1648 px window before the width-flexible center stack fills the
+  rest. If A3b's stack runs hot mid-session, peel a page into its own sub-stage
+  rather than rushing the eye-test.
 
 - **A3a — Static layout, right column (Sections 7–9). ✅ DONE 2026-07-07.**
-  **Scope:** Section 7 figure-button bar (12L ECG, VCG Loops, Normal Vals., X/Y/Z
-  VCG, Med. Beats, Polar SVG, Summary) + gridlines dropdown (`figure_bar.py`) —
-  **no per-figure Save-.png buttons** (see below); Section 8 (densest region)
-  Annotated-Beats list + Selected-Beat viewer (plot placeholder + 4-line legend) +
-  Beat-Selection textbox + Update/Prev/Next + Shift-Fiducial block (±1,
-  Qon/Rpk/Qoff/Toff, Median toggle) + Remove/Add Beat (`beat_editor.py`); Section 9
-  removal controls (Remove Outliers + Outlier Data + Cutoff + Auto; X-Corr/RMSE
-  thresholds + Native/PVC radio + PVC Data + Remove PVCs + Auto) (`removal_panel.py`).
-  **Section 10 (global figure toolbar) is dropped** (see below). All controls present
-  but **inert**.
-  **Two authoritative-`.fig` corrections vs. this doc's earlier prose:**
-  - **Section 7 has no "Save .png" buttons.** MATLAB's PNG-save is a checkbox
-    co-located with each figure's own controls (`save_12lead_checkbox` in Section 1,
-    the Speed/VCG tab Save controls), built alongside that figure in Phases E/G —
-    not seven Save buttons in Section 7.
-  - **Section 10 dropped.** MATLAB's single global toolbar (Pan/Rotate/Cursor/Zoom/
-    Print) only manipulated the two 2D main-window charts; Rotate has no 2D target
-    (the sole 3D view is pyqtgraph, native-rotate + own view buttons), Print is
-    low-value, Save is per-figure. Pan/Zoom/Data-cursor come free from matplotlib
-    per-canvas (`NavigationToolbar2QT`/mouse gestures + `mplcursors`) — a
-    one-toolbar-per-canvas model that Qt/matplotlib fit, unlike MATLAB's one-global.
-    Chart interaction is wired on the real canvases in B1/D1.
-  **Builds on:** A2.
-  **Eye-test:** ✅ self-rendered light + dark vs.
-  `screen-mainwindow-before-load.png` — Section 7 buttons + gridlines, Section 8
-  list/header + Selected-Beat viewer + fiducial legend + all sub-boxes, Section 9
-  removal boxes, correct labels + defaults, both themes, no clipping, inside the
-  **hard 1648×1011 window** (`_FIXED_WINDOW_SIZE` and `_LEFT_COLUMN_MIN_WIDTH=640`
-  are both fixed — see the budget note below).
+  `figure_bar.py` (§7 figure buttons + gridlines, no Save-.png buttons),
+  `beat_editor.py` (§8 beat list + Selected-Beat viewer + Shift-Fiducial + Add/Remove),
+  `removal_panel.py` (§9 outlier/PVC removal). Section 10 dropped. See §9 change log
+  and §3 for the two `.fig` corrections (no §7 Save buttons; §10 dropped).
 
 - **A3b — Static layout, center selector + swappable panel (Sections 5–6).**
   **Scope:** Section 5 selector row of six buttons (`display_selector.py`) driving
@@ -692,159 +660,35 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 
 ## 9. Change log
 
-- **Chart-interaction contract added (2026-07-08, planning).** Codified in §3 the
-  uniform per-canvas behavior — right-click **Save as .png** (600-DPI) + **Pop Out**,
-  mouse **pan/zoom** (+ native 3D drag-rotate) — that replaces MATLAB's explicit
-  Save/Pop-Out buttons and the global figure toolbar (Section 10). Consolidated the
-  scattered per-stage "Save .png / pop-out" scope notes (E2/E3/G1/G2) to defer to it
-  and trimmed the §3 Section-10 bullet. No code change.
+Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
+(§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
-- **A3a — DONE (2026-07-07).** Static layout, right column (Sections 7–9), all inert.
-  - New panels in `src/braveheart/gui/panels/`: `figure_bar.py` (**FigureBar**,
-    Section 7 — 7 figure buttons in a 3×3 grid + `GRID_OPTIONS` gridlines dropdown),
-    `beat_editor.py` (**BeatEditor**, Section 8 — monospace beat-list header + empty
-    `QListWidget`, Selected-Beat plot placeholder + a 4-swatch fiducial color key,
-    and the Beat-Selection / Shift-Fiducial-Points / Add-Remove sub-boxes), and
-    `removal_panel.py` (**RemovalPanel**, Section 9 — an untitled container of the
-    "Outlier Removal" + "PVC Removal/Extraction" group boxes, a sibling of
-    BeatEditor). `main_window.py` replaces the right-column placeholder with the three
-    stacked panels (figure bar / beat editor `stretch=1` / removal); the center
-    placeholder is relabelled "…Stage A3b".
-  - **Authoritative inventory from `braveheart_gui.fig`** (GUIDE tree, walked via
-    scipy). Two corrections to this doc's earlier prose, both applied above:
-    **Section 7 has no Save-.png buttons** (Save is a per-figure checkbox elsewhere,
-    built in E/G) and **Section 10 is dropped** (chart interaction is per-canvas
-    matplotlib + pyqtgraph in B1/D1; added to the §3 NOT-ported list).
-  - **Preserved MATLAB quirks (documented in code):** the radio *tag* names invert
-    their labels (`keeppvc_button`="Remove Native", `keepnative_button`="Remove PVCs",
-    default selected); "Remove PVCs" appears twice (radio label + action button); the
-    two-line outlier buttons ("Remove\nOutliers", "Outlier\nData"). Defaults from the
-    `.fig`: Cutoff=4, X-Corr=95, RMSE=0.1, all three Auto/Median checkboxes checked,
-    gridlines "All Grid".
-  - **UX improvements (allowed by §4.1):** added a 4-line fiducial color key under the
-    Selected-Beat viewer (MATLAB draws none); stacked the X-Corr/RMSE thresholds on
-    two rows (MATLAB packs them side-by-side) to keep the far-right column narrow.
-  - **`theme.py`:** added two theme-invariant fiducial-line colors to `Palette`/`_SHARED`
-    — `fiducial_rpk=(0,0.7,0)` (green R) and `fiducial_toff=(1,0,0)` (red Toff); Qon/Qoff
-    reuse the existing `vert_lines`/`blue_text`. Centralized here per §3 so D2's dashed
-    fiducial lines reuse them.
-  - **Window budget — both `_FIXED_WINDOW_SIZE` (1648×1011) and `_LEFT_COLUMN_MIN_WIDTH`
-    (640) are HARD limits (user, 2026-07-07); neither may grow.** That leaves only
-    `1648 − 16 (margins) − 640 (left) − 768 (center load panel) = 224 px` for the right
-    column, which naively wanted ~266 px (MATLAB's own is 241). Closed the ~42 px gap by
-    **reducing density, not the window** (all measured, `test_layout_fits_the_fixed_budget`
-    green): (1) the global compact-QSS button padding `4px 8px → 2px 6px` (the user noted
-    our buttons had more internal+external padding than MATLAB — this tightens every button
-    app-wide, incl. Section-7's three-across figure buttons which are the right-column
-    floor); (2) `QListWidget.setSizeAdjustPolicy(AdjustToContents)` on the beat list —
-    Qt gives item views a fixed ~256 px preferred width regardless of content, which alone
-    drove the whole column; empty→~104 px now; (3) tighter spacing/margins + narrower
-    nudge buttons in the Section-8 editor; (4) with the user's OK, tightened Section-1's
-    Filtering row — narrower maxbpm/pkthresh edits, moved the Offsets/Filtering/Threshold
-    buttons up against the Peak-Filter checkbox (center 768→741). Net three-column content
-    minimum ~1642 px, inside the hard 1648.
-  - **Tests:** `tests/gui/test_panels.py` +4 (FigureBar buttons/gridlines, BeatEditor
-    list/viewer + shift block, RemovalPanel defaults/radio) + the three panels added to
-    the offscreen-render sweep; `test_main_window.py` +1 (`test_sections_7_to_9_present`);
-    `test_theme.py` +2 fiducial-color asserts. Full gate green: `ruff` + `mypy src` +
-    `pytest` (**474 passed**).
-  - **Eye-test:** self-rendered light + dark (offscreen `.grab()` + `processEvents()`)
-    vs. `port_feasibility/gui_reference/screen-mainwindow-before-load.png` — Section 7
-    buttons + gridlines, the Annotated-Beats list/header + Selected-Beat viewer +
-    fiducial legend + all three sub-boxes, and the Outlier/PVC removal boxes with
-    correct labels + defaults, all present and correctly placed in both themes, no
-    clipping. All controls inert.
-
-- **A3 split into A3a + A3b, order swapped (2026-07-07, planning).** A3 (static
-  layout, Sections 5–10) was one stage but is ~2× A2 — Sections 5–10 hold the bulk
-  of the ~190 controls (handle-reference density: `beat` 299, `morph` 100, `pvc`
-  92, `outlier` 79, incl. Section 6's six pages + the ~90-value VCG Calculations
-  table + the Utilities grab-bag + the densest Section 8 beat editor), too much for
-  one eye-testable session. Split by region into **A3a — Sections 7–10** (right
-  column `figure_bar.py`/`beat_editor.py`/`removal_panel.py` + Section-10 `QToolBar`)
-  and **A3b — Sections 5–6** (center `display_selector.py` + `info_stack.py` stack).
-  The halves are independent (each replaces its own `main_window.py` placeholder;
-  no cross-dependency). **A3a runs first** (was 5–6 → now 7–10 first): Section 8 is
-  the most width-constrained dense region, so laying the right column out first
-  locks the three-column horizontal budget against the fixed 1648 px window where
-  it is tightest; the width-flexible Section-6 stack fills the remaining center
-  space after. H3 (utilities) now depends on **A3b** (its 6.6 shell). No code
-  written yet — plan change only.
-
-- **A2 — DONE (2026-07-06).** Static layout, left & center (Sections 1–4), all inert.
-  - New `src/braveheart/gui/panels/` package: `load_panel.py` (Section 1), `annotation_panel.py`
-    (Section 3), `rhythm_panel.py` (Section 2), `median_panel.py` (Section 4), plus
-    `_widgets.py` (shared factories: `titled_combo`, `numeric_edit`, `plot_placeholder`,
-    `css_rgb`). Each Section is a `QGroupBox` subclass; `main_window.py` rewired from the
-    A1 full-width banner into a **3-column layout** (left = logo/Help/About/theme cluster +
-    Sections 2 & 4; center = Sections 1 & 3 + an A3 placeholder; right = A3 placeholder,
-    stretch 40/46/14). The `_apply_theme` logo-swap/toggle-relabel behaviour is preserved.
-  - **Authoritative widget inventory** was extracted directly from `braveheart_gui.fig`
-    (GUIDE binary — the `.m` holds only callbacks) via an Explore agent, reconciled with
-    `push_guiparams.m`/`pull_guiparams.m` enum tables + the preset CSVs. Every dropdown that
-    MATLAB wraps in a titled `uipanel` (ECG Format, Transform. Matrix, Signal Data, Tend
-    Method, Beat Alignment, Preset Values, Zero Reference, VCG Origin, Median Beat
-    Annotation) is a small titled `QGroupBox` → reproduces the title-above-combo look 1:1.
-  - **Defaults are the `Annoparams()` startup state** (MATLAB calls
-    `push_guiparams(Annoparams(), …)` in the OpeningFcn), which overrides the FIG's stale
-    statics — notably the LP wavelet **Level default = 1** (FIG had 2). Dropdown option
-    lists live as module constants (`WAVELETS`/`LP_LEVELS`/`HP_LEVELS` in `load_panel`;
-    `TEND_METHODS`/`ALIGN_METHODS`/`ZERO_REF`/`VCG_ORIGIN`/`MEDIAN_ANNO` in
-    `annotation_panel`). **C1 hand-off:** `params.py` will own the widget↔`Annoparams`
-    marshalling + index→enum tables and should reuse these constants (flagged in each
-    module docstring).
-  - **Plot areas are swappable placeholders** (`plot_placeholder()` sunken `QFrame`,
-    palette-`Base` background so it reads white/dark with the theme). B1 (rhythm) / D1
-    (median) replace the placeholder child without disturbing the surrounding controls.
-  - **UX improvement over MATLAB (allowed by §4.1):** trimmed combo widths / column
-    stretch so no control label clips (the reference relies on GUIDE pixel offsets).
-  - **Compact density pass (user request 2026-07-06):** the airy Qt/Fusion defaults made
-    the faithful-structure window ~1/4 larger than MATLAB's. `theme.apply_compact_chrome(app)`
-    is the single lever — base font 9→8 pt + low-risk control-padding QSS (buttons/combos/
-    line-edits/checkbox-spacing only; deliberately **no** `QGroupBox`/indicator restyling,
-    which would drop Fusion's native group-box frame / check glyphs) — plus tightened
-    top-level layout margins. Natural window ~1652×765 (was ~1700+ and clipping). **To revert
-    to airy defaults, just don't call `apply_compact_chrome`.**
-  - **Tests:** `tests/gui/test_panels.py` (9 tests — combo contents/counts/defaults, edit
-    defaults, checked-states, stats grid, X-Corr/NaN readouts, per-panel offscreen grab) +
-    `test_main_window.py` extended (Sections 1–4 present, both-theme grab). Added an autouse
-    `_restore_app_palette` fixture in `conftest.py` so theme-toggling tests can't pollute the
-    shared `QApplication` palette (was making `qt_palette(LIGHT)` compare equal to dark).
-    Full gate green: `ruff` + `mypy src` + `pytest` (**464 passed**).
-  - **Eye-test:** self-rendered light + dark to PNG (offscreen `.grab()` + `processEvents()`)
-    and compared against `port_feasibility/gui_reference/screen-mainwindow-before-load.png` —
-    Sections 1–4 controls, labels, sub-boxes, green NaN quality panels, and X-Corr readouts
-    all present and correctly placed in both themes; logo swaps; toggle relabels. Right column
-    + center-bottom are labeled A3 placeholders.
-
-- **A1 — DONE (2026-07-06).** App skeleton, theme, resources, view-model.
-  - Created `src/braveheart/gui/`: `app.py` (entry `main()`, lazy PySide6 import so
-    the base `braveheart` CLI import graph stays Qt-free), `__main__.py`
-    (`python -m braveheart.gui`), `main_window.py` (`QMainWindow` shell: title
-    `BRAVEHEART GUI v1.8.1`, logo banner + `Version 1.8.1` + Dark/Light toggle,
-    empty central placeholder), `theme.py`, `resources.py`, `state.py`,
-    `controller.py`, and `resources/` (logo bmps + icon copied from `original/`).
-  - **Theme decision (the A-prereq judgment): hybrid, native-Qt-first.** Chrome is a
-    Fusion `QPalette` swap — `darkmode.m`/`check_darkmode.m` deliberately **not**
-    ported (added to the §3 NOT-ported list). Only the plot-signifier RGB values are
-    ported into `theme.py`'s `Palette` (light/dark), keyed by semantic name, because
-    Qt's palette can't color matplotlib/pyqtgraph content. Launch in **light** mode
-    with a manual toggle (confirmed with user); does not follow the OS scheme.
-  - **Correction:** `PORTING-GUI.md`'s `AnnoResult().version` shorthand does not
-    exist — the banner uses the module constant
-    `braveheart.pipeline.annoresult.VERSION` (`"1.8.1"`). `resources.app_version()`
-    wraps it.
-  - **pyproject:** added `braveheart-gui` console script; expanded `[gui]` extra with
-    `matplotlib`/`mplcursors`/`imageio-ffmpeg`; added `gui/resources/*` to wheel
-    artifacts; added the GUI libs to the mypy `ignore_missing_imports` override.
-  - **Tests:** `tests/gui/` (18 tests, offscreen `QApplication` fixture) — resources
-    parse (27 formats, Kors/Dower, 4 presets), version, icon/logo load, both palettes
-    populated, `qt_palette` light≠dark, controller empty-state + theme toggle/emit +
-    stub methods, main-window title/toggle/offscreen `.grab()`. Full gate green:
-    `ruff` + `mypy src` + `pytest` (454 passed).
-  - **Eye-test:** self-rendered light + dark to PNG (offscreen `.grab()`, needs
-    `processEvents()` after a palette swap for the grab to flush); both correct —
-    logo swaps to the dark variant and blends, version label readable in both (bold
-    via `QFont`, **not** QSS, to keep palette-driven color), toggle relabels
-    Dark↔Light. Structural match to `port_feasibility/gui_reference/screen-
-    mainwindow-before-load.png` banner (full Sections deferred to A2/A3).
+- **Chart-interaction contract added (2026-07-08, planning).** §3 codifies the
+  uniform per-canvas Save-.png / Pop-Out / pan-zoom behavior (+ native 3D
+  drag-rotate) replacing MATLAB's Save/Pop-Out buttons + global toolbar (Section 10).
+  No code change.
+- **A3a — DONE (2026-07-07).** Right column (Sections 7–9), inert:
+  `panels/figure_bar.py` (§7), `beat_editor.py` (§8), `removal_panel.py` (§9).
+  Inventory authoritative from `braveheart_gui.fig`. Two corrections folded into
+  §3/§5/§7: **Section 7 has no Save-.png buttons** (per-figure checkbox, built in
+  E/G) and **Section 10 dropped** (chart interaction is per-canvas, B1/D1). `theme.py`
+  gained `fiducial_rpk`/`fiducial_toff` for D2. Window budget held by cutting button
+  density (compact-QSS padding + beat-list `AdjustToContents`), never growing the
+  window — `_FIXED_WINDOW_SIZE` 1648×1011 and `_LEFT_COLUMN_MIN_WIDTH` 640 are HARD
+  limits. 474 tests green.
+- **A3 split into A3a + A3b, A3a first (2026-07-07, planning).** A3 was ~2× A2, so
+  split by region — A3a (right column) before A3b (center stack) to pin the
+  three-column width budget where Section 8 makes it tightest. See §7. H3 now depends
+  on A3b (its 6.6 shell).
+- **A2 — DONE (2026-07-06).** Sections 1–4, inert. New `panels/` package (`load_`,
+  `annotation_`, `rhythm_`, `median_panel.py`) + `_widgets.py` factories; `main_window.py`
+  rewired to a 3-column layout. Widget inventory from `braveheart_gui.fig`; defaults =
+  `Annoparams()` startup state (overrides stale FIG statics). Dropdown option-list
+  constants in `load_panel`/`annotation_panel` — **C1's `params.py` reuses them**.
+  `theme.apply_compact_chrome(app)` is the single density lever (skip it for airy
+  defaults). 464 tests green.
+- **A1 — DONE (2026-07-06).** GUI skeleton: `app.py` (lazy PySide6 import),
+  `main_window.py`, `theme.py`, `resources.py`, `state.py`, `controller.py`. **Theme:
+  hybrid native-Qt-first** — chrome = Fusion `QPalette` swap (`darkmode.m` not ported),
+  only plot-signifier RGB ported into `Palette`; launches light with manual toggle.
+  Version banner from `braveheart.pipeline.annoresult.VERSION`. 454 tests green.
