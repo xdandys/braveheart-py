@@ -155,6 +155,12 @@ gui/
 - `move_button.m` / `SizeChangedFcn` → Qt layout managers.
 - The 3D "face" orientation inset (`face_figure.m`) — cosmetic; optional, deferred
   to the animation stage, and replaceable by a simple axis triad.
+- **Section 10 — the global figure toolbar** (`uitoolbar1`: Pan / Rotate 3D /
+  Data-cursor / Zoom-in / Zoom-out / Print). MATLAB's *one toolbar over one figure*
+  fights Qt/matplotlib's *one toolbar per canvas*. The 2D main-window charts get
+  pan/zoom + `mplcursors` data-cursor per canvas (B1/D1); the 3D loop rotates
+  natively in pyqtgraph + has its own view buttons; Print is low-value and Save is
+  per-figure. So Section 10 is not ported as a standalone toolbar (decided in A3a).
 
 ---
 
@@ -326,21 +332,36 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   afterward. If A3a's Section 8 runs hot mid-session, peel it into its own
   sub-stage rather than rushing the eye-test.
 
-- **A3a — Static layout, right column + toolbar (Sections 7–10).**
-  **Scope:** Section 7 figure-button bar (12L ECG, X/Y/Z VCG, Med. Beats, Summary,
-  Polar SVG, Normal Vals., VCG Loops — each + Save .png) + gridlines dropdown
-  (`figure_bar.py`); Section 8 (densest region) Annotated-Beats list + Selected-Beat
-  viewer (plot placeholder + 4-line legend) + Beat-Selection textbox + Update/Prev/
-  Next + Shift-Fiducial block (±1, Qon/Rpk/Qoff/Toff, Median toggle) + Remove/Add
-  Beat (`beat_editor.py`); Section 9 removal controls (Remove Outliers + Outlier
-  Data + Cutoff + Auto; X-Corr/RMSE thresholds + Native/PVC radio + PVC Data +
-  Remove PVCs + Auto) (`removal_panel.py`); Section 10 figure toolbar (Pan, Rotate,
-  Data-cursor, Zoom-in/out, Print) as a `QToolBar`. All controls present but
-  **inert**.
+- **A3a — Static layout, right column (Sections 7–9). ✅ DONE 2026-07-07.**
+  **Scope:** Section 7 figure-button bar (12L ECG, VCG Loops, Normal Vals., X/Y/Z
+  VCG, Med. Beats, Polar SVG, Summary) + gridlines dropdown (`figure_bar.py`) —
+  **no per-figure Save-.png buttons** (see below); Section 8 (densest region)
+  Annotated-Beats list + Selected-Beat viewer (plot placeholder + 4-line legend) +
+  Beat-Selection textbox + Update/Prev/Next + Shift-Fiducial block (±1,
+  Qon/Rpk/Qoff/Toff, Median toggle) + Remove/Add Beat (`beat_editor.py`); Section 9
+  removal controls (Remove Outliers + Outlier Data + Cutoff + Auto; X-Corr/RMSE
+  thresholds + Native/PVC radio + PVC Data + Remove PVCs + Auto) (`removal_panel.py`).
+  **Section 10 (global figure toolbar) is dropped** (see below). All controls present
+  but **inert**.
+  **Two authoritative-`.fig` corrections vs. this doc's earlier prose:**
+  - **Section 7 has no "Save .png" buttons.** MATLAB's PNG-save is a checkbox
+    co-located with each figure's own controls (`save_12lead_checkbox` in Section 1,
+    the Speed/VCG tab Save controls), built alongside that figure in Phases E/G —
+    not seven Save buttons in Section 7.
+  - **Section 10 dropped.** MATLAB's single global toolbar (Pan/Rotate/Cursor/Zoom/
+    Print) only manipulated the two 2D main-window charts; Rotate has no 2D target
+    (the sole 3D view is pyqtgraph, native-rotate + own view buttons), Print is
+    low-value, Save is per-figure. Pan/Zoom/Data-cursor come free from matplotlib
+    per-canvas (`NavigationToolbar2QT`/mouse gestures + `mplcursors`) — a
+    one-toolbar-per-canvas model that Qt/matplotlib fit, unlike MATLAB's one-global.
+    Chart interaction is wired on the real canvases in B1/D1.
   **Builds on:** A2.
-  **Eye-test:** the right column + toolbar match the MATLAB "Sections 7–10"
-  reference; all controls inert. Confirm the dense Section 8 fits the fixed-width
-  budget without clipping.
+  **Eye-test:** ✅ self-rendered light + dark vs.
+  `screen-mainwindow-before-load.png` — Section 7 buttons + gridlines, Section 8
+  list/header + Selected-Beat viewer + fiducial legend + all sub-boxes, Section 9
+  removal boxes, correct labels + defaults, both themes, no clipping, inside the
+  **hard 1648×1011 window** (`_FIXED_WINDOW_SIZE` and `_LEFT_COLUMN_MIN_WIDTH=640`
+  are both fixed — see the budget note below).
 
 - **A3b — Static layout, center selector + swappable panel (Sections 5–6).**
   **Scope:** Section 5 selector row of six buttons (`display_selector.py`) driving
@@ -617,7 +638,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 |---|---|---|---|
 | A1 | app skeleton, theme, resources, view-model | lib | eye + unit |
 | A2 | static layout, Sections 1–4 (inert) | A1 | eye |
-| A3a | static layout, Sections 7–10 (right column + toolbar, inert) | A2 | eye |
+| A3a | static layout, Sections 7–9 (right column, inert) ✅ | A2 | eye |
 | A3b | static layout, Sections 5–6 (center selector + stack, inert) | A3a | eye |
 | B1 | load + signal info + rhythm strip | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
@@ -652,6 +673,62 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 ---
 
 ## 9. Change log
+
+- **A3a — DONE (2026-07-07).** Static layout, right column (Sections 7–9), all inert.
+  - New panels in `src/braveheart/gui/panels/`: `figure_bar.py` (**FigureBar**,
+    Section 7 — 7 figure buttons in a 3×3 grid + `GRID_OPTIONS` gridlines dropdown),
+    `beat_editor.py` (**BeatEditor**, Section 8 — monospace beat-list header + empty
+    `QListWidget`, Selected-Beat plot placeholder + a 4-swatch fiducial color key,
+    and the Beat-Selection / Shift-Fiducial-Points / Add-Remove sub-boxes), and
+    `removal_panel.py` (**RemovalPanel**, Section 9 — an untitled container of the
+    "Outlier Removal" + "PVC Removal/Extraction" group boxes, a sibling of
+    BeatEditor). `main_window.py` replaces the right-column placeholder with the three
+    stacked panels (figure bar / beat editor `stretch=1` / removal); the center
+    placeholder is relabelled "…Stage A3b".
+  - **Authoritative inventory from `braveheart_gui.fig`** (GUIDE tree, walked via
+    scipy). Two corrections to this doc's earlier prose, both applied above:
+    **Section 7 has no Save-.png buttons** (Save is a per-figure checkbox elsewhere,
+    built in E/G) and **Section 10 is dropped** (chart interaction is per-canvas
+    matplotlib + pyqtgraph in B1/D1; added to the §3 NOT-ported list).
+  - **Preserved MATLAB quirks (documented in code):** the radio *tag* names invert
+    their labels (`keeppvc_button`="Remove Native", `keepnative_button`="Remove PVCs",
+    default selected); "Remove PVCs" appears twice (radio label + action button); the
+    two-line outlier buttons ("Remove\nOutliers", "Outlier\nData"). Defaults from the
+    `.fig`: Cutoff=4, X-Corr=95, RMSE=0.1, all three Auto/Median checkboxes checked,
+    gridlines "All Grid".
+  - **UX improvements (allowed by §4.1):** added a 4-line fiducial color key under the
+    Selected-Beat viewer (MATLAB draws none); stacked the X-Corr/RMSE thresholds on
+    two rows (MATLAB packs them side-by-side) to keep the far-right column narrow.
+  - **`theme.py`:** added two theme-invariant fiducial-line colors to `Palette`/`_SHARED`
+    — `fiducial_rpk=(0,0.7,0)` (green R) and `fiducial_toff=(1,0,0)` (red Toff); Qon/Qoff
+    reuse the existing `vert_lines`/`blue_text`. Centralized here per §3 so D2's dashed
+    fiducial lines reuse them.
+  - **Window budget — both `_FIXED_WINDOW_SIZE` (1648×1011) and `_LEFT_COLUMN_MIN_WIDTH`
+    (640) are HARD limits (user, 2026-07-07); neither may grow.** That leaves only
+    `1648 − 16 (margins) − 640 (left) − 768 (center load panel) = 224 px` for the right
+    column, which naively wanted ~266 px (MATLAB's own is 241). Closed the ~42 px gap by
+    **reducing density, not the window** (all measured, `test_layout_fits_the_fixed_budget`
+    green): (1) the global compact-QSS button padding `4px 8px → 2px 6px` (the user noted
+    our buttons had more internal+external padding than MATLAB — this tightens every button
+    app-wide, incl. Section-7's three-across figure buttons which are the right-column
+    floor); (2) `QListWidget.setSizeAdjustPolicy(AdjustToContents)` on the beat list —
+    Qt gives item views a fixed ~256 px preferred width regardless of content, which alone
+    drove the whole column; empty→~104 px now; (3) tighter spacing/margins + narrower
+    nudge buttons in the Section-8 editor; (4) with the user's OK, tightened Section-1's
+    Filtering row — narrower maxbpm/pkthresh edits, moved the Offsets/Filtering/Threshold
+    buttons up against the Peak-Filter checkbox (center 768→741). Net three-column content
+    minimum ~1642 px, inside the hard 1648.
+  - **Tests:** `tests/gui/test_panels.py` +4 (FigureBar buttons/gridlines, BeatEditor
+    list/viewer + shift block, RemovalPanel defaults/radio) + the three panels added to
+    the offscreen-render sweep; `test_main_window.py` +1 (`test_sections_7_to_9_present`);
+    `test_theme.py` +2 fiducial-color asserts. Full gate green: `ruff` + `mypy src` +
+    `pytest` (**474 passed**).
+  - **Eye-test:** self-rendered light + dark (offscreen `.grab()` + `processEvents()`)
+    vs. `port_feasibility/gui_reference/screen-mainwindow-before-load.png` — Section 7
+    buttons + gridlines, the Annotated-Beats list/header + Selected-Beat viewer +
+    fiducial legend + all three sub-boxes, and the Outlier/PVC removal boxes with
+    correct labels + defaults, all present and correctly placed in both themes, no
+    clipping. All controls inert.
 
 - **A3 split into A3a + A3b, order swapped (2026-07-07, planning).** A3 (static
   layout, Sections 5–10) was one stage but is ~2× A2 — Sections 5–10 hold the bulk

@@ -262,15 +262,15 @@ class LoadPanel(QGroupBox):
             stacked_labels.append(label)
             return label
 
-        self.maxbpm_edit = numeric_edit("150")
-        self.pkthresh_edit = numeric_edit("95")
+        self.maxbpm_edit = numeric_edit("150", width=34)
+        self.pkthresh_edit = numeric_edit("95", width=34)
         self.pkfilter_check = QCheckBox()
         self.offsets_button = QPushButton("Offsets")
         self.filtering_button = QPushButton("Filtering")
         self.threshold_button = QPushButton("Threshold")
 
         row = QHBoxLayout()
-        row.setSpacing(4)
+        row.setSpacing(3)
         row.addWidget(self.baseline_check)
         row.addWidget(_stacked("Max\nbpm"))
         row.addWidget(self.maxbpm_edit)
@@ -278,9 +278,10 @@ class LoadPanel(QGroupBox):
         row.addWidget(self.pkthresh_edit)
         row.addWidget(_stacked("Peak\nFilter"))
         row.addWidget(self.pkfilter_check)
-        row.addStretch(1)
+        row.addSpacing(6)
         for b in (self.offsets_button, self.filtering_button, self.threshold_button):
             row.addWidget(b)
+        row.addStretch(1)
         grid.addLayout(row, 2, 0, 1, 5)
         # Trailing spacer row so the rows top-pack against the taller neighbour.
         grid.setRowStretch(grid.rowCount(), 1)

@@ -41,6 +41,16 @@ def test_sections_1_to_4_present(qapp: object) -> None:
     assert w.median_panel.title() == "Median Beats"
 
 
+def test_sections_7_to_9_present(qapp: object) -> None:
+    # A3a assembles the right-column Section panels (7-9); Section 10 is dropped.
+    w = MainWindow()
+    assert w.figure_bar.title() == "View/Save ECGs && Figures"
+    assert w.beat_editor.title() == "Annotated Beats"
+    # RemovalPanel is an untitled container of the two removal group boxes.
+    assert w.removal_panel.remove_outliers_button.text() == "Remove\nOutliers"
+    assert w.removal_panel.remove_pvcs_button.text() == "Remove PVCs"
+
+
 def test_window_is_fixed_size(qapp: object) -> None:
     # The window is pinned non-resizable at the MATLAB-like budget (min == max).
     w = MainWindow()

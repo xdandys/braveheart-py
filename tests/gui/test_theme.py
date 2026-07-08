@@ -38,6 +38,9 @@ def test_palettes_differ_where_matlab_differs() -> None:
     assert DARK_PALETTE.xyz_ecg == (1.0, 0.89, 0.0)
     # Shared signifiers are theme-invariant (hardcoded in MATLAB).
     assert LIGHT_PALETTE.rpeak_marker == DARK_PALETTE.rpeak_marker == (1.0, 0.0, 1.0)
+    # Selected-Beat Viewer fiducial colors (A3a): green Rpeak + red Toff, invariant.
+    assert LIGHT_PALETTE.fiducial_rpk == DARK_PALETTE.fiducial_rpk == (0.0, 0.7, 0.0)
+    assert LIGHT_PALETTE.fiducial_toff == DARK_PALETTE.fiducial_toff == (1.0, 0.0, 0.0)
 
 
 def test_theme_toggled() -> None:

@@ -63,6 +63,10 @@ class Palette:
     rpeak_marker: RGB  # magenta '*' R-peak stars
     selected_beat: RGB  # green '*' selected-beat star
     rpeak_line: RGB  # green dashed R-peak line
+    # Selected-Beat Viewer fiducial lines (braveheart_gui.m ~1081-1105). Qon reuses
+    # `vert_lines`, Qoff reuses `blue_text`; only these two are new: green R + red Toff.
+    fiducial_rpk: RGB  # green Rpeak fiducial line ([0 0.7 0])
+    fiducial_toff: RGB  # red Toff fiducial line ('r')
     quality_good: RGB  # green quality panel
     quality_bad: RGB  # red quality panel
     loop_qrs: RGB  # blue QRS loop (main VCG view)
@@ -82,6 +86,8 @@ _SHARED = dict(
     rpeak_marker=(1.0, 0.0, 1.0),  # 'm'
     selected_beat=(0.0, 1.0, 0.0),  # 'g'
     rpeak_line=(0.0, 0.7, 0.0),  # [0 0.7 0]
+    fiducial_rpk=(0.0, 0.7, 0.0),  # [0 0.7 0] green R fiducial (Selected-Beat Viewer)
+    fiducial_toff=(1.0, 0.0, 0.0),  # 'r' red Toff fiducial
     quality_good=(0.3922, 0.8314, 0.0745),  # update_gui_quality.m
     quality_bad=(1.0, 0.0, 0.0),
     loop_qrs=(0.0, 0.0, 1.0),
@@ -149,7 +155,7 @@ LEAD_LABEL_FONT_PT = 14
 #: Combo padding must stay >=5 px: styling a combo switches it to the CSS box
 #: model (narrower than native Fusion), and <5 px clips values like "sym10".
 _COMPACT_QSS = """
-QPushButton { padding: 4px 8px; }
+QPushButton { padding: 2px 6px; }
 QComboBox { padding: 0px 5px; }
 QLineEdit { padding: 0px 3px; }
 QCheckBox { spacing: 3px; }

@@ -12,7 +12,16 @@ from __future__ import annotations
 from PySide6.QtWidgets import QComboBox
 
 from braveheart.gui.controller import Controller
-from braveheart.gui.panels import AnnotationPanel, LoadPanel, MedianPanel, RhythmPanel
+from braveheart.gui.panels import (
+    AnnotationPanel,
+    BeatEditor,
+    FigureBar,
+    LoadPanel,
+    MedianPanel,
+    RemovalPanel,
+    RhythmPanel,
+)
+from braveheart.gui.panels.figure_bar import GRID_OPTIONS
 
 
 def _items(combo: QComboBox) -> list[str]:
@@ -108,6 +117,81 @@ def test_annotation_panel_edit_defaults_and_stats(qapp: object) -> None:
     assert all(lbl.text() == "0" for lbl in panel.stat_labels.values())
 
 
+# -- Section 7: FigureBar ------------------------------------------------------
+
+
+def test_figure_bar_buttons_and_gridlines(qapp: object) -> None:
+    panel = FigureBar(Controller())
+    # Title stores "&&" (Qt mnemonic escape) but renders a single "&".
+    assert panel.title() == "View/Save ECGs && Figures"
+    assert panel.view_12lead_button.text() == "12L ECG"
+    assert panel.view_vcgloops_button.text() == "VCG Loops"
+    assert panel.normal_range_button.text() == "Normal Vals."
+    assert panel.view_xyz_button.text() == "X,Y,Z VCG"
+    assert panel.view_median_button.text() == "Med. Beats"
+    assert panel.polar_button.text() == "Polar SVG"
+    assert panel.summary_button.text() == "Summary"
+    # Gridlines dropdown: exact contents + default.
+    assert _items(panel.grid_combo) == GRID_OPTIONS
+    assert panel.grid_combo.currentText() == "All Grid"
+
+
+# -- Section 8: BeatEditor -----------------------------------------------------
+
+
+def test_beat_editor_list_and_viewer(qapp: object) -> None:
+    panel = BeatEditor(Controller())
+    assert panel.title() == "Annotated Beats"
+    assert "Qon" in panel.beat_list_header.text()
+    assert "Flag" in panel.beat_list_header.text()
+    assert panel.beat_list.count() == 0  # empty until D2
+    # Beat Selection: empty textbox + the three action buttons.
+    assert panel.beat_selection_edit.text() == ""
+    assert panel.update_beat_button.text() == "Update Beat"
+    assert panel.prev_button.text() == "Prev"
+    assert panel.next_button.text() == "Next"
+    assert panel.remove_beat_button.text() == "Remove Beat"
+    assert panel.add_beat_button.text() == "Add Beat"
+
+
+def test_beat_editor_shift_fiducial_block(qapp: object) -> None:
+    panel = BeatEditor(Controller())
+    assert panel.shift_edit.text() == ""
+    assert panel.shift_median_check.isChecked()  # Median defaults on
+    # Four named shift buttons + a -1/+1 pair under each.
+    assert panel.qon_shift_button.text() == "Qon"
+    assert panel.rpk_shift_button.text() == "Rpk"
+    assert panel.qoff_shift_button.text() == "Qoff"
+    assert panel.toff_shift_button.text() == "Toff"
+    for minus, plus in (
+        (panel.qon_minus_button, panel.qon_plus_button),
+        (panel.rpeak_minus_button, panel.rpeak_plus_button),
+        (panel.qoff_minus_button, panel.qoff_plus_button),
+        (panel.toff_minus_button, panel.toff_plus_button),
+    ):
+        assert minus.text() == "-1"
+        assert plus.text() == "+1"
+
+
+# -- Section 9: RemovalPanel ---------------------------------------------------
+
+
+def test_removal_panel_defaults(qapp: object) -> None:
+    panel = RemovalPanel(Controller())
+    # Threshold defaults (zscore=4, X-Corr=95, RMSE=0.1).
+    assert panel.cutoff_edit.text() == "4"
+    assert panel.xcorr_thresh_edit.text() == "95"
+    assert panel.rmse_thresh_edit.text() == "0.1"
+    # Both Auto checkboxes default checked.
+    assert panel.auto_outliers_check.isChecked()
+    assert panel.auto_pvc_check.isChecked()
+    # Radio pair is exclusive; "Remove PVCs" is the default selection.
+    assert panel.remove_pvcs_radio.isChecked()
+    assert not panel.remove_native_radio.isChecked()
+    assert panel.remove_pvcs_radio.text() == "Remove PVCs"
+    assert panel.remove_native_radio.text() == "Remove Native"
+
+
 # -- Sections 2 & 4: plot panels -----------------------------------------------
 
 
@@ -147,6 +231,9 @@ def test_panels_render_offscreen(qapp: object) -> None:
         AnnotationPanel(controller),
         RhythmPanel(controller),
         MedianPanel(controller),
+        FigureBar(controller),
+        BeatEditor(controller),
+        RemovalPanel(controller),
     ):
         panel.resize(400, 300)
         assert not panel.grab().isNull()

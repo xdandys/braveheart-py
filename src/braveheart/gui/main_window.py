@@ -3,10 +3,14 @@
 Stage A2 fills the left and center of the window with the real static layout of
 **Sections 1-4**: the top-left logo/Help/About/theme cluster, Section 2 (rhythm
 strip) and Section 4 (median beats) down the left column, and Section 1 (load bar)
-+ Section 3 (annotation controls) down the center column. Every control is present
-but **inert** — no analysis is wired. Sections 5-10 (center selector + right
-column) arrive in Stage A3; the right column and the space below Section 3 are
-placeholders until then.
++ Section 3 (annotation controls) down the center column. Stage A3a adds the **right
+column, Sections 7-9**: the figure-launch bar (Section 7), the annotated-beat editor
+(Section 8), and the outlier/PVC removal controls (Section 9). Every control is
+present but **inert** — no analysis is wired. The center selector + swappable stack
+(Sections 5-6) arrive in Stage A3b; that space below Section 3 is a placeholder until
+then. Section 10 (MATLAB's global figure toolbar) is intentionally dropped — chart
+pan/zoom/cursor comes from each matplotlib canvas (and pyqtgraph's native 3D rotate)
+in Phases B1/D1, matching Qt's one-toolbar-per-canvas model.
 
 The window owns a :class:`Controller` and reacts to its ``theme_changed`` signal
 by re-applying the Qt chrome palette, swapping the logo bitmap, and relabeling the
@@ -29,14 +33,23 @@ from PySide6.QtWidgets import (
 
 from braveheart.gui import resources
 from braveheart.gui.controller import Controller
-from braveheart.gui.panels import AnnotationPanel, LoadPanel, MedianPanel, RhythmPanel
+from braveheart.gui.panels import (
+    AnnotationPanel,
+    BeatEditor,
+    FigureBar,
+    LoadPanel,
+    MedianPanel,
+    RemovalPanel,
+    RhythmPanel,
+)
 from braveheart.gui.theme import Theme, apply_compact_chrome, apply_theme
 
 # Fixed, non-resizable client size — mirrors the non-resizable MATLAB GUI, sized
-# to fit a FullHD screen. Also a dev-time layout budget: a test asserts the
-# layout's content minimum fits inside it (kept in the tests, not here, because
-# minimumSizeHint varies with font metrics and must not gate a real launch). Bump
-# this — or relax the fixed-size policy — once the layout is finalised.
+# to fit a FullHD screen. HARD LIMIT: this must not grow. It is also a dev-time
+# layout budget — a test asserts the layout's content minimum fits inside it (kept
+# in the tests, not here, because minimumSizeHint varies with font metrics and must
+# not gate a real launch). If a new Section's controls don't fit, tighten the
+# layout; do not raise this.
 _FIXED_WINDOW_SIZE = QSize(1648, 1011)
 
 # Floor for the left column (rhythm + median). The panels' own minimumSizeHint is
@@ -65,11 +78,15 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"BRAVEHEART GUI v{version}")
         self.setWindowIcon(resources.app_icon())
 
-        # -- the four Section panels -------------------------------------------
+        # -- the Section panels ------------------------------------------------
         self.rhythm_panel = RhythmPanel(self.controller)
         self.median_panel = MedianPanel(self.controller)
         self.load_panel = LoadPanel(self.controller)
         self.annotation_panel = AnnotationPanel(self.controller)
+        # A3a: the right column (Sections 7-9).
+        self.figure_bar = FigureBar(self.controller)
+        self.beat_editor = BeatEditor(self.controller)
+        self.removal_panel = RemovalPanel(self.controller)
 
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()
@@ -81,13 +98,13 @@ class MainWindow(QMainWindow):
         center.addWidget(self.load_panel)
         center.addWidget(self.annotation_panel)
         center.addWidget(
-            self._placeholder("Sections 5–6 arrive in Stage A3"), stretch=1
+            self._placeholder("Sections 5–6 arrive in Stage A3b"), stretch=1
         )
 
         right = QVBoxLayout()
-        right.addWidget(
-            self._placeholder("Sections 7–10 arrive in Stage A3"), stretch=1
-        )
+        right.addWidget(self.figure_bar)
+        right.addWidget(self.beat_editor, stretch=1)  # tall; fills remaining height
+        right.addWidget(self.removal_panel)
 
         for col in (left, center, right):
             col.setSpacing(4)
@@ -107,6 +124,12 @@ class MainWindow(QMainWindow):
         # active font, so this self-adjusts to the platform's metrics.
         self.load_panel.setMinimumWidth(self.load_panel.sizeHint().width())
         self.annotation_panel.setMinimumWidth(self.annotation_panel.sizeHint().width())
+
+        # The right column's dense control panels under-report their minimum the same
+        # way (the beat list + plot placeholder report ~0), so pin them to sizeHint
+        # too. The widest of the three fixes the right column's horizontal budget.
+        for panel in (self.figure_bar, self.beat_editor, self.removal_panel):
+            panel.setMinimumWidth(panel.sizeHint().width())
 
         # Keep the left column comfortably wide regardless of the header size.
         self.rhythm_panel.setMinimumWidth(_LEFT_COLUMN_MIN_WIDTH)
