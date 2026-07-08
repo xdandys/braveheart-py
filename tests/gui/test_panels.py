@@ -15,13 +15,21 @@ from braveheart.gui.controller import Controller
 from braveheart.gui.panels import (
     AnnotationPanel,
     BeatEditor,
+    DisplaySelector,
     FigureBar,
+    InfoStack,
     LoadPanel,
     MedianPanel,
+    MorphologyPage,
     RemovalPanel,
     RhythmPanel,
+    SpeedPage,
+    VectorcardiogramPage,
 )
+from braveheart.gui.panels.display_selector import SELECTOR_BUTTONS
 from braveheart.gui.panels.figure_bar import GRID_OPTIONS
+from braveheart.gui.panels.morphology_page import MORPH_OPTIONS
+from braveheart.gui.panels.vcg_page import VIS_OPTIONS
 
 
 def _items(combo: QComboBox) -> list[str]:
@@ -221,6 +229,116 @@ def test_median_panel_structure(qapp: object) -> None:
         assert btn.text().endswith(("Stats", "Quality"))
 
 
+# -- Section 5: DisplaySelector ------------------------------------------------
+
+
+def test_display_selector_buttons(qapp: object) -> None:
+    sel = DisplaySelector(Controller())
+    # Six buttons, verbatim captions in visual left-to-right order.
+    captions = [c for c, _ in SELECTOR_BUTTONS]
+    assert captions == [
+        "Vectorcardiogram",
+        "VCG Calculations",
+        "Lead Morphology",
+        "VCG Morphology",
+        "VCG Speed",
+        "Utilities",
+    ]
+    assert set(sel.buttons) == set(captions)
+    # Vectorcardiogram (tab1) is the default active page.
+    assert sel.page_buttons["tab1"].isChecked()
+    # The five page buttons are checkable; Lead Morphology (a G4 pop-out) is not.
+    assert all(b.isCheckable() for b in sel.page_buttons.values())
+    assert not sel.lead_morph_button.isCheckable()
+    assert sel.lead_morph_button.text() == "Lead Morphology"
+
+
+def test_display_selector_emits_page_key(qapp: object) -> None:
+    sel = DisplaySelector(Controller())
+    emitted: list[str] = []
+    sel.page_selected.connect(emitted.append)
+    sel.buttons["VCG Speed"].click()  # tab3
+    assert emitted == ["tab3"]
+
+
+# -- Section 6: InfoStack ------------------------------------------------------
+
+
+def test_info_stack_pages_and_switching(qapp: object) -> None:
+    stack = InfoStack(Controller())
+    assert stack.count() == 5
+    assert set(stack.pages) == {"tab1", "tab2", "tab3", "tab4", "tab5"}
+    # Defaults to tab1 (Vectorcardiogram).
+    assert stack.currentWidget() is stack.vcg_page
+    # show_page is pure view navigation.
+    stack.show_page("tab5")
+    assert stack.currentWidget() is stack.morphology_page
+    stack.show_page("tab3")
+    assert stack.currentWidget() is stack.speed_page
+
+
+# -- Section 6.1: VectorcardiogramPage -----------------------------------------
+
+
+def test_vcg_page_controls(qapp: object) -> None:
+    page = VectorcardiogramPage(Controller())
+    # Six visualization-overlay checkboxes.
+    assert set(page.vis_checks) == set(VIS_OPTIONS)
+    assert page.full_vcg_button.text() == "Full VCG"
+    # View buttons (verbatim "L Sagital").
+    assert page.frontal_button.text() == "Frontal"
+    assert page.transverse_button.text() == "Transverse"
+    assert page.sagital_button.text() == "L Sagital"
+    assert page.orbit_camera_button.text() == "Show/Hide"
+    # The 6-button Move-Camera rotate pad.
+    assert set(page.rotate_buttons) == {"←", "→", "↑", "↓", "↶", "↷"}
+    assert page.animate_button.text() == "Animate"
+    assert page.step_edit.text() == "1"
+    assert page.refresh_button.text() == "Refresh"
+    assert page.detailed_cursor_check.text() == "Detailed Data Cursor"
+    # §3 chart-contract drops: no per-canvas Save / Pop-Out button on the page.
+    assert not hasattr(page, "save_button")
+    assert not hasattr(page, "pop_out_button")
+
+
+# -- Section 6.5: SpeedPage ----------------------------------------------------
+
+
+def test_speed_page_controls(qapp: object) -> None:
+    page = SpeedPage(Controller())
+    assert page.qon_blank_edit.text() == "0"
+    assert page.ton_blank_edit.text() == "0"
+    assert page.refresh_speed_button.text() == "Refresh"
+    assert page.graph_button.text() == "Graph"
+    assert page.accel_check.text() == "dV/dt"
+    assert page.legend_check.text() == "Legend"
+    # Three loop-speed boxes x (max + @time + median) = 9 readouts, all zeroed.
+    assert len(page.readouts) == 9
+    assert all(lbl.text() == "0" for lbl in page.readouts.values())
+    for tag in ("max_qrs_speed_txt", "med_t_speed_txt", "max_qrst_speed_time_txt"):
+        assert tag in page.readouts
+    # Dropped: Pop-Out button + Save checkbox (§3) and the dead Septal box.
+    assert not hasattr(page, "pop_out_button")
+    assert not hasattr(page, "septal_button")
+
+
+# -- Section 6.4: MorphologyPage -----------------------------------------------
+
+
+def test_morphology_page_controls(qapp: object) -> None:
+    page = MorphologyPage(Controller())
+    # 16 metric readouts across the four boxes, all "nan" until computed.
+    assert len(page.readouts) == 16
+    assert all(lbl.text() == "nan" for lbl in page.readouts.values())
+    for tag in ("qrsloop_rmse_txt", "TMD_txt", "TCRT_angle_txt", "tloop_perimeter_txt"):
+        assert tag in page.readouts
+    assert set(page.option_checks) == set(MORPH_OPTIONS)
+    assert page.view_qrs_loop_button.text() == "View QRS Loop"
+    assert page.view_t_loop_button.text() == "View T Loop"
+    # Dropped: Pop-Out button (§3 chart-contract).
+    assert not hasattr(page, "pop_out_button")
+
+
 # -- every panel renders offscreen ---------------------------------------------
 
 
@@ -234,6 +352,11 @@ def test_panels_render_offscreen(qapp: object) -> None:
         FigureBar(controller),
         BeatEditor(controller),
         RemovalPanel(controller),
+        DisplaySelector(controller),
+        InfoStack(controller),
+        VectorcardiogramPage(controller),
+        SpeedPage(controller),
+        MorphologyPage(controller),
     ):
         panel.resize(400, 300)
         assert not panel.grab().isNull()

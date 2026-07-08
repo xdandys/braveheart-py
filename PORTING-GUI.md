@@ -367,22 +367,17 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   `tab4` Utilities = 80 nodes / 12 sub-panels dominate; `tab1`/`tab3`/`tab5` (~45–49
   nodes each) are the lighter, structurally-alike plot pages.
 
-- **A3b-1 — Selector + stack scaffold + the three plot-shell pages.**
-  **Scope:** `display_selector.py` (six-button Section-5 row; Lead-Morphology button
-  inert) + `info_stack.py` (`QStackedWidget` + inert page switching) + the three
-  structurally-alike plot-hosting pages (each = plot placeholder + readout panels +
-  option controls, all inert): **6.1 Vectorcardiogram** (`tab1` — 3D-loop placeholder
-  + Propagation/Speed/Legend/Vectors/Axes-at-Origin/Square-Axes checkboxes +
-  Frontal/Transverse/Sagital view buttons + 6-button rotate pad + Animate/Step +
-  Save), **6.5 VCG Speed** (`tab3` — speed-graph placeholder + Max/Median QRS/T/QRST
-  readout panels + Qon/Ton blanking textboxes + Graph/dV-dt/Legend/Pop-Out), **6.4
-  VCG Morphology** (`tab5` — plane placeholder + planar-RMSE/residual, dihedral/TCRT,
-  roundness/area/perimeter, TMD/TWR readout panels + View QRS/T Loop +
-  Legend/Square-Axes/Show-Basis). Maps to Phase E's shells.
-  **Builds on:** A3a.
-  **Eye-test:** the six selector buttons switch the center panel; these three pages'
-  controls match the MATLAB Section-6 screenshots; all inert. *If the session runs
-  hot, peel VCG Morphology or Speed into a 4th sub-stage.*
+- **A3b-1 — Selector + stack scaffold + the three plot-shell pages. ✅ DONE 2026-07-08.**
+  `display_selector.py` (Section 5), `info_stack.py` (Section 6, 5-page stack; tab2/tab4
+  are labelled placeholders until A3b-2/3), and the three plot pages `vcg_page.py` (tab1),
+  `speed_page.py` (tab3), `morphology_page.py` (tab5). Inventory authoritative from
+  `braveheart_gui.fig`. Scope corrections folded in (see §9 change log): §3 Save/Pop-Out
+  buttons dropped per-page, `face_axis` inset + View/Hide deferred to H4, the dead
+  Septal-Activation box omitted. Page switching is wired (view-only); the five page buttons
+  share an exclusive check group (active-page indicator — MATLAB had none). New `_widgets.py`
+  factory `labeled_value`. 481 tests green. Maps to Phase E's shells; E1/E3/E4 swap the
+  `plot_placeholder`s for real canvases and fill the readout dicts (`self.readouts`, keyed
+  by the MATLAB `*_txt` tags).
 
 - **A3b-2 — VCG Calculations page (6.2, `tab2`).**
   **Scope:** the ~90-value measurement grid — 12 grouped sub-panels of paired
@@ -667,7 +662,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | A1 | app skeleton, theme, resources, view-model | lib | eye + unit |
 | A2 | static layout, Sections 1–4 (inert) | A1 | eye |
 | A3a | static layout, Sections 7–9 (right column, inert) ✅ | A2 | eye |
-| A3b-1 | static layout: selector + stack scaffold + 3 plot-shell pages (6.1/6.5/6.4, inert) | A3a | eye |
+| A3b-1 | static layout: selector + stack scaffold + 3 plot-shell pages (6.1/6.5/6.4, inert) ✅ | A3a | eye |
 | A3b-2 | static layout: VCG Calculations page (6.2, ~90 values, inert) | A3b-1 | eye |
 | A3b-3 | static layout: Utilities page (6.6, inert) | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip | A2 | eye + auto |
@@ -707,6 +702,21 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **A3b-1 — DONE (2026-07-08).** Center selector (Section 5) + swappable stack (Section 6)
+  scaffold + the three plot-shell pages: `panels/display_selector.py`, `info_stack.py`,
+  `vcg_page.py` (tab1), `speed_page.py` (tab3), `morphology_page.py` (tab5). Inventory
+  authoritative from `braveheart_gui.fig`; the pages carry ~2× the brief's control list, so
+  three scope corrections were decided with the user and applied: **(1)** every per-canvas
+  `Save`/`Pop Out` button/checkbox dropped (the §3 chart contract — same call A3a made for
+  §7); **(2)** the `face_axis` body-orientation inset + its View/Hide toggle deferred to H4
+  (§3); **(3)** the **Septal Activation** box omitted — dead in MATLAB 1.8.1 (empty callback,
+  commented-out `aps.septumwindow`) with no port compute path. tab1's native-redundant nav
+  (Move-Camera rotate pad, Orbit Camera, Refresh, Detailed Data Cursor) kept inert for a 1:1
+  eye-test. Page switching wired (view-only); five page buttons share an exclusive check
+  group as an active-page indicator (MATLAB had none). tab2/tab4 are labelled placeholders
+  until A3b-2/3. New `_widgets.py` factory `labeled_value` (the ~22 readout rows). Window
+  budget held (1648×1011): `vcg_page`'s control strip split to two rows to keep the center
+  column at the prior 741 px width. 481 tests green.
 - **Chart-interaction contract added (2026-07-08, planning).** §3 codifies the
   uniform per-canvas Save-.png / Pop-Out / pan-zoom behavior (+ native 3D
   drag-rotate) replacing MATLAB's Save/Pop-Out buttons + global toolbar (Section 10).

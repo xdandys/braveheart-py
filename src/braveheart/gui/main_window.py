@@ -36,7 +36,9 @@ from braveheart.gui.controller import Controller
 from braveheart.gui.panels import (
     AnnotationPanel,
     BeatEditor,
+    DisplaySelector,
     FigureBar,
+    InfoStack,
     LoadPanel,
     MedianPanel,
     RemovalPanel,
@@ -87,6 +89,10 @@ class MainWindow(QMainWindow):
         self.figure_bar = FigureBar(self.controller)
         self.beat_editor = BeatEditor(self.controller)
         self.removal_panel = RemovalPanel(self.controller)
+        # A3b-1: the center selector (Section 5) + swappable stack (Section 6).
+        self.display_selector = DisplaySelector(self.controller)
+        self.info_stack = InfoStack(self.controller)
+        self.display_selector.page_selected.connect(self.info_stack.show_page)
 
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()
@@ -97,9 +103,8 @@ class MainWindow(QMainWindow):
         center = QVBoxLayout()
         center.addWidget(self.load_panel)
         center.addWidget(self.annotation_panel)
-        center.addWidget(
-            self._placeholder("Sections 5–6 arrive in Stage A3b"), stretch=1
-        )
+        center.addWidget(self.display_selector)
+        center.addWidget(self.info_stack, stretch=1)
 
         right = QVBoxLayout()
         right.addWidget(self.figure_bar)
@@ -180,13 +185,6 @@ class MainWindow(QMainWindow):
         header.addStretch(1)
         header.addLayout(buttons)
         return header
-
-    @staticmethod
-    def _placeholder(text: str) -> QLabel:
-        label = QLabel(text)
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label.setStyleSheet("color: palette(mid); font-size: 12px;")
-        return label
 
     # -- theming ---------------------------------------------------------------
 

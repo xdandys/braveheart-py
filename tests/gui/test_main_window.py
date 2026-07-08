@@ -51,6 +51,17 @@ def test_sections_7_to_9_present(qapp: object) -> None:
     assert w.removal_panel.remove_pvcs_button.text() == "Remove PVCs"
 
 
+def test_sections_5_to_6_present(qapp: object) -> None:
+    # A3b-1 assembles the center selector (Section 5) + swappable stack (Section 6).
+    w = MainWindow()
+    assert w.display_selector.buttons["Vectorcardiogram"].text() == "Vectorcardiogram"
+    assert w.info_stack.count() == 5
+    # The selector drives the stack: choosing a page switches the center panel.
+    assert w.info_stack.currentWidget() is w.info_stack.vcg_page  # default tab1
+    w.display_selector.buttons["VCG Morphology"].click()  # tab5
+    assert w.info_stack.currentWidget() is w.info_stack.morphology_page
+
+
 def test_window_is_fixed_size(qapp: object) -> None:
     # The window is pinned non-resizable at the MATLAB-like budget (min == max).
     w = MainWindow()

@@ -10,18 +10,28 @@ from __future__ import annotations
 
 from braveheart.gui.panels.annotation_panel import AnnotationPanel
 from braveheart.gui.panels.beat_editor import BeatEditor
+from braveheart.gui.panels.display_selector import DisplaySelector
 from braveheart.gui.panels.figure_bar import FigureBar
+from braveheart.gui.panels.info_stack import InfoStack
 from braveheart.gui.panels.load_panel import LoadPanel
 from braveheart.gui.panels.median_panel import MedianPanel
+from braveheart.gui.panels.morphology_page import MorphologyPage
 from braveheart.gui.panels.removal_panel import RemovalPanel
 from braveheart.gui.panels.rhythm_panel import RhythmPanel
+from braveheart.gui.panels.speed_page import SpeedPage
+from braveheart.gui.panels.vcg_page import VectorcardiogramPage
 
 __all__ = [
     "AnnotationPanel",
     "BeatEditor",
+    "DisplaySelector",
     "FigureBar",
+    "InfoStack",
     "LoadPanel",
     "MedianPanel",
+    "MorphologyPage",
     "RemovalPanel",
     "RhythmPanel",
+    "SpeedPage",
+    "VectorcardiogramPage",
 ]

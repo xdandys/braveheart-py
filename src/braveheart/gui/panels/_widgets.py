@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QSizePolicy,
@@ -197,6 +198,30 @@ def lead_label(name: str, *, show_xcorr: bool = False) -> tuple[QWidget, QLabel 
     # Shared width so both panels' chart columns line up.
     block.setFixedWidth(LEAD_LABEL_COL_WIDTH)
     return block, xcorr_value
+
+
+def labeled_value(caption: str, value: str = "0") -> tuple[QWidget, QLabel]:
+    """A ``caption   value`` readout row; returns ``(row, value_label)``.
+
+    The caption sits left, the value right-aligned across a stretch — the layout the
+    VCG-Speed and VCG-Morphology readout panels repeat ~22 times. Both are tiny. The
+    value label is returned (not stashed) so the page can register it in its own
+    ``readouts`` dict for a later phase (D3/E) to fill — the same "return the
+    fillable label" idiom as :func:`lead_label` and ``AnnotationPanel.stat_labels``.
+    Inert here.
+    """
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(4)
+    caption_label = tiny(QLabel(caption))
+    value_label = tiny(QLabel(value))
+    right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+    value_label.setAlignment(right)
+    layout.addWidget(caption_label)
+    layout.addStretch(1)
+    layout.addWidget(value_label)
+    return row, value_label
 
 
 def plot_placeholder(min_height: int = LEAD_PLOT_MIN_HEIGHT) -> QFrame:
