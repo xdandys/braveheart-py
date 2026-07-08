@@ -140,6 +140,24 @@ gui/
     batch.py  convert.py  ecg_split.py
 ```
 
+**Chart interaction contract.** Every embedded matplotlib canvas derives from
+`mpl_canvas.py` and exposes the same three interactions uniformly, so **no chart
+carries its own Save/Pop-Out button and there is no global toolbar**:
+
+- **Right-click → Save as .png** — 600-DPI, light→white swap (`save_png.py`,
+  = `save_fig_from_button.m`); default filename = the figure's canonical export
+  name. *This is the only Save mechanism* — it replaces every explicit "Save"
+  button/checkbox in the MATLAB GUI.
+- **Right-click → Pop Out** — reopens the same figure in a resizable standalone
+  window (which carries the same menu). Replaces every explicit "Pop Out" button.
+- **Mouse pan/zoom** — scroll-wheel zoom + drag-pan (with a modifier key where an
+  axis needs disambiguating). Replaces the global figure toolbar (Section 10,
+  dropped, below).
+
+The pyqtgraph 3D views (`vcg_loop_gl.py`, `vcg_morph_gl.py`, `animated_vcg.py`)
+offer the same three — Save/Pop-Out via their right-click menu, plus native
+drag-**rotate** — so the contract is uniform across 2D and 3D.
+
 **Explicitly NOT ported** (MATLAB-GUIDE artifacts; Qt does them natively):
 
 - `darkmode.m` (~400-line `findobj` per-widget recolor loop) + `check_darkmode.m`
@@ -157,10 +175,10 @@ gui/
   to the animation stage, and replaceable by a simple axis triad.
 - **Section 10 — the global figure toolbar** (`uitoolbar1`: Pan / Rotate 3D /
   Data-cursor / Zoom-in / Zoom-out / Print). MATLAB's *one toolbar over one figure*
-  fights Qt/matplotlib's *one toolbar per canvas*. The 2D main-window charts get
-  pan/zoom + `mplcursors` data-cursor per canvas (B1/D1); the 3D loop rotates
-  natively in pyqtgraph + has its own view buttons; Print is low-value and Save is
-  per-figure. So Section 10 is not ported as a standalone toolbar (decided in A3a).
+  fights Qt/matplotlib's *one toolbar per canvas*. Pan/zoom/rotate/save/pop-out are
+  instead per-canvas via the chart-interaction contract above (+ `mplcursors`
+  data-cursor, B1/D1); Print is low-value. So Section 10 is not ported as a
+  standalone toolbar (decided in A3a).
 
 ---
 
@@ -466,21 +484,20 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   **Eye-test:** loop shape + orientation match the MATLAB Vectorcardiogram
   screenshot; rotates smoothly.
 
-- **E2 — VCG loop options + pop-out + save.**
+- **E2 — VCG loop overlay options.**
   **Scope:** the checkbox-driven overlays — Propagation (green/yellow start dots),
   Vectors (peak solid + area dotted, QRS blue / T red / SVG green), Speed
-  (jet-colored segments + colorbar), Legend, Axes-at-Origin; Pop Out; Save .png
-  via the shared `save_png.py` helper (`dpi=600`, light→white swap =
-  `save_fig_from_button.m`).
+  (jet-colored segments + colorbar), Legend, Axes-at-Origin. (Pop-Out + Save .png
+  come from the §3 chart-interaction contract, not per-view buttons.)
   **Builds on:** E1.
-  **Eye-test:** each checkbox adds the correct overlay matching MATLAB; Save
-  writes a 600-DPI PNG.
+  **Eye-test:** each checkbox adds the correct overlay matching MATLAB; right-click
+  → Save writes a 600-DPI PNG.
 
 - **E3 — VCG Speed graph.**
   **Scope:** `speed_graph.py` dual-axis (= `speed_graph_gui.m`): VM (left) + speed
   (right, red), color-coded Q/S/Tend verticals (Qon=0 ms), fastest-segment
   diamonds (QRS black / T green), dV/dt acceleration overlay + orange/purple
-  markers, gray blanking bands, 50 ms ticks; in-panel + pop-out + Save.
+  markers, gray blanking bands, 50 ms ticks. (Pop-Out + Save via the §3 contract.)
   **Builds on:** D1.
   **Eye-test:** matches MATLAB Speed figure; dV/dt toggle adds acceleration;
   editing blanking textboxes shifts the gray bands.
@@ -549,17 +566,18 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 ### Phase G — Secondary figures & reporting
 
 - **G1 — Section-7 viewers + Save-PNG helper.**
-  **Scope:** finalize `save_png.py`; wire 12-Lead ECG, X,Y,Z VCG, Median Beats
-  figures + gridlines dropdown (All/Maj/Min/None); each in its own window with
-  Save .png.
+  **Scope:** finalize `save_png.py` (the §3 contract's Save backend); wire 12-Lead
+  ECG, X,Y,Z VCG, Median Beats figures + gridlines dropdown (All/Maj/Min/None).
+  Each opens in its own window; Save/Pop-Out come from the contract.
   **Builds on:** B1, D1.
-  **Eye-test:** each figure matches MATLAB; Save writes a 600-DPI PNG; gridlines
-  dropdown changes the grid.
+  **Eye-test:** each figure matches MATLAB; right-click → Save writes a 600-DPI PNG;
+  gridlines dropdown changes the grid.
 
 - **G2 — Summary figure (main report).**
   **Scope:** `summary.py` (= `summary_figure.m`): 7-row layout — median VCG beat +
   Qon/Qoff/Tend markers + ±0.05 mV lines + text block (X/Y/Z corr, Prob, QRS, QT),
-  then X/Y/Z/VM rhythm strips with R-peaks + PVC/Out labels; Save `<name>.png`.
+  then X/Y/Z/VM rhythm strips with R-peaks + PVC/Out labels. (Save via §3 contract,
+  default name `<name>.png`.)
   **Builds on:** D2, F4 (uses accumulated PVC/outlier locations).
   **Eye-test:** matches MATLAB summary. **Auto:** the text-block numbers equal the
   CLI output (highest parity risk of the figures).
@@ -648,7 +666,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | D2 | beat list + fiducial overlays + quality panels | D1 | eye + auto |
 | D3 | VCG Calculations table (~90 values + arrows) | D1,C2 | **auto** |
 | E1 | static 3D VCG loop | D1 | eye |
-| E2 | loop options + pop-out + save | E1 | eye |
+| E2 | loop overlay options | E1 | eye |
 | E3 | speed graph | D1 | eye |
 | E4 | VCG morphology plane | E1 | eye |
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
@@ -673,6 +691,13 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 ---
 
 ## 9. Change log
+
+- **Chart-interaction contract added (2026-07-08, planning).** Codified in §3 the
+  uniform per-canvas behavior — right-click **Save as .png** (600-DPI) + **Pop Out**,
+  mouse **pan/zoom** (+ native 3D drag-rotate) — that replaces MATLAB's explicit
+  Save/Pop-Out buttons and the global figure toolbar (Section 10). Consolidated the
+  scattered per-stage "Save .png / pop-out" scope notes (E2/E3/G1/G2) to defer to it
+  and trimmed the §3 Section-10 bullet. No code change.
 
 - **A3a — DONE (2026-07-07).** Static layout, right column (Sections 7–9), all inert.
   - New panels in `src/braveheart/gui/panels/`: `figure_bar.py` (**FigureBar**,
