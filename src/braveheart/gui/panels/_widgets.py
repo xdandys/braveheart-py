@@ -262,7 +262,7 @@ def value_grid(
                 continue
             tag, caption, value = cell
             caption_label = set_bold(tiny(QLabel(caption)))
-            value_label = set_bold(tiny(QLabel(value)))
+            value_label = tiny(QLabel(value))
             value_label.setAlignment(right)
             grid.addWidget(caption_label, r, 2 * i)
             grid.addWidget(value_label, r, 2 * i + 1)

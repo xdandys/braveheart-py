@@ -1,22 +1,30 @@
 """Section 6.1 — the **Vectorcardiogram** page (``tab1`` of the center stack).
 
 Stage A3b-1 is the static shell: a 3D VCG-loop plot placeholder with its surrounding
-option boxes — Visualization Options (overlay checkboxes + Full VCG), Views, Orbit
-Camera, the Move-Camera rotate pad, Animation — plus the loose Refresh button and
-Detailed-Data-Cursor checkbox. All inert; the real pyqtgraph GL loop + overlays land in
-Phase E1/E2.
+option boxes — Visualization Options (overlay checkboxes + Full VCG), the Move-Camera
+rotate pad, Animation, Views — plus a ``Display`` box (Show-body toggle over a bold
+Refresh) next to Views. All inert; the real pyqtgraph GL loop + overlays land in Phase
+E1/E2, and the Show-body toggle drives the body-orientation inset in H4.
 
-Two controls the ``braveheart_gui.fig`` panel carries are intentionally **not** here:
-the per-canvas ``Save``/``Pop Out`` buttons (the ``PORTING-GUI.md`` §3 chart-interaction
-contract makes those the canvas right-click menu) and the ``face_axis`` body-orientation
-inset + its View/Hide toggle (§3 defers those to H4). Everything else mirrors the
-``.fig``.
+Controls dropped because native mouse / right-click replaces them (``PORTING-GUI.md``
+§3 chart-interaction contract):
+
+- the ``Orbit Camera`` ``Show/Hide`` button — it only toggled MATLAB's figure toolbar
+  for rotate/pan/zoom, which we do with mouse drag + wheel;
+- the per-canvas ``Save``/``Pop Out`` buttons — now the canvas right-click menu.
+
+Also absent: the ``.fig``'s hidden/disabled ``custom_dcm_checkbox`` ("Detailed Data
+Cursor", ``Visible='off'``/``Enable='off'`` — a dead control, like the dropped
+Septal-Activation box). The ``face_axis`` body-orientation inset itself is still
+deferred to H4 (§3), but its Show-body toggle is surfaced here now (inert). Everything
+else mirrors the ``.fig``.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QGridLayout,
@@ -29,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui.panels._widgets import (
+    LOAD_BUTTON_HEIGHT,
     numeric_edit,
     plot_placeholder,
     set_bold,
@@ -47,6 +56,9 @@ VIS_OPTIONS = [
     "Square Axes",
     "Legend",
 ]
+
+#: On by default in braveheart_gui.fig (Value=1); Propagation + Speed default off.
+_VIS_OPTIONS_CHECKED = {"Vectors", "Axes at Origin", "Square Axes", "Legend"}
 
 #: Move-Camera rotate-pad glyphs (uipanel95). Column-major: L/R, roll ccw/cw, up/down —
 #: the 3-column x 2-row pad MATLAB draws. Kept verbatim (native drag-rotate lands in E1;
@@ -69,19 +81,16 @@ class VectorcardiogramPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # Two control rows, then the loop plot filling the rest. The loose
-        # Refresh + Detailed-Data-Cursor sit on their own row so the option-box row
-        # stays inside the fixed center-column width budget (the page has ample height
-        # headroom but not width).
+        # One control row, then the loop plot filling the rest.
         top = QHBoxLayout()
         top.setSpacing(4)
         top.addWidget(self._build_visualization_options())
-        top.addWidget(self._build_views())
-        top.addWidget(self._build_camera_column())
         top.addWidget(self._build_animation())
+        top.addWidget(self._build_move_camera())
+        top.addWidget(self._build_views())
+        top.addWidget(self._build_actions(), 0, Qt.AlignmentFlag.AlignBottom)
         top.addStretch(1)
         layout.addLayout(top)
-        layout.addLayout(self._build_loose_controls())
 
         self.plot_area = plot_placeholder(min_height=150)  # real GL loop in E1
         layout.addWidget(self.plot_area, stretch=1)
@@ -99,11 +108,13 @@ class VectorcardiogramPage(QWidget):
         self.vis_checks: dict[str, QCheckBox] = {}
         for i, label in enumerate(VIS_OPTIONS):
             check = QCheckBox(label)
+            check.setChecked(label in _VIS_OPTIONS_CHECKED)
             self.vis_checks[label] = check
             grid.addWidget(check, i % 2, i // 2)  # two rows, filling column by column
         self.full_vcg_button = QPushButton("Full VCG")
+        self.full_vcg_button.setMinimumHeight(LOAD_BUTTON_HEIGHT)  # taller, like Load
         grid.addWidget(self.full_vcg_button, 0, 3, 2, 1)
-        return tiny_title(set_bold(box))
+        return tiny_title(box)
 
     # -- Views -----------------------------------------------------------------
 
@@ -118,26 +129,9 @@ class VectorcardiogramPage(QWidget):
         self.sagital_button = QPushButton("L Sagital")
         for b in (self.frontal_button, self.transverse_button, self.sagital_button):
             layout.addWidget(b)
-        return tiny_title(set_bold(box))
+        return tiny_title(box)
 
-    # -- Orbit + Move Camera ---------------------------------------------------
-
-    def _build_camera_column(self) -> QWidget:
-        holder = QWidget()
-        layout = QVBoxLayout(holder)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-        layout.addWidget(self._build_orbit_camera())
-        layout.addWidget(self._build_move_camera())
-        return holder
-
-    def _build_orbit_camera(self) -> QGroupBox:
-        box = QGroupBox("Orbit Camera")
-        layout = QHBoxLayout(box)
-        layout.setContentsMargins(6, 2, 6, 4)
-        self.orbit_camera_button = QPushButton("Show/Hide")
-        layout.addWidget(self.orbit_camera_button)
-        return tiny_title(set_bold(box))
+    # -- Move Camera -----------------------------------------------------------
 
     def _build_move_camera(self) -> QGroupBox:
         box = QGroupBox("Move Camera")
@@ -153,7 +147,7 @@ class VectorcardiogramPage(QWidget):
                 button.setMaximumWidth(26)
                 self.rotate_buttons[glyph] = button
                 grid.addWidget(button, row, col)
-        return tiny_title(set_bold(box))
+        return tiny_title(box)
 
     # -- Animation -------------------------------------------------------------
 
@@ -170,19 +164,28 @@ class VectorcardiogramPage(QWidget):
         self.step_edit = numeric_edit("1", width=30)
         step_row.addWidget(self.step_edit)
         layout.addLayout(step_row)
-        return tiny_title(set_bold(box))
+        return tiny_title(box)
 
-    # -- loose Refresh + Detailed Data Cursor ----------------------------------
+    # -- Display: Show-body toggle + Refresh -----------------------------------
 
-    def _build_loose_controls(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(6)
+    def _build_actions(self) -> QGroupBox:
+        """The Show-body toggle stacked above a bold Refresh, in a ``Display`` box.
+
+        Show body toggles the 3D body-orientation inset (the ``face_axis``; wired in H4)
+        — a checkable button, off by default to match the original's ``face_flag = 0``.
+        Refresh redraws the loop (E1); both inert here. The box is bottom-aligned in
+        the row (see ``__init__``) so it sits flush with the taller boxes.
+        """
+        box = QGroupBox("Display")
+        col = QVBoxLayout(box)
+        col.setContentsMargins(6, 2, 6, 4)
+        col.setSpacing(2)
+        self.show_body_button = QPushButton("Show body")
+        self.show_body_button.setCheckable(True)
         self.refresh_button = QPushButton("Refresh")
-        self.detailed_cursor_check = QCheckBox("Detailed Data Cursor")
-        row.addWidget(self.refresh_button)
-        row.addWidget(self.detailed_cursor_check)
-        row.addStretch(1)
-        return row
+        col.addWidget(self.show_body_button)
+        col.addWidget(set_bold(self.refresh_button))
+        return tiny_title(box)
 
 
 __all__ = ["VectorcardiogramPage", "VIS_OPTIONS"]

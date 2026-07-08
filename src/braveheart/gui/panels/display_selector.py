@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
+from braveheart.gui.panels._widgets import set_bold
 
 #: The six selector buttons in **visual left-to-right order** (braveheart_gui.fig). Each
 #: is ``(caption, page_key)``; ``page_key`` is ``None`` for Lead Morphology (a G4
@@ -62,7 +63,7 @@ class DisplaySelector(QWidget):
         #: {page_key: button} for the five page buttons (no Lead Morphology).
         self.page_buttons: dict[str, QPushButton] = {}
         for caption, key in SELECTOR_BUTTONS:
-            button = QPushButton(caption)
+            button = set_bold(QPushButton(caption))
             self.buttons[caption] = button
             row.addWidget(button)
             if key is None:

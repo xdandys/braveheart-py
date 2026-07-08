@@ -27,7 +27,6 @@ from PySide6.QtWidgets import (
 from braveheart.gui.panels._widgets import (
     plot_placeholder,
     recolor_labels,
-    set_bold,
     tiny_title,
     value_grid,
 )
@@ -81,6 +80,9 @@ READOUT_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
 
 #: Options checkboxes (uipanel129).
 MORPH_OPTIONS = ["Legend", "Square Axes", "Show Basis"]
+
+#: Checkboxes on by default in braveheart_gui.fig (Value=1); Square Axes defaults off.
+_MORPH_OPTIONS_CHECKED = {"Legend", "Show Basis"}
 
 
 class MorphologyPage(QWidget):
@@ -158,9 +160,10 @@ class MorphologyPage(QWidget):
         self.option_checks: dict[str, QCheckBox] = {}
         for label in MORPH_OPTIONS:
             check = QCheckBox(label)
+            check.setChecked(label in _MORPH_OPTIONS_CHECKED)
             self.option_checks[label] = check
             opt_layout.addWidget(check)
-        row.addWidget(tiny_title(set_bold(options)))
+        row.addWidget(tiny_title(options))
         row.addStretch(1)
         return holder
 

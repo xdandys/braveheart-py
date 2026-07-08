@@ -284,18 +284,31 @@ def test_vcg_page_controls(qapp: object) -> None:
     page = VectorcardiogramPage(Controller())
     # Six visualization-overlay checkboxes.
     assert set(page.vis_checks) == set(VIS_OPTIONS)
+    # fig defaults: Vectors/Axes at Origin/Square Axes/Legend on, rest off.
+    for on in ("Vectors", "Axes at Origin", "Square Axes", "Legend"):
+        assert page.vis_checks[on].isChecked()
+    for off in ("Propagation", "Speed"):
+        assert not page.vis_checks[off].isChecked()
     assert page.full_vcg_button.text() == "Full VCG"
     # View buttons (verbatim "L Sagital").
     assert page.frontal_button.text() == "Frontal"
     assert page.transverse_button.text() == "Transverse"
     assert page.sagital_button.text() == "L Sagital"
-    assert page.orbit_camera_button.text() == "Show/Hide"
+    # Dropped: Orbit Camera Show/Hide (only toggled MATLAB's toolbar; §3 native mouse).
+    assert not hasattr(page, "orbit_camera_button")
     # The 6-button Move-Camera rotate pad.
     assert set(page.rotate_buttons) == {"←", "→", "↑", "↓", "↶", "↷"}
     assert page.animate_button.text() == "Animate"
     assert page.step_edit.text() == "1"
+    # Display box: Show-body toggle over a bold Refresh, next to Views.
     assert page.refresh_button.text() == "Refresh"
-    assert page.detailed_cursor_check.text() == "Detailed Data Cursor"
+    assert page.refresh_button.font().bold()
+    assert page.show_body_button.text() == "Show body"
+    # Show body is a toggle, off by default (original face_flag = 0).
+    assert page.show_body_button.isCheckable()
+    assert not page.show_body_button.isChecked()
+    # Dropped: the .fig's hidden/disabled custom_dcm_checkbox ("Detailed Data Cursor").
+    assert not hasattr(page, "detailed_cursor_check")
     # §3 chart-contract drops: no per-canvas Save / Pop-Out button on the page.
     assert not hasattr(page, "save_button")
     assert not hasattr(page, "pop_out_button")
@@ -333,6 +346,10 @@ def test_morphology_page_controls(qapp: object) -> None:
     for tag in ("qrsloop_rmse_txt", "TMD_txt", "TCRT_angle_txt", "tloop_perimeter_txt"):
         assert tag in page.readouts
     assert set(page.option_checks) == set(MORPH_OPTIONS)
+    # braveheart_gui.fig defaults: Legend + Show Basis on, Square Axes off.
+    assert page.option_checks["Legend"].isChecked()
+    assert page.option_checks["Show Basis"].isChecked()
+    assert not page.option_checks["Square Axes"].isChecked()
     assert page.view_qrs_loop_button.text() == "View QRS Loop"
     assert page.view_t_loop_button.text() == "View T Loop"
     # Dropped: Pop-Out button (§3 chart-contract).
