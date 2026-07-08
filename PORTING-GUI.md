@@ -127,7 +127,7 @@ gui/
     annotation_panel.py       # Section 3
     median_panel.py           # Section 4
     display_selector.py       # Section 5
-    info_stack.py             # Section 6 (QStackedWidget) + its 6 pages
+    info_stack.py             # Section 6 (QStackedWidget) + its 5 pages
     figure_bar.py             # Section 7
     beat_editor.py            # Section 8
     removal_panel.py          # Section 9
@@ -237,6 +237,13 @@ Morphology (loop metrics + View QRS/T Loop plane figures), 6.5 VCG Speed
 converter, module flags, GPU/CPU, demographics, Safe Mode / Highlight / Error
 Logging, info buttons).
 
+> **Selector vs. stack (from the authoritative `braveheart_gui.fig`):** Section 5
+> is a row of **six** buttons, but only **five** drive a center-panel page
+> (`tab1`–`tab5`). The sixth, **Lead Morphology** (`lead_morph_button`), opens a
+> **pop-out figure** (`view_lead_morph_fig.m`), *not* a stacked page — so the center
+> `QStackedWidget` holds **5 pages**, and Lead Morphology's figure is built in **G4**.
+> The 6.x numbering above is logical page labeling; 6.3 is the pop-out.
+
 **State gate:** Sections 4, 6.x, 8, and most Section-7 figures are **empty until
 Calculate runs**. Load only fills Sections 1–2 + signal info.
 
@@ -340,8 +347,9 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   independent (each replaces its own `main_window.py` placeholder). **A3a runs first**
   so Section 8 (the most width-constrained region) pins the three-column budget
   against the fixed 1648 px window before the width-flexible center stack fills the
-  rest. If A3b's stack runs hot mid-session, peel a page into its own sub-stage
-  rather than rushing the eye-test.
+  rest. A3b is itself **split into three sub-stages (A3b-1/2/3)** — the center stack
+  carries ~230 controls across 40 sub-panels (more raw inventory than A2 or A3a), and
+  two pages (VCG Calculations, Utilities) each rival a full session; see below.
 
 - **A3a — Static layout, right column (Sections 7–9). ✅ DONE 2026-07-07.**
   `figure_bar.py` (§7 figure buttons + gridlines, no Save-.png buttons),
@@ -349,21 +357,55 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   `removal_panel.py` (§9 outlier/PVC removal). Section 10 dropped. See §9 change log
   and §3 for the two `.fig` corrections (no §7 Save buttons; §10 dropped).
 
-- **A3b — Static layout, center selector + swappable panel (Sections 5–6).**
-  **Scope:** Section 5 selector row of six buttons (`display_selector.py`) driving
-  a Section 6 `QStackedWidget` (`info_stack.py`) with six empty labeled pages the
-  buttons switch between, each laid out static/inert: **6.1 Vectorcardiogram**
-  (3D-loop placeholder + option checkboxes + view buttons + Animate + Save),
-  **6.2 VCG Calculations** (the ~90-value measurement table, zero-filled, + export
-  controls), **6.3 Lead Morphology** (16-lead R/S/T table + pop-out), **6.4 VCG
-  Morphology** (loop-metric readouts + View QRS/T Loop buttons), **6.5 VCG Speed**
-  (blanking textboxes + speed-graph placeholder + pop-out), **6.6 Utilities**
-  (angle converter, module flags, GPU/CPU, demographics, Safe Mode / Highlight /
-  Error Logging, info buttons). All controls present but **inert**.
+- **A3b — Static layout, center selector + swappable panel (Sections 5–6). Split
+  into A3b-1/2/3.** The Section-5 row has **six** buttons but only **five** drive a
+  center `QStackedWidget` page (`tab1`–`tab5`); the sixth, **Lead Morphology**, opens
+  a pop-out figure (built in G4), so its button is present-but-inert here. The
+  scaffold (`display_selector.py` six-button row + `info_stack.py` 5-page stack with
+  inert switching) is built in A3b-1 so every later page is eye-testable. Page weights
+  from `braveheart_gui.fig`: `tab2` VCG Calculations = 148 nodes / 12 sub-panels and
+  `tab4` Utilities = 80 nodes / 12 sub-panels dominate; `tab1`/`tab3`/`tab5` (~45–49
+  nodes each) are the lighter, structurally-alike plot pages.
+
+- **A3b-1 — Selector + stack scaffold + the three plot-shell pages.**
+  **Scope:** `display_selector.py` (six-button Section-5 row; Lead-Morphology button
+  inert) + `info_stack.py` (`QStackedWidget` + inert page switching) + the three
+  structurally-alike plot-hosting pages (each = plot placeholder + readout panels +
+  option controls, all inert): **6.1 Vectorcardiogram** (`tab1` — 3D-loop placeholder
+  + Propagation/Speed/Legend/Vectors/Axes-at-Origin/Square-Axes checkboxes +
+  Frontal/Transverse/Sagital view buttons + 6-button rotate pad + Animate/Step +
+  Save), **6.5 VCG Speed** (`tab3` — speed-graph placeholder + Max/Median QRS/T/QRST
+  readout panels + Qon/Ton blanking textboxes + Graph/dV-dt/Legend/Pop-Out), **6.4
+  VCG Morphology** (`tab5` — plane placeholder + planar-RMSE/residual, dihedral/TCRT,
+  roundness/area/perimeter, TMD/TWR readout panels + View QRS/T Loop +
+  Legend/Square-Axes/Show-Basis). Maps to Phase E's shells.
   **Builds on:** A3a.
-  **Eye-test:** the six Section-5 buttons visibly swap the empty center panel; each
-  page's controls are present and positioned to match the MATLAB Section-6
-  screenshots; all controls inert.
+  **Eye-test:** the six selector buttons switch the center panel; these three pages'
+  controls match the MATLAB Section-6 screenshots; all inert. *If the session runs
+  hot, peel VCG Morphology or Speed into a 4th sub-stage.*
+
+- **A3b-2 — VCG Calculations page (6.2, `tab2`).**
+  **Scope:** the ~90-value measurement grid — 12 grouped sub-panels of paired
+  label/value texts (HR/QRS/JT/QT/QTc, SVG/QRS/T magnitude-azimuth-elevation, SAI,
+  QRST angles/ratios/distances, QRS/T/QRST path lengths), all zero-filled — plus the
+  export block (Note, filename, .csv/.xlsx dropdown, Export Data / Export Signals /
+  Select-Dir). All inert. Density-critical: 90 values must tile into the fixed-height
+  center region; a paired label/value factory does most of the work. Maps to D3.
+  **Builds on:** A3b-1.
+  **Eye-test:** the value grid + export controls match the MATLAB VCG-Calculations
+  screenshot; all inert.
+
+- **A3b-3 — Utilities page (6.6, `tab4`).**
+  **Scope:** the heterogeneous page — angle converter (two V1/V2 coordinate
+  sub-panels: magnitude/azimuth/elevation + X/Y/Z + Calculate-Angle), module-flag
+  checkboxes (Standard Vectors / 12-Lead Morphology / VCG Morphology), demographics
+  (Age/Sex/BMI/Race + View Data), GPU/CPU dropdown + multicore panel, Safe Mode,
+  Error Logging, Highlight-out-of-range, the info-button cluster (Equations / Angle
+  Info / Check Updates / User Manual / Variables), and the Convert-ECG / ECG-Splitter
+  / Dark-Mode / Open-File / Sensitivity buttons. All inert. Maps to H3.
+  **Builds on:** A3b-1.
+  **Eye-test:** every Utilities control is present and positioned to match the MATLAB
+  screenshot; all inert.
 
 ### Phase B — Load & display (first "it works")
 
@@ -593,7 +635,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   module-flag checkboxes (gate D-phase modules); GPU/CPU dropdowns + core count;
   demographics View-Data chart; Safe Mode / Highlight / Error-Logging checkboxes;
   info buttons (User Manual, Equations, Variables, Check Updates).
-  **Builds on:** A3b (Section 6.6 shell), D3.
+  **Builds on:** A3b-3 (Section 6.6 shell), D3.
   **Eye-test:** the angle converter computes correctly; toggling a module flag
   then Calculate hides/shows that module's results.
 
@@ -625,7 +667,9 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | A1 | app skeleton, theme, resources, view-model | lib | eye + unit |
 | A2 | static layout, Sections 1–4 (inert) | A1 | eye |
 | A3a | static layout, Sections 7–9 (right column, inert) ✅ | A2 | eye |
-| A3b | static layout, Sections 5–6 (center selector + stack, inert) | A3a | eye |
+| A3b-1 | static layout: selector + stack scaffold + 3 plot-shell pages (6.1/6.5/6.4, inert) | A3a | eye |
+| A3b-2 | static layout: VCG Calculations page (6.2, ~90 values, inert) | A3b-1 | eye |
+| A3b-3 | static layout: Utilities page (6.6, inert) | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
 | C1 | Annoparams ↔ widgets round-trip | A2 | **auto** |
@@ -648,11 +692,11 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | G4 | lead morphology pop-out | D3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
-| H3 | utilities panel | A3b,D3 | eye |
+| H3 | utilities panel | A3b-3,D3 | eye |
 | H4 | animated VCG | E1 | eye |
 | H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
 
-**Critical path to a usable app:** A1→A2→A3a→A3b→B1→C1→D1→D2→D3 gives *open → set
+**Critical path to a usable app:** A1→A2→A3a→A3b-1→A3b-2→A3b-3→B1→C1→D1→D2→D3 gives *open → set
 params → calculate → read all metrics* (the core clinical loop). E/F/G/H then add
 visualization, editing, figures, and utilities and can be reordered by priority.
 
