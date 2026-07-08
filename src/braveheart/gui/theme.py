@@ -79,6 +79,12 @@ class Palette:
     eigen_v2: RGB  # green basis vector
     eigen_v3: RGB  # blue basis vector
     annotation: RGB  # magenta NNet/annotation brackets
+    # -- center-panel metric-label text colors (braveheart_gui.fig ForegroundColor).
+    # QRS-blue reuses `blue_text` (the only color darkmode.m lightens); these three are
+    # theme-invariant, matching darkmode.m leaving non-blue colored text unchanged.
+    metric_t: RGB  # red — T-loop metric & T-speed labels
+    metric_qrst: RGB  # orange — combined QRS-T dihedral angle
+    metric_tmd: RGB  # green — T-Wave-SVD labels (TMD / TWR)
 
 
 # Shared, theme-invariant signifiers (hardcoded in MATLAB regardless of mode).
@@ -100,6 +106,10 @@ _SHARED = dict(
     eigen_v2=(0.0, 1.0, 0.0),
     eigen_v3=(0.0, 0.0, 1.0),
     annotation=(1.0, 0.0, 1.0),  # 'm'
+    # MATLAB-parity: braveheart_gui.fig static ForegroundColor on the metric labels.
+    metric_t=(1.0, 0.0, 0.0),  # red
+    metric_qrst=(1.0, 0.4118, 0.1608),  # orange
+    metric_tmd=(0.0, 0.6, 0.0),  # green
 )
 
 LIGHT_PALETTE = Palette(

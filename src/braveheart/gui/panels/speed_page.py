@@ -30,35 +30,42 @@ from PySide6.QtWidgets import (
 from braveheart.gui.panels._widgets import (
     numeric_edit,
     plot_placeholder,
+    recolor_labels,
     set_bold,
     tiny,
     tiny_title,
+    value_grid,
 )
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
 #: The three loop-speed readout boxes (braveheart_gui.fig uipanel71/72/66). Each row is
-#: ``(title, max_caption, median_caption, (max_tag, max_time_tag, median_tag))``; the
-#: tags are the MATLAB handles a later phase (E3) fills into ``self.readouts``.
+#: ``(title, max_caption, median_caption, tags, color_field)`` where ``tags`` is
+#: ``(max, time, median)`` — handles a later phase (E3) fills into ``self.readouts``.
+#: ``color_field`` is the whole-box ``Palette`` field for the MATLAB QRS=blue / T=red
+#: convention (``braveheart_gui.fig`` ForegroundColor; ``None`` = default black).
 LOOP_SPEED_BOXES = [
     (
         "QRS Loop Speed (mV/ms)",
         "Max QRS Spd:",
         "Median QRS Spd:",
         ("max_qrs_speed_txt", "max_qrs_speed_time_txt", "med_qrs_speed_txt"),
+        "blue_text",
     ),
     (
         "T Loop Speed (mV/ms)",
         "Max T Spd:",
         "Median T Spd:",
         ("max_t_speed_txt", "max_t_speed_time_txt", "med_t_speed_txt"),
+        "metric_t",
     ),
     (
         "QRST Speed (mV/ms)",
         "Max QRST Spd:",
         "Median QRST Spd:",
         ("max_qrst_speed_txt", "max_qrst_speed_time_txt", "med_qrst_speed_txt"),
+        None,
     ),
 ]
 
@@ -71,6 +78,8 @@ class SpeedPage(QWidget):
         self.controller = controller
         #: {matlab_tag: value label} — zero-filled now, filled in E3.
         self.readouts: dict[str, QLabel] = {}
+        #: (label, palette-field) pairs recolored on theme toggle by :meth:`retheme`.
+        self._colored: list[tuple[QLabel, str]] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -96,6 +105,8 @@ class SpeedPage(QWidget):
 
         self.plot_area = plot_placeholder(min_height=150)  # real speed graph in E3
         layout.addWidget(self.plot_area, stretch=1)
+
+        self.retheme()  # initial paint of the colored labels
 
     # -- Blanking Periods ------------------------------------------------------
 
@@ -128,26 +139,28 @@ class SpeedPage(QWidget):
         max_caption: str,
         median_caption: str,
         tags: tuple[str, str, str],
+        color_field: str | None,
     ) -> QGroupBox:
         max_tag, max_time_tag, median_tag = tags
         box = QGroupBox(title)
-        grid = QGridLayout(box)
-        grid.setContentsMargins(6, 2, 6, 4)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(2)
-        grid.addWidget(tiny(QLabel(max_caption)), 0, 0)
-        grid.addWidget(self._readout(max_tag), 0, 1)
-        grid.addWidget(tiny(QLabel("@ Time:")), 0, 2)
-        grid.addWidget(self._readout(max_time_tag), 0, 3)
-        grid.addWidget(tiny(QLabel(median_caption)), 1, 0)
-        grid.addWidget(self._readout(median_tag), 1, 1)
-        return tiny_title(set_bold(box))
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)  # value_grid supplies the inner padding
+        grid, readouts, colored = value_grid(
+            [
+                [(max_tag, max_caption, "0"), (max_time_tag, "@ Time:", "0")],
+                [(median_tag, median_caption, "0")],
+            ],
+            colors=color_field,
+            value_align="left",  # pack two-column rows left; value columns still align
+        )
+        self.readouts.update(readouts)
+        self._colored.extend(colored)
+        layout.addWidget(grid)
+        return tiny_title(box)  # title stays regular weight; the values carry the bold
 
-    def _readout(self, tag: str) -> QLabel:
-        """A zero-filled value label registered under its MATLAB ``tag`` for E3."""
-        label = tiny(QLabel("0"))
-        self.readouts[tag] = label
-        return label
+    def retheme(self) -> None:
+        """Recolor the QRS/T loop-speed labels for the active theme."""
+        recolor_labels(self._colored, self.controller.state.theme)
 
     # -- Display Graph/Options -------------------------------------------------
 

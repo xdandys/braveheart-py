@@ -195,6 +195,7 @@ class MainWindow(QMainWindow):
         if isinstance(app, QApplication):
             apply_theme(app, theme)
         self.beat_editor.retheme()  # recolor theme-variant fiducial buttons
+        self.info_stack.retheme()  # recolor center-page metric labels (blue readouts)
         pixmap = resources.logo_pixmap(theme)
         self._logo.setPixmap(pixmap)
         # Size the label exactly to the pixmap so its child version label positions

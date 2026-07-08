@@ -339,6 +339,49 @@ def test_morphology_page_controls(qapp: object) -> None:
     assert not hasattr(page, "pop_out_button")
 
 
+# -- readout label colors (braveheart_gui.fig QRS=blue / T=red convention) ------
+
+
+def test_morphology_readout_colors(qapp: object) -> None:
+    page = MorphologyPage(Controller())  # launches LIGHT
+
+    def sheet(tag: str) -> str:
+        return page.readouts[tag].styleSheet()
+
+    assert sheet("qrsloop_residual_txt") == "color: rgb(0,0,255);"  # QRS blue
+    assert sheet("qrsloop_perimeter_txt") == "color: rgb(0,0,255);"
+    assert sheet("tloop_residual_txt") == "color: rgb(255,0,0);"  # T red
+    assert sheet("TMD_txt") == "color: rgb(0,153,0);"  # SVD green
+    assert sheet("qrst_dihedral_ang_txt") == "color: rgb(255,105,41);"  # orange
+    # TCRT / TCRT Angle are uncolored in the .fig — stay default black.
+    assert sheet("TCRT_txt") == ""
+    assert sheet("TCRT_angle_txt") == ""
+
+
+def test_speed_readout_colors(qapp: object) -> None:
+    page = SpeedPage(Controller())
+    sheet = lambda tag: page.readouts[tag].styleSheet()  # noqa: E731
+    # QRS box blue, T box red (both the value and its @Time reading), QRST box black.
+    assert sheet("max_qrs_speed_txt") == "color: rgb(0,0,255);"
+    assert sheet("max_qrs_speed_time_txt") == "color: rgb(0,0,255);"
+    assert sheet("med_t_speed_txt") == "color: rgb(255,0,0);"
+    assert sheet("max_qrst_speed_txt") == ""
+
+
+def test_readout_blue_lightens_in_dark(qapp: object) -> None:
+    from braveheart.gui.theme import Theme
+
+    controller = Controller()
+    controller.state.theme = Theme.DARK
+    page = MorphologyPage(controller)
+    page.retheme()
+    # darkmode.m lightens blue text; red is unchanged.
+    assert (
+        page.readouts["qrsloop_residual_txt"].styleSheet() == "color: rgb(46,143,255);"
+    )
+    assert page.readouts["tloop_residual_txt"].styleSheet() == "color: rgb(255,0,0);"
+
+
 # -- every panel renders offscreen ---------------------------------------------
 
 

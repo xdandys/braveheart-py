@@ -60,6 +60,11 @@ class InfoStack(QStackedWidget):
         """Show the page for ``key`` (``"tab1"`` …). Pure view navigation."""
         self.setCurrentWidget(self.pages[key])
 
+    def retheme(self) -> None:
+        """Recolor the pages' theme-variant metric labels (the blue QRS readouts)."""
+        self.morphology_page.retheme()
+        self.speed_page.retheme()
+
     @staticmethod
     def _placeholder(text: str) -> QLabel:
         label = QLabel(text)

@@ -7,13 +7,15 @@ nothing here computes.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Literal
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QGridLayout,
     QGroupBox,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QSizePolicy,
@@ -27,7 +29,12 @@ from braveheart.gui.theme import (
     RGB,
     SMALL_FONT_PT,
     TINY_FONT_PT,
+    Theme,
+    palette_for,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
 
 #: The four traces stacked top-to-bottom (display_leads.m), shared by the rhythm
 #: (Section 2) and median (Section 4) panels.
@@ -200,28 +207,87 @@ def lead_label(name: str, *, show_xcorr: bool = False) -> tuple[QWidget, QLabel 
     return block, xcorr_value
 
 
-def labeled_value(caption: str, value: str = "0") -> tuple[QWidget, QLabel]:
-    """A ``caption   value`` readout row; returns ``(row, value_label)``.
+#: One ``caption  value`` cell in a :func:`value_grid`: ``(tag, caption, value)``.
+Cell = tuple[str, str, str]
 
-    The caption sits left, the value right-aligned across a stretch — the layout the
-    VCG-Speed and VCG-Morphology readout panels repeat ~22 times. Both are tiny. The
-    value label is returned (not stashed) so the page can register it in its own
-    ``readouts`` dict for a later phase (D3/E) to fill — the same "return the
-    fillable label" idiom as :func:`lead_label` and ``AnnotationPanel.stat_labels``.
-    Inert here.
+
+def value_grid(
+    rows: Sequence[Sequence[Cell | None]],
+    *,
+    colors: str | Sequence[str | None] | None = None,
+    value_align: Literal["right", "left"] = "right",
+) -> tuple[QWidget, dict[str, QLabel], list[tuple[QLabel, str]]]:
+    """An aligned grid of ``caption  value`` cells — 1..N column-pairs per row.
+
+    ``rows`` is a list of rows, each a list of :data:`Cell` s (``None`` skips a cell).
+    Cell *i* occupies two grid columns: caption at ``2*i``, value at ``2*i+1``. Columns
+    are shared across rows, so values line up vertically — the VCG-Morphology
+    (single-column) and VCG-Speed (two-column) readout panels, and later the ~90-value
+    VCG-Calculations grid, all build from this. Both caption and value are :func:`tiny`.
+
+    ``value_align="right"`` stretches the value columns so each value sits at the grid's
+    right edge (single-cell rows — the old ``labeled_value`` look). ``"left"`` keeps
+    cells content-sized with a trailing stretch column, so multi-cell rows pack left
+    while their value columns still align.
+
+    ``colors`` names a :class:`~braveheart.gui.theme.Palette` field applied to a row's
+    whole caption+value set — one name for every row, or one per row (``None`` = default
+    black). Coloring itself is deferred to :func:`recolor_labels` (kept theme-agnostic
+    here); the third return value is the flat ``[(label, field), …]`` list of caption
+    **and** value labels to recolor, which the page stores for its ``retheme()``.
+
+    Returns ``(grid_widget, {tag: value_label}, colored)``.
     """
-    row = QWidget()
-    layout = QHBoxLayout(row)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(4)
-    caption_label = tiny(QLabel(caption))
-    value_label = tiny(QLabel(value))
+    holder = QWidget()
+    grid = QGridLayout(holder)
+    grid.setContentsMargins(6, 2, 6, 4)
+    grid.setHorizontalSpacing(6)
+    grid.setVerticalSpacing(2)
+
+    # Normalise `colors` to one field-or-None per row.
+    if colors is None or isinstance(colors, str):
+        fields: list[str | None] = [colors] * len(rows)
+    else:
+        fields = list(colors)
+
     right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-    value_label.setAlignment(right)
-    layout.addWidget(caption_label)
-    layout.addStretch(1)
-    layout.addWidget(value_label)
-    return row, value_label
+    readouts: dict[str, QLabel] = {}
+    colored: list[tuple[QLabel, str]] = []
+    max_cols = 0
+
+    for r, cells in enumerate(rows):
+        field = fields[r]
+        for i, cell in enumerate(cells):
+            if cell is None:
+                continue
+            tag, caption, value = cell
+            caption_label = set_bold(tiny(QLabel(caption)))
+            value_label = set_bold(tiny(QLabel(value)))
+            value_label.setAlignment(right)
+            grid.addWidget(caption_label, r, 2 * i)
+            grid.addWidget(value_label, r, 2 * i + 1)
+            readouts[tag] = value_label
+            if field is not None:
+                colored.append((caption_label, field))
+                colored.append((value_label, field))
+            max_cols = max(max_cols, 2 * i + 2)
+
+    if value_align == "right":
+        for c in range(1, max_cols, 2):  # stretch each value column to the right edge
+            grid.setColumnStretch(c, 1)
+    else:  # pack cells left, absorb the slack in a trailing column
+        grid.setColumnStretch(max_cols, 1)
+    return holder, readouts, colored
+
+
+def recolor_labels(pairs: Iterable[tuple[QLabel, str]], theme: Theme) -> None:
+    """Repaint each label's foreground from its ``Palette`` field — the shared
+    ``retheme()`` body for the readout pages. ``color:``-only keeps the :func:`tiny`
+    font; mirrors ``BeatEditor.retheme`` for the theme-variant (blue) labels.
+    """
+    palette = palette_for(theme)
+    for label, field in pairs:
+        label.setStyleSheet(f"color: {css_rgb(getattr(palette, field))};")
 
 
 def plot_placeholder(min_height: int = LEAD_PLOT_MIN_HEIGHT) -> QFrame:

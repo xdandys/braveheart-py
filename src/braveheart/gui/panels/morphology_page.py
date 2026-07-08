@@ -25,53 +25,56 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui.panels._widgets import (
-    labeled_value,
     plot_placeholder,
+    recolor_labels,
     set_bold,
     tiny_title,
+    value_grid,
 )
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
 #: The four readout boxes (braveheart_gui.fig panel_v/uipanel145/126/128). Each entry is
-#: ``(title, [(matlab_tag, caption), ...])``; the tags are the handles a later phase
-#: (D3/E4) fills into ``self.readouts``.
-READOUT_BOXES = [
+#: ``(title, [(tag, caption, color_field), ...])``; tags are the handles a later phase
+#: (D3/E4) fills into ``self.readouts``. ``color_field`` is the ``Palette`` field for
+#: the QRS=blue / T=red / green-SVD / orange-angle convention
+#: (``braveheart_gui.fig`` ForegroundColor; ``None`` = default black).
+READOUT_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
     (
         "Coplanarity",
         [
-            ("qrsloop_residual_txt", "QRS Planar Residual:"),
-            ("qrsloop_rmse_txt", "QRS Planar RMSE:"),
-            ("tloop_residual_txt", "T Planar Residual:"),
-            ("tloop_rmse_txt", "T Planar RMSE:"),
+            ("qrsloop_residual_txt", "QRS Planar Residual:", "blue_text"),
+            ("qrsloop_rmse_txt", "QRS Planar RMSE:", "blue_text"),
+            ("tloop_residual_txt", "T Planar Residual:", "metric_t"),
+            ("tloop_rmse_txt", "T Planar RMSE:", "metric_t"),
         ],
     ),
     (
         "T-Wave SVD",
         [
-            ("TMD_txt", "TMD (°):"),
-            ("TWR_abs_txt", "Absolute TWR (mV²):"),
-            ("TWR_rel_txt", "Relative TWR (%):"),
+            ("TMD_txt", "TMD (°):", "metric_tmd"),
+            ("TWR_abs_txt", "Absolute TWR (mV²):", "metric_tmd"),
+            ("TWR_rel_txt", "Relative TWR (%):", "metric_tmd"),
         ],
     ),
     (
         "VCG Angles",
         [
-            ("qrst_dihedral_ang_txt", "QRS-T Dihedral Angle:"),
-            ("TCRT_txt", "TCRT:"),
-            ("TCRT_angle_txt", "TCRT Angle:"),
+            ("qrst_dihedral_ang_txt", "QRS-T Dihedral Angle:", "metric_qrst"),
+            ("TCRT_txt", "TCRT:", None),
+            ("TCRT_angle_txt", "TCRT Angle:", None),
         ],
     ),
     (
         "VCG Loop Morphology",
         [
-            ("qrsloop_roundness_txt", "QRS Roundness:"),
-            ("qrsloop_area_txt", "QRS Area (mV²):"),
-            ("qrsloop_perimeter_txt", "QRS Perimeter (mV):"),
-            ("tloop_roundness_txt", "T Roundness:"),
-            ("tloop_area_txt", "T Area (mV²):"),
-            ("tloop_perimeter_txt", "T Perimeter (mV):"),
+            ("qrsloop_roundness_txt", "QRS Roundness:", "blue_text"),
+            ("qrsloop_area_txt", "QRS Area (mV²):", "blue_text"),
+            ("qrsloop_perimeter_txt", "QRS Perimeter (mV):", "blue_text"),
+            ("tloop_roundness_txt", "T Roundness:", "metric_t"),
+            ("tloop_area_txt", "T Area (mV²):", "metric_t"),
+            ("tloop_perimeter_txt", "T Perimeter (mV):", "metric_t"),
         ],
     ),
 ]
@@ -88,6 +91,8 @@ class MorphologyPage(QWidget):
         self.controller = controller
         #: {matlab_tag: value label} — ``nan``-filled now, filled in D3/E4.
         self.readouts: dict[str, QLabel] = {}
+        #: (label, palette-field) pairs recolored on theme toggle by :meth:`retheme`.
+        self._colored: list[tuple[QLabel, str]] = []
 
         body = QHBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
@@ -104,18 +109,29 @@ class MorphologyPage(QWidget):
         self.plot_area = plot_placeholder(min_height=150)  # real GL plane in E4
         body.addWidget(self.plot_area, stretch=1)
 
+        self.retheme()  # initial paint of the colored labels
+
     # -- readout boxes ---------------------------------------------------------
 
-    def _build_readout_box(self, title: str, rows: list[tuple[str, str]]) -> QGroupBox:
+    def _build_readout_box(
+        self, title: str, rows: list[tuple[str, str, str | None]]
+    ) -> QGroupBox:
         box = QGroupBox(title)
         layout = QVBoxLayout(box)
-        layout.setContentsMargins(6, 2, 6, 4)
+        layout.setContentsMargins(0, 0, 0, 0)  # value_grid supplies the inner padding
         layout.setSpacing(1)
-        for tag, caption in rows:
-            row, value = labeled_value(caption, "nan")
-            self.readouts[tag] = value
-            layout.addWidget(row)
-        return tiny_title(set_bold(box))
+        grid, readouts, colored = value_grid(
+            [[(tag, caption, "nan")] for tag, caption, _ in rows],
+            colors=[field for *_, field in rows],
+        )
+        self.readouts.update(readouts)
+        self._colored.extend(colored)
+        layout.addWidget(grid)
+        return tiny_title(box)  # title stays regular weight; the values carry the bold
+
+    def retheme(self) -> None:
+        """Recolor the QRS/T/SVD/angle metric labels for the active theme."""
+        recolor_labels(self._colored, self.controller.state.theme)
 
     # -- View buttons + Options ------------------------------------------------
 
