@@ -379,16 +379,20 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   `plot_placeholder`s for real canvases and fill the readout dicts (`self.readouts`, keyed
   by the MATLAB `*_txt` tags).
 
-- **A3b-2 — VCG Calculations page (6.2, `tab2`).**
-  **Scope:** the ~90-value measurement grid — 12 grouped sub-panels of paired
-  label/value texts (HR/QRS/JT/QT/QTc, SVG/QRS/T magnitude-azimuth-elevation, SAI,
-  QRST angles/ratios/distances, QRS/T/QRST path lengths), all zero-filled — plus the
-  export block (Note, filename, .csv/.xlsx dropdown, Export Data / Export Signals /
-  Select-Dir). All inert. Density-critical: 90 values must tile into the fixed-height
-  center region; a paired label/value factory does most of the work. Maps to D3.
+- **A3b-2 — VCG Calculations page (6.2, `tab2`). ✅ DONE 2026-07-08.**
+  `panels/vcg_calc_page.py` (`VcgCalcPage`): the measurement grid — **11 grouped
+  sub-panels / 51 values** (Basic Parameters HR/QRS/JT/QT/QTc/Tpeak; QRS/T/SVG
+  Peak|Area magnitude-azimuth-elevation; SVG Components; SAI QRST; QRST + SVG angles;
+  Vector Ratios/Distances; QRS/T/QRST path lengths), all `"0"`-filled — plus the Data
+  Export block (Dir/Select, File/`braveheart_output`/`.csv`-`.xlsx` dropdown, Note,
+  Export Data / Export Signals, hidden green "Success!"). All inert. Built entirely on
+  `value_grid`; per-family label colors match the `.fig` ForegroundColor (QRS=blue, T=red,
+  SVG=green, SAI QRST/vm=magenta, 3D-QRST angles=orange, rest=black), driven by
+  `recolor_labels`/`retheme`. Maps to D3.
+  **Correction:** the brief's "~90 values / 12 sub-panels" over-counted — the authoritative
+  `braveheart_gui.fig` `tab2` holds **51 values across 11 measurement panels + 1 export
+  panel**; the rest live on `tab3`/`tab5` (built in A3b-1) and other CSV blocks. See §9.
   **Builds on:** A3b-1.
-  **Eye-test:** the value grid + export controls match the MATLAB VCG-Calculations
-  screenshot; all inert.
 
 - **A3b-3 — Utilities page (6.6, `tab4`).**
   **Scope:** the heterogeneous page — angle converter (two V1/V2 coordinate
@@ -663,7 +667,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | A2 | static layout, Sections 1–4 (inert) | A1 | eye |
 | A3a | static layout, Sections 7–9 (right column, inert) ✅ | A2 | eye |
 | A3b-1 | static layout: selector + stack scaffold + 3 plot-shell pages (6.1/6.5/6.4, inert) ✅ | A3a | eye |
-| A3b-2 | static layout: VCG Calculations page (6.2, ~90 values, inert) | A3b-1 | eye |
+| A3b-2 | static layout: VCG Calculations page (6.2, 51 values, inert) ✅ | A3b-1 | eye |
 | A3b-3 | static layout: Utilities page (6.6, inert) | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
@@ -702,6 +706,32 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **A3b-2 — DONE (2026-07-08).** VCG Calculations page (`tab2`): `panels/vcg_calc_page.py`
+  (`VcgCalcPage`), wired into `info_stack.py` (real page replacing the placeholder;
+  registered in `InfoStack.retheme()` for the blue-QRS dark-mode lightening). Inventory
+  authoritative from `braveheart_gui.fig` `tab2`. **Scope correction:** the brief's
+  "~90 values / 12 sub-panels" over-counted — the `.fig` `tab2` has **51 values across 11
+  measurement sub-panels + 1 Data Export panel** (the rest live on `tab3`/`tab5`, built in
+  A3b-1, and other CSV blocks); built the 51 the `.fig` actually carries, matching the
+  A3a/A3b-1 precedent of trusting the `.fig` over the prose estimate. Whole page built on
+  the shared `value_grid` (2-column Peak|Area vector boxes via `value_align="left"`;
+  single-column boxes right-aligned) — no new widget factory needed. Per-family label
+  colors ported from the `.fig` ForegroundColor and driven through `recolor_labels`:
+  QRS=`blue_text` (blue, lightens in dark), T=`metric_t` (red), SVG=**new** `metric_svg`
+  (dark green `(0,0.549,0)`), SAI QRST/vm=**new** `metric_sai` (magenta), 3D-QRST
+  angles=`metric_qrst` (orange, reused ≈ `.fig`'s `(1,0.4,0.2)`), rest=black (`None` →
+  theme-aware default, matching `darkmode.m` black→grey). Two `Palette` fields added
+  (`metric_svg`, `metric_sai`); `test_theme.py` validates fields dynamically so needed no
+  change. GUIDE quirk fixed: the vector-box titles' literal `&` is escaped `&&` so
+  QGroupBox doesn't swallow it as a mnemonic. Window budget held (center column 741 px).
+  **Layout refinements (eye-review with user):** Basic Parameters tiled row-major
+  (HR|QT, QRS|QTc-B, JT|QTc-F, Tpeak|Tpeak/QT); SVG Components on one row of 3 columns;
+  QRST Angle a 2-col grid (Peak row over Area row, 3D-orange | Frontal-black). Two of
+  these drove small **shared** `value_grid` upgrades (benefit every readout page): a
+  `_MULTI_COL_GAP` (18 px) left-pad on non-first cells so multi-column grids read as
+  distinct columns, and a per-*cell* color option (a row's color slot may be a sequence)
+  for mixed rows like QRST Angle — both backward-compatible; morphology/speed untouched.
+  487 tests green.
 - **A3b-1 — DONE (2026-07-08).** Center selector (Section 5) + swappable stack (Section 6)
   scaffold + the three plot-shell pages: `panels/display_selector.py`, `info_stack.py`,
   `vcg_page.py` (tab1), `speed_page.py` (tab3), `morphology_page.py` (tab5). Inventory

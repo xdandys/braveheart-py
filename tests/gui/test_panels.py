@@ -24,6 +24,7 @@ from braveheart.gui.panels import (
     RemovalPanel,
     RhythmPanel,
     SpeedPage,
+    VcgCalcPage,
     VectorcardiogramPage,
 )
 from braveheart.gui.panels.display_selector import SELECTOR_BUTTONS
@@ -270,7 +271,11 @@ def test_info_stack_pages_and_switching(qapp: object) -> None:
     assert set(stack.pages) == {"tab1", "tab2", "tab3", "tab4", "tab5"}
     # Defaults to tab1 (Vectorcardiogram).
     assert stack.currentWidget() is stack.vcg_page
+    # tab2 is now the real VCG Calculations page (A3b-2), not a placeholder.
+    assert stack.pages["tab2"] is stack.calc_page
     # show_page is pure view navigation.
+    stack.show_page("tab2")
+    assert stack.currentWidget() is stack.calc_page
     stack.show_page("tab5")
     assert stack.currentWidget() is stack.morphology_page
     stack.show_page("tab3")
@@ -356,6 +361,65 @@ def test_morphology_page_controls(qapp: object) -> None:
     assert not hasattr(page, "pop_out_button")
 
 
+# -- Section 6.2: VcgCalcPage --------------------------------------------------
+
+
+def test_vcg_calc_page_controls(qapp: object) -> None:
+    page = VcgCalcPage(Controller())
+    # 51 measurement readouts across the 11 sub-panels, all "0" until computed.
+    assert len(page.readouts) == 51
+    assert all(lbl.text() == "0" for lbl in page.readouts.values())
+    for tag in (
+        "hr_txt",
+        "q_peak_mag_txt",
+        "t_area_el_txt",
+        "svg_x_txt",
+        "sai_qrst_txt",
+        "qrst_angle_peak_txt",
+        "svg_svg_angle_txt",
+        "peak_qrst_ratio_txt",
+        "qrst_distance_area_txt",
+        "vcg_length_t_txt",
+    ):
+        assert tag in page.readouts
+    # Data Export block.
+    assert page.filename_edit.text() == "braveheart_output"
+    assert page.select_dir_button.text() == "Select"
+    assert page.export_button.text() == "Export Data (.csv)"
+    assert page.export_mat_button.text() == "Export Signals (.mat)"
+    assert _items(page.export_fmt_combo) == [".csv", ".xlsx"]
+    # "Success!" indicator hidden until an export happens (H2).
+    assert not page.success_label.isVisible()
+
+
+def test_vcg_calc_readout_colors(qapp: object) -> None:
+    page = VcgCalcPage(Controller())  # launches LIGHT
+    sheet = lambda tag: page.readouts[tag].styleSheet()  # noqa: E731
+    assert sheet("q_peak_mag_txt") == "color: rgb(0,0,255);"  # QRS blue
+    assert sheet("t_peak_mag_txt") == "color: rgb(255,0,0);"  # T red
+    assert sheet("svg_peak_mag_txt") == "color: rgb(0,140,0);"  # SVG dark green
+    assert sheet("sai_qrst_txt") == "color: rgb(255,0,255);"  # SAI magenta
+    assert sheet("sai_vm_txt") == "color: rgb(255,0,255);"
+    assert sheet("qrst_angle_peak_txt") == "color: rgb(255,105,41);"  # 3D angle orange
+    # SAI x/y/z, frontal angles, Basic Params, etc. are black in the .fig.
+    assert sheet("sai_x_txt") == ""
+    assert sheet("qrst_angle_peak_frontal_txt") == ""
+    assert sheet("hr_txt") == ""
+
+
+def test_vcg_calc_blue_lightens_in_dark(qapp: object) -> None:
+    from braveheart.gui.theme import Theme
+
+    controller = Controller()
+    controller.state.theme = Theme.DARK
+    page = VcgCalcPage(controller)
+    page.retheme()
+    # QRS blue lightens (darkmode.m); T red and SVG green are theme-invariant.
+    assert page.readouts["q_peak_mag_txt"].styleSheet() == "color: rgb(46,143,255);"
+    assert page.readouts["t_peak_mag_txt"].styleSheet() == "color: rgb(255,0,0);"
+    assert page.readouts["svg_peak_mag_txt"].styleSheet() == "color: rgb(0,140,0);"
+
+
 # -- readout label colors (braveheart_gui.fig QRS=blue / T=red convention) ------
 
 
@@ -415,6 +479,7 @@ def test_panels_render_offscreen(qapp: object) -> None:
         DisplaySelector(controller),
         InfoStack(controller),
         VectorcardiogramPage(controller),
+        VcgCalcPage(controller),
         SpeedPage(controller),
         MorphologyPage(controller),
     ):

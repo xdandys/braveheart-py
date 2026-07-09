@@ -85,6 +85,8 @@ class Palette:
     metric_t: RGB  # red — T-loop metric & T-speed labels
     metric_qrst: RGB  # orange — combined QRS-T dihedral angle
     metric_tmd: RGB  # green — T-Wave-SVD labels (TMD / TWR)
+    metric_svg: RGB  # dark green — VCG-Calculations SVG-vector labels
+    metric_sai: RGB  # magenta — VCG-Calculations SAI QRST / SAI vm labels
 
 
 # Shared, theme-invariant signifiers (hardcoded in MATLAB regardless of mode).
@@ -110,6 +112,11 @@ _SHARED = dict(
     metric_t=(1.0, 0.0, 0.0),  # red
     metric_qrst=(1.0, 0.4118, 0.1608),  # orange
     metric_tmd=(0.0, 0.6, 0.0),  # green
+    # MATLAB-parity: tab2 (VCG Calculations) ForegroundColor triplets — the dark
+    # green (uipanel25 SVG vector) and magenta (uipanel18 SAI QRST/vm) differ from
+    # the tab5 greens/oranges above, so they get their own fields.
+    metric_svg=(0.0, 0.549, 0.0),  # dark green
+    metric_sai=(1.0, 0.0, 1.0),  # magenta
 )
 
 LIGHT_PALETTE = Palette(

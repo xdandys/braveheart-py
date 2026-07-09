@@ -210,11 +210,16 @@ def lead_label(name: str, *, show_xcorr: bool = False) -> tuple[QWidget, QLabel 
 #: One ``caption  value`` cell in a :func:`value_grid`: ``(tag, caption, value)``.
 Cell = tuple[str, str, str]
 
+#: Extra left padding on the caption of every cell after the first in a multi-cell
+#: :func:`value_grid` row, so adjacent column-pairs read as distinct columns rather than
+#: running together at the base 6 px spacing.
+_MULTI_COL_GAP = 32
+
 
 def value_grid(
     rows: Sequence[Sequence[Cell | None]],
     *,
-    colors: str | Sequence[str | None] | None = None,
+    colors: str | Sequence[str | None | Sequence[str | None]] | None = None,
     value_align: Literal["right", "left"] = "right",
 ) -> tuple[QWidget, dict[str, QLabel], list[tuple[QLabel, str]]]:
     """An aligned grid of ``caption  value`` cells — 1..N column-pairs per row.
@@ -231,10 +236,12 @@ def value_grid(
     while their value columns still align.
 
     ``colors`` names a :class:`~braveheart.gui.theme.Palette` field applied to a row's
-    whole caption+value set — one name for every row, or one per row (``None`` = default
-    black). Coloring itself is deferred to :func:`recolor_labels` (kept theme-agnostic
-    here); the third return value is the flat ``[(label, field), …]`` list of caption
-    **and** value labels to recolor, which the page stores for its ``retheme()``.
+    caption+value set — one name for every row, one per row, or (for mixed rows like the
+    orange-3D/black-Frontal QRST-Angle grid) a per-*cell* sequence in that row's slot
+    (``None`` = default black). Coloring itself is deferred to :func:`recolor_labels`
+    (kept theme-agnostic here); the third return value is the flat
+    ``[(label, field), …]`` list of caption **and** value labels to recolor, which the
+    page stores for ``retheme()``.
 
     Returns ``(grid_widget, {tag: value_label}, colored)``.
     """
@@ -244,9 +251,10 @@ def value_grid(
     grid.setHorizontalSpacing(6)
     grid.setVerticalSpacing(2)
 
-    # Normalise `colors` to one field-or-None per row.
+    # Normalise `colors` to one entry per row; each entry is a field, None, or (for a
+    # mixed row) a per-cell sequence of fields/None.
     if colors is None or isinstance(colors, str):
-        fields: list[str | None] = [colors] * len(rows)
+        fields: list[str | None | Sequence[str | None]] = [colors] * len(rows)
     else:
         fields = list(colors)
 
@@ -256,12 +264,19 @@ def value_grid(
     max_cols = 0
 
     for r, cells in enumerate(rows):
-        field = fields[r]
+        row_spec = fields[r]
         for i, cell in enumerate(cells):
             if cell is None:
                 continue
+            # A sequence in this row's slot colors per cell; a str/None colors the row.
+            if isinstance(row_spec, str) or row_spec is None:
+                field = row_spec
+            else:
+                field = row_spec[i] if i < len(row_spec) else None
             tag, caption, value = cell
             caption_label = set_bold(tiny(QLabel(caption)))
+            if i > 0:  # separate this column-pair from the one on its left
+                caption_label.setContentsMargins(_MULTI_COL_GAP, 0, 0, 0)
             value_label = tiny(QLabel(value))
             value_label.setAlignment(right)
             grid.addWidget(caption_label, r, 2 * i)

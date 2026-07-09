@@ -20,14 +20,14 @@ from PySide6.QtWidgets import QLabel, QStackedWidget, QWidget
 from braveheart.gui.panels.display_selector import DEFAULT_PAGE
 from braveheart.gui.panels.morphology_page import MorphologyPage
 from braveheart.gui.panels.speed_page import SpeedPage
+from braveheart.gui.panels.vcg_calc_page import VcgCalcPage
 from braveheart.gui.panels.vcg_page import VectorcardiogramPage
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: The two pages not yet built — labelled placeholders swapped in later sub-stages.
+#: The page not yet built — a labelled placeholder swapped in a later sub-stage.
 _PLACEHOLDERS = {
-    "tab2": "VCG Calculations — A3b-2",
     "tab4": "Utilities — A3b-3",
 }
 
@@ -40,13 +40,14 @@ class InfoStack(QStackedWidget):
         self.controller = controller
 
         self.vcg_page = VectorcardiogramPage(controller)
+        self.calc_page = VcgCalcPage(controller)
         self.speed_page = SpeedPage(controller)
         self.morphology_page = MorphologyPage(controller)
 
         #: {page_key: page widget}, added to the stack in tab order.
         self.pages: dict[str, QWidget] = {
             "tab1": self.vcg_page,
-            "tab2": self._placeholder(_PLACEHOLDERS["tab2"]),
+            "tab2": self.calc_page,
             "tab3": self.speed_page,
             "tab4": self._placeholder(_PLACEHOLDERS["tab4"]),
             "tab5": self.morphology_page,
@@ -62,6 +63,7 @@ class InfoStack(QStackedWidget):
 
     def retheme(self) -> None:
         """Recolor the pages' theme-variant metric labels (the blue QRS readouts)."""
+        self.calc_page.retheme()
         self.morphology_page.retheme()
         self.speed_page.retheme()
 
