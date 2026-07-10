@@ -17,7 +17,7 @@
 | 6 | GEH & morphology calculation modules + Quality — substaged 6a/6b/6c/6d | ✅ |
 | 7 | IO loaders (first pass) + format registry — substaged 7a/7b | ✅ |
 | 8 | `batch_calc` orchestrator + CLI / batch mode — substaged 8a/8b | ✅ |
-| 9 | GUI (PySide6) — **expanded into `PORTING-GUI.md`** (8 phases A–H, ~26 sessions); A1 done | 🟨 |
+| 9 | GUI (PySide6) — **expanded into `PORTING-GUI.md`** (8 phases A–H, ~26 sessions); Phase A (static shell) done, B1 next | 🟨 |
 | 10 | Non-default config completion & parity (Tendstr + alt-options) — substaged 10a/10b | ✅ |
 | 11 | Extended ECG corpus & resilience-branch validation | ✅ |
 

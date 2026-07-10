@@ -15,6 +15,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > **Read this whole file before starting any GUI stage.** Later sessions should
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
+>
+> **Phase A (the whole static shell) is complete.** Its stages are collapsed to
+> one-line pointers in §7; the *how-it-was-built* detail lives in the code, its
+> comments, and git — intentionally not repeated here. Live work resumes at **B1**.
 
 ---
 
@@ -182,25 +186,20 @@ drag-**rotate** — so the contract is uniform across 2D and 3D.
 
 ---
 
-## 4. Open decisions to confirm before Stage A
+## 4. Confirmed foundational decisions
 
-These reshape the plan; the plan below assumes the **recommended** answer.
-
-1. **Visual fidelity. ✅ CONFIRMED 2026-07-06: faithful structure, modern Qt
-   chrome.** Replicate the 10-section layout, region positions, control groupings,
-   and the distinctive plot signifiers (magenta/green `*`, triangle=PVC /
-   circle=outlier, dashed Qon/Qoff/Toff, blue-QRS/red-T loops, green/red quality
-   panels) so eye-tests map 1:1 onto MATLAB screenshots — but use native Qt styling,
-   **not** pixel-identical GUIDE fonts/colors/spacing.
-   - **Cosmetic/UX bugs may be fixed** (standing rule). When something looks quirky,
-     misaligned, or plain wrong in the original GUI, it is encouraged to make the
-     port *better* — the deliberate opposite of the compute-core's bit-for-bit
-     quirk-preservation. *Appearance/UX only* — displayed values and plotted data
-     still match the library exactly.
-2. **3D backend.** Recommended: **pyqtgraph GL** (per §2). Fallback matplotlib-3D
-   only if pyqtgraph proves troublesome to package.
-3. **Animated VCG scope.** Recommended: keep it (Stage H4, last), but the "face"
-   inset is optional polish.
+1. **Visual fidelity: faithful structure, modern Qt chrome.** Replicate the
+   10-section layout, region positions, control groupings, and the distinctive plot
+   signifiers (magenta/green `*`, triangle=PVC / circle=outlier, dashed Qon/Qoff/Toff,
+   blue-QRS/red-T loops, green/red quality panels) so eye-tests map 1:1 onto MATLAB
+   screenshots — but use native Qt styling, **not** pixel-identical GUIDE fonts/colors.
+   - **Cosmetic/UX bugs may be fixed** (standing rule). Where the original GUI looks
+     quirky, misaligned, or wrong, make the port *better* — the deliberate opposite of
+     the compute-core's bit-for-bit quirk-preservation. *Appearance/UX only* — displayed
+     values and plotted data still match the library exactly.
+2. **3D backend: pyqtgraph GL** (per §2); matplotlib-3D is the fallback only if
+   pyqtgraph proves troublesome to package.
+3. **Animated VCG: kept** (Stage H4, last); the "face" inset is optional polish.
 
 ---
 
@@ -319,106 +318,28 @@ can be partly checked by the numeric oracle, that's called out as **Auto**.
 
 Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 
-- **A1 — App skeleton, theme, resources, view-model.**
-  **Scope:** `app.py` + `braveheart-gui` entry point; empty `QMainWindow` with
-  title + `version_txt` banner (from `AnnoResult().version`); working **dark/light
-  toggle** = `theme.py` `Palette` (the MATLAB `colors` struct: bg/txt/button/
-  xyzecg/vmecg/vertlines); `resources.py` loading packaged `ecg_formats.csv`,
-  `transform_mats.csv`, `search_presets.csv`, logo + icon; empty `AppState` +
-  `Controller` skeleton.
-  **Builds on:** compute library only.
-  **Eye-test:** `uv run braveheart-gui` opens a window; title shows the version;
-  the theme toggle flips the whole window light↔dark; logo + icon render; closes
-  cleanly. **Auto:** unit-test that `resources.py` parses all three CSVs and the
-  palette exposes both themes.
+**✅ Phase A is DONE** (six stages below, collapsed to pointers). It was split by
+region — A3a (right column) before A3b (center stack), A3b itself into A3b-1/2/3 —
+because Sections 5–10 carried ~2× A2's controls; each half replaced its own
+`main_window.py` placeholder. All inventory came from `braveheart_gui.fig`,
+reconciled against the live app. Detail: code + comments + git + the §9 log.
 
-- **A2 — Static layout, left & center (Sections 1–4).**
-  **Scope:** lay out Sections 1 (load bar), 2 (empty rhythm plot area), 3
-  (annotation/Calculate controls), 4 (empty median area) with every control
-  present but **inert**, correct labels, correct relative positions.
-  **Builds on:** A1.
-  **Eye-test:** side-by-side with the MATLAB empty-window screenshot — Sections
-  1–4 have the right controls in the right places; nothing responds yet.
-  **Note:** the window is pinned to a fixed, non-resizable ~1648×1011 (fits FullHD, mirrors the non-resizable MATLAB GUI), and a test asserts the layout's content minimum stays within that budget — a dev-time guard against oversized layouts; relax once the layout is finalised.
-
-- **A3 — Static layout, right/top/figures (Sections 5–10).** Split into **A3a
-  (Sections 7–9, right column)** + **A3b (Sections 5–6, center stack)** because 5–10
-  carry ~2× A2's controls — too much for one eye-testable session. The halves are
-  independent (each replaces its own `main_window.py` placeholder). **A3a runs first**
-  so Section 8 (the most width-constrained region) pins the three-column budget
-  against the fixed 1648 px window before the width-flexible center stack fills the
-  rest. A3b is itself **split into three sub-stages (A3b-1/2/3)** — the center stack
-  carries ~230 controls across 40 sub-panels (more raw inventory than A2 or A3a), and
-  two pages (VCG Calculations, Utilities) each rival a full session; see below.
-
-- **A3a — Static layout, right column (Sections 7–9). ✅ DONE 2026-07-07.**
-  `figure_bar.py` (§7 figure buttons + gridlines, no Save-.png buttons),
-  `beat_editor.py` (§8 beat list + Selected-Beat viewer + Shift-Fiducial + Add/Remove),
-  `removal_panel.py` (§9 outlier/PVC removal). Section 10 dropped. See §9 change log
-  and §3 for the two `.fig` corrections (no §7 Save buttons; §10 dropped).
-
-- **A3b — Static layout, center selector + swappable panel (Sections 5–6). Split
-  into A3b-1/2/3.** The Section-5 row has **six** buttons but only **five** drive a
-  center `QStackedWidget` page (`tab1`–`tab5`); the sixth, **Lead Morphology**, opens
-  a pop-out figure (built in G4), so its button is present-but-inert here. The
-  scaffold (`display_selector.py` six-button row + `info_stack.py` 5-page stack with
-  inert switching) is built in A3b-1 so every later page is eye-testable. Page weights
-  from `braveheart_gui.fig`: `tab2` VCG Calculations = 148 nodes / 12 sub-panels and
-  `tab4` Utilities = 80 nodes / 12 sub-panels dominate; `tab1`/`tab3`/`tab5` (~45–49
-  nodes each) are the lighter, structurally-alike plot pages.
-
-- **A3b-1 — Selector + stack scaffold + the three plot-shell pages. ✅ DONE 2026-07-08.**
-  `display_selector.py` (Section 5), `info_stack.py` (Section 6, 5-page stack; tab2/tab4
-  are labelled placeholders until A3b-2/3), and the three plot pages `vcg_page.py` (tab1),
-  `speed_page.py` (tab3), `morphology_page.py` (tab5). Inventory authoritative from
-  `braveheart_gui.fig`. Scope corrections folded in (see §9 change log): §3 Save/Pop-Out
-  buttons dropped per-page, `face_axis` inset + View/Hide deferred to H4, the dead
-  Septal-Activation box omitted. Page switching is wired (view-only); the five page buttons
-  share an exclusive check group (active-page indicator — MATLAB had none). New `_widgets.py`
-  factory `labeled_value`. 481 tests green. Maps to Phase E's shells; E1/E3/E4 swap the
-  `plot_placeholder`s for real canvases and fill the readout dicts (`self.readouts`, keyed
-  by the MATLAB `*_txt` tags).
-
-- **A3b-2 — VCG Calculations page (6.2, `tab2`). ✅ DONE 2026-07-08.**
-  `panels/vcg_calc_page.py` (`VcgCalcPage`): the measurement grid — **11 grouped
-  sub-panels / 51 values** (Basic Parameters HR/QRS/JT/QT/QTc/Tpeak; QRS/T/SVG
-  Peak|Area magnitude-azimuth-elevation; SVG Components; SAI QRST; QRST + SVG angles;
-  Vector Ratios/Distances; QRS/T/QRST path lengths), all `"0"`-filled — plus the Data
-  Export block (Dir/Select, File/`braveheart_output`/`.csv`-`.xlsx` dropdown, Note,
-  Export Data / Export Signals, hidden green "Success!"). All inert. Built entirely on
-  `value_grid`; per-family label colors match the `.fig` ForegroundColor (QRS=blue, T=red,
-  SVG=green, SAI QRST/vm=magenta, 3D-QRST angles=orange, rest=black), driven by
-  `recolor_labels`/`retheme`. Maps to D3.
-  **Correction:** the brief's "~90 values / 12 sub-panels" over-counted — the authoritative
-  `braveheart_gui.fig` `tab2` holds **51 values across 11 measurement panels + 1 export
-  panel**; the rest live on `tab3`/`tab5` (built in A3b-1) and other CSV blocks. See §9.
-  **Builds on:** A3b-1.
-
-- **A3b-3 — Utilities page (6.6, `tab4`). ✅ DONE 2026-07-09.**
-  `panels/utilities_page.py` (`UtilitiesPage`): the heterogeneous grab-bag — 9 sub-panels
-  wired into `info_stack.py` (real page replacing the placeholder; in `retheme()`). Built
-  on the shared `_widgets.py` factories, all inert **except the Dark Mode button**, which
-  is wired to `controller.toggle_theme` (theme-toggling is view-layer logic per §3) — a
-  working duplicate of the top-left toggle, at the user's request; `retheme()` flips its
-  `Dark Mode`↔`Light Mode` label. **Scope corrections (confirmed with user vs. the live
-  app, which trumps the `.fig` `Visible='off'` over-report):** dropped the **GPU Settings**
-  box (no GPU path in the ONNX-CPU port; kept **Multiple Cores** — parallel batch is real),
-  the two `?` help buttons (`pushbutton102`/`pushbutton167`), and the tab4 `Normal Values`
-  button (`norm_values_buton`) — all invisible + dead (empty/commented callbacks), same
-  precedent as the Septal-Activation box (A3b-1). **Deferred compute-escape (§3):** the
-  angle converter's `azel2xyz` + spatial angle is laid out inert; H3 must extract it to a
-  `math/` module with a golden test before wiring `Calculate Angle`. Window budget held
-  (center column 741 px). 493 tests green. Maps to H3.
-  **Original scope:** the heterogeneous page — angle converter (two V1/V2 coordinate
-  sub-panels: magnitude/azimuth/elevation + X/Y/Z + Calculate-Angle), module-flag
-  checkboxes (Standard Vectors / 12-Lead Morphology / VCG Morphology), demographics
-  (Age/Sex/BMI/Race + View Data), GPU/CPU dropdown + multicore panel, Safe Mode,
-  Error Logging, Highlight-out-of-range, the info-button cluster (Equations / Angle
-  Info / Check Updates / User Manual / Variables), and the Convert-ECG / ECG-Splitter
-  / Dark-Mode / Open-File / Sensitivity buttons. All inert. Maps to H3.
-  **Builds on:** A3b-1.
-  **Eye-test:** every Utilities control is present and positioned to match the MATLAB
-  screenshot; all inert.
+- **A1 ✅** — `app.py` + `braveheart-gui` entry, `QMainWindow` + version banner,
+  dark/light `theme.py` `Palette`, `resources.py`, empty `AppState`/`Controller`.
+- **A2 ✅** — Sections 1–4 inert (`load_`/`rhythm_`/`annotation_`/`median_panel.py`
+  + `_widgets.py`); fixed non-resizable ~1648×1011 window (a test guards the budget).
+  → **B1** fills Sections 1–2; **C1** reuses its dropdown option-list constants.
+- **A3a ✅** — Sections 7–9 inert (`figure_bar.py`, `beat_editor.py`,
+  `removal_panel.py`). → **B–D/F/G** wire them.
+- **A3b-1 ✅** — Section-5 selector (`display_selector.py`) + Section-6 5-page stack
+  (`info_stack.py`) + the three plot-shell pages `vcg_page.py`/`speed_page.py`/
+  `morphology_page.py`. → **Phase E** swaps `plot_placeholder`s for real canvases and
+  fills `self.readouts` (keyed by MATLAB `*_txt` tags).
+- **A3b-2 ✅** — VCG Calculations page `vcg_calc_page.py` (51 values / 11 panels +
+  Data Export), on the shared `value_grid`. → **D3** fills it; **H2** wires export.
+- **A3b-3 ✅** — Utilities page `utilities_page.py` (9 sub-panels), inert except the
+  live Dark-Mode toggle. → **H3** wires it (incl. the deferred `azel2xyz`/spatial-angle
+  compute-escape, §3).
 
 ### Phase B — Load & display (first "it works")
 
@@ -720,109 +641,43 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
-- **Phase-A cleanup pass — DONE (2026-07-10).** Post-A3 code-quality sweep of `gui/`,
-  **pixel-identical** (an offscreen before/after `grab()` hash gate over all 5 stack
-  pages × both themes verified byte-equality; 493 tests still green, ruff+mypy clean).
-  Docstrings/comments trimmed to timeless (dropped the "Stage A2/A3b did X, wired in
-  Phase C" build narration that duplicated this log). New shared **`ReadoutPage`** base
-  (`panels/_readout_page.py`): holds `readouts`/`_colored` + a `grid_box()` helper +
-  default `retheme()`; `VcgCalcPage`/`SpeedPage`/`MorphologyPage`/`UtilitiesPage` now
-  inherit it (collapsed `vcg_calc`'s five `_build_*_box` wrappers into thin cell-shapers;
-  `Utilities.retheme` overrides to also sync the Dark-Mode label). Other dedup:
-  `info_stack.retheme` loops the pages; `main_window` `_qapp()` helper + one width-pin
-  loop + `_COLUMN_STRETCH`; `resources` shared `_load_pixmap` + unpacking parse. Naming:
-  `beat_editor` `rpeak_*`→`rpk_*` nudge attrs (+ test). New `_widgets.PAGE_PLOT_MIN_HEIGHT`
-  (=150). Explicitly **not** touched (rendering-risk / out of scope): the hand-rolled
-  caption/value grids in `annotation`/`load`/`utilities` that reinvent `value_grid` (their
-  alignment/margins differ), and `theme.py`'s defensive Qt-6.8 `hasattr` guards.
-- **A3b-3 — DONE (2026-07-09).** Utilities page (`tab4`): `panels/utilities_page.py`
-  (`UtilitiesPage`), wired into `info_stack.py` (real page replacing the placeholder;
-  the `_PLACEHOLDERS` dict + `_placeholder` helper removed — the stack is now all-real).
-  9 sub-panels on the shared `_widgets.py` factories: angle converter (V1/V2 mag-az-el
-  edits + X/Y/Z + spatial-angle readouts, 7 zeroed readouts), Demographics (Age/Sex/BMI/
-  Race + View Data), Multiple Cores, the 3 module flags (all checked), Safe Mode / Error
-  Logging (off) / Highlight (on), Other Programs (Open/Convert/Splitter/**Dark Mode**/
-  Sensitivity), Information (5 PDF/web launchers). Inventory authoritative from
-  `braveheart_gui.fig` `tab4`, **reconciled against the live app** (the `.fig` dump
-  over-reports `Visible='off'` controls). **Scope corrections (confirmed with user):**
-  dropped the **GPU Settings** box (no GPU path in the ONNX-CPU port; **Multiple Cores**
-  kept — `run_batch` parallelism is real), the two dead `?` help buttons, and the dead
-  tab4 `Normal Values` button — same precedent as the Septal-Activation box (A3b-1).
-  **One deliberate live control:** the **Dark Mode** button is wired to
-  `controller.toggle_theme` (view-layer per §3), duplicating the top-left toggle at the
-  user's request; `UtilitiesPage.retheme()` (called from `InfoStack.retheme()`) flips its
-  `Dark Mode`↔`Light Mode` label. **Deferred compute-escape (§3):** the angle converter's
-  `azel2xyz` + spatial angle (`atan2(‖v1×v2‖, v1·v2)`) is non-trivial computation — laid
-  out inert now; H3 must extract it into a `math/` module with its own golden test before
-  wiring `Calculate Angle`, never in the widget. Window budget held (center column 741 px).
-  493 tests green (+6).
-- **A3b-2 — DONE (2026-07-08).** VCG Calculations page (`tab2`): `panels/vcg_calc_page.py`
-  (`VcgCalcPage`), wired into `info_stack.py` (real page replacing the placeholder;
-  registered in `InfoStack.retheme()` for the blue-QRS dark-mode lightening). Inventory
-  authoritative from `braveheart_gui.fig` `tab2`. **Scope correction:** the brief's
-  "~90 values / 12 sub-panels" over-counted — the `.fig` `tab2` has **51 values across 11
-  measurement sub-panels + 1 Data Export panel** (the rest live on `tab3`/`tab5`, built in
-  A3b-1, and other CSV blocks); built the 51 the `.fig` actually carries, matching the
-  A3a/A3b-1 precedent of trusting the `.fig` over the prose estimate. Whole page built on
-  the shared `value_grid` (2-column Peak|Area vector boxes via `value_align="left"`;
-  single-column boxes right-aligned) — no new widget factory needed. Per-family label
-  colors ported from the `.fig` ForegroundColor and driven through `recolor_labels`:
-  QRS=`blue_text` (blue, lightens in dark), T=`metric_t` (red), SVG=**new** `metric_svg`
-  (dark green `(0,0.549,0)`), SAI QRST/vm=**new** `metric_sai` (magenta), 3D-QRST
-  angles=`metric_qrst` (orange, reused ≈ `.fig`'s `(1,0.4,0.2)`), rest=black (`None` →
-  theme-aware default, matching `darkmode.m` black→grey). Two `Palette` fields added
-  (`metric_svg`, `metric_sai`); `test_theme.py` validates fields dynamically so needed no
-  change. GUIDE quirk fixed: the vector-box titles' literal `&` is escaped `&&` so
-  QGroupBox doesn't swallow it as a mnemonic. Window budget held (center column 741 px).
-  **Layout refinements (eye-review with user):** Basic Parameters tiled row-major
-  (HR|QT, QRS|QTc-B, JT|QTc-F, Tpeak|Tpeak/QT); SVG Components on one row of 3 columns;
-  QRST Angle a 2-col grid (Peak row over Area row, 3D-orange | Frontal-black). Two of
-  these drove small **shared** `value_grid` upgrades (benefit every readout page): a
-  `_MULTI_COL_GAP` (18 px) left-pad on non-first cells so multi-column grids read as
-  distinct columns, and a per-*cell* color option (a row's color slot may be a sequence)
-  for mixed rows like QRST Angle — both backward-compatible; morphology/speed untouched.
-  487 tests green.
-- **A3b-1 — DONE (2026-07-08).** Center selector (Section 5) + swappable stack (Section 6)
-  scaffold + the three plot-shell pages: `panels/display_selector.py`, `info_stack.py`,
-  `vcg_page.py` (tab1), `speed_page.py` (tab3), `morphology_page.py` (tab5). Inventory
-  authoritative from `braveheart_gui.fig`; the pages carry ~2× the brief's control list, so
-  three scope corrections were decided with the user and applied: **(1)** every per-canvas
-  `Save`/`Pop Out` button/checkbox dropped (the §3 chart contract — same call A3a made for
-  §7); **(2)** the `face_axis` body-orientation inset + its View/Hide toggle deferred to H4
-  (§3); **(3)** the **Septal Activation** box omitted — dead in MATLAB 1.8.1 (empty callback,
-  commented-out `aps.septumwindow`) with no port compute path. tab1's native-redundant nav
-  (Move-Camera rotate pad, Orbit Camera, Refresh, Detailed Data Cursor) kept inert for a 1:1
-  eye-test. Page switching wired (view-only); five page buttons share an exclusive check
-  group as an active-page indicator (MATLAB had none). tab2/tab4 are labelled placeholders
-  until A3b-2/3. New `_widgets.py` factory `labeled_value` (the ~22 readout rows). Window
-  budget held (1648×1011): `vcg_page`'s control strip split to two rows to keep the center
-  column at the prior 741 px width. 481 tests green.
-- **Chart-interaction contract added (2026-07-08, planning).** §3 codifies the
-  uniform per-canvas Save-.png / Pop-Out / pan-zoom behavior (+ native 3D
-  drag-rotate) replacing MATLAB's Save/Pop-Out buttons + global toolbar (Section 10).
-  No code change.
-- **A3a — DONE (2026-07-07).** Right column (Sections 7–9), inert:
-  `panels/figure_bar.py` (§7), `beat_editor.py` (§8), `removal_panel.py` (§9).
-  Inventory authoritative from `braveheart_gui.fig`. Two corrections folded into
-  §3/§5/§7: **Section 7 has no Save-.png buttons** (per-figure checkbox, built in
-  E/G) and **Section 10 dropped** (chart interaction is per-canvas, B1/D1). `theme.py`
-  gained `fiducial_rpk`/`fiducial_toff` for D2. Window budget held by cutting button
-  density (compact-QSS padding + beat-list `AdjustToContents`), never growing the
-  window — `_FIXED_WINDOW_SIZE` 1648×1011 and `_LEFT_COLUMN_MIN_WIDTH` 640 are HARD
-  limits. 474 tests green.
-- **A3 split into A3a + A3b, A3a first (2026-07-07, planning).** A3 was ~2× A2, so
-  split by region — A3a (right column) before A3b (center stack) to pin the
-  three-column width budget where Section 8 makes it tightest. See §7. H3 now depends
-  on A3b (its 6.6 shell).
-- **A2 — DONE (2026-07-06).** Sections 1–4, inert. New `panels/` package (`load_`,
-  `annotation_`, `rhythm_`, `median_panel.py`) + `_widgets.py` factories; `main_window.py`
-  rewired to a 3-column layout. Widget inventory from `braveheart_gui.fig`; defaults =
-  `Annoparams()` startup state (overrides stale FIG statics). Dropdown option-list
-  constants in `load_panel`/`annotation_panel` — **C1's `params.py` reuses them**.
-  `theme.apply_compact_chrome(app)` is the single density lever (skip it for airy
-  defaults). 464 tests green.
-- **A1 — DONE (2026-07-06).** GUI skeleton: `app.py` (lazy PySide6 import),
-  `main_window.py`, `theme.py`, `resources.py`, `state.py`, `controller.py`. **Theme:
-  hybrid native-Qt-first** — chrome = Fusion `QPalette` swap (`darkmode.m` not ported),
-  only plot-signifier RGB ported into `Palette`; launches light with manual toggle.
-  Version banner from `braveheart.pipeline.annoresult.VERSION`. 454 tests green.
+- **Phase-A cleanup pass — DONE (2026-07-10).** `gui/` code-quality sweep,
+  **pixel-identical** (offscreen `grab()` hash gate, all 5 pages × both themes). Added
+  shared **`ReadoutPage`** base (`panels/_readout_page.py`) inherited by the four readout
+  pages. Not touched (rendering-risk): the hand-rolled caption/value grids in
+  `annotation`/`load`/`utilities` (reinvent `value_grid`, but alignment/margins differ)
+  and `theme.py`'s Qt-6.8 `hasattr` guards. 493 tests green.
+- **A3b-3 — DONE (2026-07-09).** Utilities page `utilities_page.py` (9 sub-panels), inert
+  except the live **Dark-Mode** button (→ `controller.toggle_theme`, view-layer per §3,
+  duplicates the top-left toggle). Dropped (dead / no port path): the GPU Settings box (no
+  GPU in the ONNX-CPU port; Multiple Cores kept), the two `?` help buttons, the tab4 Normal
+  Values button. **Deferred to H3:** the angle converter's `azel2xyz` + spatial angle
+  (`atan2(‖v1×v2‖, v1·v2)`) is a compute-escape (§3) — extract to `math/` + golden test
+  before wiring `Calculate Angle`.
+- **A3b-2 — DONE (2026-07-08).** VCG Calculations page `vcg_calc_page.py` — 51 values / 11
+  measurement panels + Data Export, on the shared `value_grid`. Corrected the brief's
+  over-count (~90 → 51; rest live on `tab3`/`tab5`). Added 2 `Palette` fields `metric_svg`
+  (green) + `metric_sai` (magenta); per-family label colors = QRS `blue_text` / T `metric_t`
+  / SVG green / SAI magenta / 3D-QRST `metric_qrst` orange. Added shared `value_grid`
+  upgrades (`_MULTI_COL_GAP`, per-cell colors). 487 tests green.
+- **A3b-1 — DONE (2026-07-08).** Section-5 selector + Section-6 5-page stack + 3 plot-shell
+  pages (`display_selector`/`info_stack`/`vcg_page`/`speed_page`/`morphology_page`). Scope
+  drops: per-canvas Save/Pop-Out (§3 chart contract), `face_axis` inset → H4, the dead
+  Septal-Activation box. New `_widgets.labeled_value`. 481 tests green.
+- **Chart-interaction contract added (2026-07-08, planning).** §3 codifies uniform
+  per-canvas Save-.png / Pop-Out / pan-zoom (+ 3D drag-rotate), replacing MATLAB's
+  Save/Pop-Out buttons + the Section-10 toolbar. No code change.
+- **A3a — DONE (2026-07-07).** Sections 7–9 inert (`figure_bar`/`beat_editor`/
+  `removal_panel`). Corrections folded into §3/§5: no §7 Save-.png buttons; Section 10
+  dropped. `theme.py` gained `fiducial_rpk`/`fiducial_toff` (for D2). Confirmed the HARD
+  limits `_FIXED_WINDOW_SIZE` 1648×1011 + `_LEFT_COLUMN_MIN_WIDTH` 640. 474 tests green.
+- **A3 split into A3a + A3b (2026-07-07, planning).** Split by region (A3a right column
+  first, to pin the width budget where Section 8 is tightest); H3 depends on A3b's 6.6 shell.
+- **A2 — DONE (2026-07-06).** Sections 1–4 inert; `panels/` package + `_widgets.py`
+  factories; 3-column `main_window`. Defaults = `Annoparams()` startup state. Two forward
+  hooks: the dropdown option-list constants in `load_`/`annotation_panel` that **C1's
+  `params.py` reuses**, and `theme.apply_compact_chrome(app)` as the single density lever.
+  464 tests green.
+- **A1 — DONE (2026-07-06).** GUI skeleton (`app`/`main_window`/`theme`/`resources`/
+  `state`/`controller`). Hybrid native-Qt-first theme: chrome = Fusion `QPalette` swap
+  (`darkmode.m` not ported), only plot-signifier RGB in `Palette`. 454 tests green.
