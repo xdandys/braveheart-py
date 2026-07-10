@@ -1,14 +1,12 @@
 """Section 1 — "Initialize/Load ECG" (the top load bar + filtering controls).
 
-Stage A2 is the static shell: every control present with its correct label,
-dropdown contents, and default value/checked-state, but **inert** — no loading,
-no filtering. Wiring lands in Phase B (Load/Reload/format → signal) and Phase C
-(the ``Annoparams`` round-trip; see :mod:`braveheart.gui.params`).
+Every control with its correct label, dropdown contents, and default
+value/checked-state. Wiring lands in Phase B (Load/Reload/format → signal) and
+Phase C (the ``Annoparams`` round-trip; see :mod:`braveheart.gui.params`).
 
 The dropdown option lists below are transcribed from the MATLAB ``braveheart_gui.fig``
-and the ``push_guiparams.m`` enum tables. **C1 hand-off:** ``params.py`` will own
-the widget↔``Annoparams`` marshalling and the index→enum tables; it should reuse
-these constants rather than redefining them.
+and the ``push_guiparams.m`` enum tables; ``params.py`` (C1) reuses these constants
+for the widget↔``Annoparams`` marshalling rather than redefining them.
 """
 
 from __future__ import annotations
@@ -58,7 +56,7 @@ HP_LEVELS = ["6", "7", "8", "9", "10", "11", "12", "13", "14"]
 
 
 class LoadPanel(QGroupBox):
-    """Section 1: the load bar + filtering/pacing controls (A2 shell)."""
+    """Section 1: the load bar + filtering/pacing controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Initialize/Load ECG", parent)

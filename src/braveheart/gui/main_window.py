@@ -1,21 +1,17 @@
 """The main application window.
 
-Stage A2 fills the left and center of the window with the real static layout of
-**Sections 1-4**: the top-left logo/Help/About/theme cluster, Section 2 (rhythm
-strip) and Section 4 (median beats) down the left column, and Section 1 (load bar)
-+ Section 3 (annotation controls) down the center column. Stage A3a adds the **right
-column, Sections 7-9**: the figure-launch bar (Section 7), the annotated-beat editor
-(Section 8), and the outlier/PVC removal controls (Section 9). Every control is
-present but **inert** — no analysis is wired. The center selector + swappable stack
-(Sections 5-6) arrive in Stage A3b; that space below Section 3 is a placeholder until
-then. Section 10 (MATLAB's global figure toolbar) is intentionally dropped — chart
-pan/zoom/cursor comes from each matplotlib canvas (and pyqtgraph's native 3D rotate)
-in Phases B1/D1, matching Qt's one-toolbar-per-canvas model.
+A three-column assembly of the ten Sections: the left column carries the top-left
+logo/Help/About/theme cluster plus Section 2 (rhythm strip) and Section 4 (median
+beats); the center carries Section 1 (load bar), Section 3 (annotation controls),
+and the Section 5 selector + Section 6 swappable stack; the right column carries the
+figure-launch bar (Section 7), the beat editor (Section 8), and the outlier/PVC
+removal controls (Section 9). Section 10 (MATLAB's global figure toolbar) is dropped
+— chart pan/zoom/cursor is per-canvas (``PORTING-GUI.md`` §3).
 
 The window owns a :class:`Controller` and reacts to its ``theme_changed`` signal
 by re-applying the Qt chrome palette, swapping the logo bitmap, and relabeling the
-toggle — the whole "dark mode" behaviour that MATLAB's ``darkmode.m`` implements
-with a 400-line per-widget walk.
+toggle — the "dark mode" behaviour MATLAB's ``darkmode.m`` implements with a
+400-line per-widget walk.
 """
 
 from __future__ import annotations
@@ -58,10 +54,20 @@ _FIXED_WINDOW_SIZE = QSize(1648, 1011)
 # tiny (~186 px), so without this the column shrinks with its neighbours.
 _LEFT_COLUMN_MIN_WIDTH = 640
 
+# Horizontal stretch weights of the three columns (left plots / center controls /
+# right editor), tuned so each column gets its share of the fixed 1648 px width.
+_COLUMN_STRETCH = (25, 46, 14)
+
 # Placement of the floating "Version x.y.z" label over the logo — right-aligned to
 # the wordmark, on the subtitle's baseline in the bottom band of the pixmap.
 _VERSION_SUBTITLE_FRAC = 0.90
 _VERSION_RIGHT_MARGIN = 2
+
+
+def _qapp() -> QApplication | None:
+    """The running ``QApplication`` (the chrome-theming target), or ``None``."""
+    app = QApplication.instance()
+    return app if isinstance(app, QApplication) else None
 
 
 class MainWindow(QMainWindow):
@@ -72,8 +78,8 @@ class MainWindow(QMainWindow):
         self.controller = controller if controller is not None else Controller(self)
 
         # MATLAB-like compact density (single revert lever — see theme.py).
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
+        app = _qapp()
+        if app is not None:
             apply_compact_chrome(app)
 
         version = resources.app_version()
@@ -85,11 +91,11 @@ class MainWindow(QMainWindow):
         self.median_panel = MedianPanel(self.controller)
         self.load_panel = LoadPanel(self.controller)
         self.annotation_panel = AnnotationPanel(self.controller)
-        # A3a: the right column (Sections 7-9).
+        # The right column (Sections 7-9).
         self.figure_bar = FigureBar(self.controller)
         self.beat_editor = BeatEditor(self.controller)
         self.removal_panel = RemovalPanel(self.controller)
-        # A3b-1: the center selector (Section 5) + swappable stack (Section 6).
+        # The center selector (Section 5) + swappable stack (Section 6).
         self.display_selector = DisplaySelector(self.controller)
         self.info_stack = InfoStack(self.controller)
         self.display_selector.page_selected.connect(self.info_stack.show_page)
@@ -119,21 +125,22 @@ class MainWindow(QMainWindow):
         root = QHBoxLayout()
         root.setContentsMargins(4, 4, 4, 4)
         root.setSpacing(4)
-        root.addLayout(left, stretch=25)
-        root.addLayout(center, stretch=46)
-        root.addLayout(right, stretch=14)
+        root.addLayout(left, stretch=_COLUMN_STRETCH[0])
+        root.addLayout(center, stretch=_COLUMN_STRETCH[1])
+        root.addLayout(right, stretch=_COLUMN_STRETCH[2])
 
         # Pin the dense control panels to their full sizeHint width. Their default
-        # minimumSizeHint under-reports (the plot frames report ~0), which would let
-        # the 3-column layout squeeze a column into clipping. Measured under the
-        # active font, so this self-adjusts to the platform's metrics.
-        self.load_panel.setMinimumWidth(self.load_panel.sizeHint().width())
-        self.annotation_panel.setMinimumWidth(self.annotation_panel.sizeHint().width())
-
-        # The right column's dense control panels under-report their minimum the same
-        # way (the beat list + plot placeholder report ~0), so pin them to sizeHint
-        # too. The widest of the three fixes the right column's horizontal budget.
-        for panel in (self.figure_bar, self.beat_editor, self.removal_panel):
+        # minimumSizeHint under-reports (the plot frames / beat list report ~0), which
+        # would let the 3-column layout squeeze a column into clipping. Measured under
+        # the active font, so this self-adjusts to the platform's metrics; the widest
+        # right-column panel fixes that column's horizontal budget.
+        for panel in (
+            self.load_panel,
+            self.annotation_panel,
+            self.figure_bar,
+            self.beat_editor,
+            self.removal_panel,
+        ):
             panel.setMinimumWidth(panel.sizeHint().width())
 
         # Keep the left column comfortably wide regardless of the header size.
@@ -191,8 +198,8 @@ class MainWindow(QMainWindow):
     def _apply_theme(self) -> None:
         """Re-apply the current theme to chrome, logo, and toggle label."""
         theme = self.controller.state.theme
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
+        app = _qapp()
+        if app is not None:
             apply_theme(app, theme)
         self.beat_editor.retheme()  # recolor theme-variant fiducial buttons
         self.info_stack.retheme()  # recolor center-page metric labels (blue readouts)

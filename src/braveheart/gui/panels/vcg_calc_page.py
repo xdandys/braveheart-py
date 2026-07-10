@@ -1,18 +1,10 @@
 """Section 6.2 — the **VCG Calculations** page (``tab2`` of the center stack).
 
-Stage A3b-2 is the static shell: the grouped GEH/VCG measurement grid (11 sub-panels,
-51 readouts, all ``"0"`` until computed) plus the Data Export block. All inert; the
-values are filled in Phase D3 (``update_gui_values.m``) into ``self.readouts``, keyed by
-the MATLAB ``.fig`` ``*_txt`` tags, and the export controls are wired in H2.
-
-Every label/value pair is built with :func:`~braveheart.gui.panels._widgets.value_grid`,
-and the per-family label colors (``braveheart_gui.fig`` ForegroundColor: QRS=blue,
-T=red, SVG=green, SAI QRST/vm=magenta, 3D-QRST angles=orange, rest=black) are driven
-through :func:`~braveheart.gui.panels._widgets.recolor_labels` in :meth:`retheme`.
-
-Inventory is authoritative from ``braveheart_gui.fig`` ``tab2`` (51 values), correcting
-``PORTING-GUI.md``'s "~90" estimate — the rest live on ``tab3``/``tab5`` and other CSV
-blocks. Dropped nothing: tab2 has no per-canvas Save/Pop-Out (it carries no plot).
+The grouped GEH/VCG measurement grid (11 sub-panels, 51 readouts) plus the Data
+Export block. Values fill ``self.readouts``, keyed by the MATLAB ``.fig`` ``*_txt``
+tags. The per-family label colors are ``braveheart_gui.fig`` ForegroundColor
+(QRS=blue, T=red, SVG=green, SAI QRST/vm=magenta, 3D-QRST angles=orange, rest=black),
+recolored per theme by the inherited :meth:`~._readout_page.ReadoutPage.retheme`.
 """
 
 from __future__ import annotations
@@ -30,18 +22,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from braveheart.gui.panels._widgets import (
-    make_combo,
-    recolor_labels,
-    set_bold,
-    tiny,
-    tiny_title,
-    value_grid,
-)
+from braveheart.gui.panels._readout_page import ReadoutPage
+from braveheart.gui.panels._widgets import make_combo, set_bold, tiny
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
     from braveheart.gui.panels._widgets import Cell
+
+#: Hidden green "Success!" indicator color (theme-invariant); H2 shows it on export.
+_SUCCESS_GREEN = "color: rgb(0,179,0);"
 
 #: The Basic Parameters box (uipanel15) — 8 black values tiled 2 cols x 4 rows,
 #: row-major (HR|QT, QRS|QTc-Baz, JT|QTc-Fr, Tpeak|Tpeak/QT). ``(tag, caption)``.
@@ -158,16 +147,11 @@ COLUMN_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
 ]
 
 
-class VcgCalcPage(QWidget):
-    """Center page 6.2: the GEH/VCG measurement grid + Data Export (A3b-2 shell)."""
+class VcgCalcPage(ReadoutPage):
+    """Center page 6.2: the GEH/VCG measurement grid + Data Export."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.controller = controller
-        #: {matlab_tag: value label} — zero-filled now, filled in D3.
-        self.readouts: dict[str, QLabel] = {}
-        #: (label, palette-field) pairs recolored on theme toggle by :meth:`retheme`.
-        self._colored: list[tuple[QLabel, str]] = []
+        super().__init__(controller, parent)
 
         body = QHBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
@@ -202,18 +186,11 @@ class VcgCalcPage(QWidget):
     # -- measurement boxes -----------------------------------------------------
 
     def _build_basic_params(self) -> QGroupBox:
-        box = QGroupBox("Basic Parameters (ms)")
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)  # value_grid supplies the inner padding
-        rows: list[list[Cell | None]] = [
+        cells: list[list[Cell | None]] = [
             [(left[0], left[1], "0"), (right[0], right[1], "0")]
             for left, right in BASIC_PARAMS
         ]
-        grid, readouts, colored = value_grid(rows, value_align="left")
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)
+        return self.grid_box("Basic Parameters (ms)", cells, value_align="left")
 
     def _build_vector_box(
         self,
@@ -221,77 +198,37 @@ class VcgCalcPage(QWidget):
         color_field: str,
         rows: list[tuple[tuple[str, str], tuple[str, str]]],
     ) -> QGroupBox:
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
         cells: list[list[Cell | None]] = [
             [(peak[0], peak[1], "0"), (area[0], area[1], "0")] for peak, area in rows
         ]
-        grid, readouts, colored = value_grid(
-            cells, colors=color_field, value_align="left"
-        )
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)
+        return self.grid_box(title, cells, colors=color_field, value_align="left")
 
     def _build_row_box(
         self, title: str, rows: list[tuple[str, str, str | None]]
     ) -> QGroupBox:
-        """Like :meth:`_build_column_box` but tiles the cells into a single row (used
-        for SVG Components — svg x/y/z side by side). Cells share the row color."""
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
-        cells: list[list[Cell | None]] = [
-            [(tag, caption, "0") for tag, caption, _ in rows]
-        ]
-        grid, readouts, colored = value_grid(cells, value_align="left")
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)
+        """Tile the cells into a single row (SVG Components — x/y/z side by side)."""
+        cells: list[list[Cell | None]] = [[(tag, cap, "0") for tag, cap, _ in rows]]
+        return self.grid_box(title, cells, value_align="left")
 
     def _build_column_box(
         self, title: str, rows: list[tuple[str, str, str | None]]
     ) -> QGroupBox:
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
-        grid, readouts, colored = value_grid(
-            [[(tag, caption, "0")] for tag, caption, _ in rows],
-            colors=[field for *_, field in rows],
-        )
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)
+        cells: list[list[Cell | None]] = [[(tag, cap, "0")] for tag, cap, _ in rows]
+        return self.grid_box(title, cells, colors=[field for *_, field in rows])
 
     def _build_paired_box(
         self, title: str, rows: list[tuple[str, str, str | None]]
     ) -> QGroupBox:
-        """Two-column variant of :meth:`_build_column_box`: consecutive rows are paired
-        left|right into one grid row (used for QRST Angle — Peak row over Area row, each
-        row 3D-orange | Frontal-black). Colors are carried per cell, so a row may mix
-        colors."""
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
+        """Column-box variant pairing consecutive rows left|right into one grid row
+        (QRST Angle — Peak over Area, each row 3D-orange | Frontal-black). Colors are
+        carried per cell, so a row may mix colors."""
         cells: list[list[Cell | None]] = []
         fields: list[str | None | list[str | None]] = []
         for i in range(0, len(rows), 2):
             pair = rows[i : i + 2]
-            cells.append([(tag, caption, "0") for tag, caption, _ in pair])
+            cells.append([(tag, cap, "0") for tag, cap, _ in pair])
             fields.append([field for *_, field in pair])
-        grid, readouts, colored = value_grid(cells, colors=fields, value_align="left")
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)
-
-    def retheme(self) -> None:
-        """Recolor the QRS/T/SVG/SAI/angle metric labels for the active theme."""
-        recolor_labels(self._colored, self.controller.state.theme)
+        return self.grid_box(title, cells, colors=fields, value_align="left")
 
     # -- Data Export -----------------------------------------------------------
 
@@ -330,7 +267,7 @@ class VcgCalcPage(QWidget):
         self.export_mat_button = set_bold(QPushButton("Export Signals (.mat)"))
         #: Hidden green "Success!" indicator; H2 shows it after a successful export.
         self.success_label = set_bold(tiny(QLabel("Success!")))
-        self.success_label.setStyleSheet("color: rgb(0,179,0);")  # theme-invariant
+        self.success_label.setStyleSheet(_SUCCESS_GREEN)
         self.success_label.setVisible(False)
         buttons.addWidget(self.export_button)
         buttons.addWidget(self.export_mat_button)

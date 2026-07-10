@@ -1,23 +1,16 @@
 """Section 6.6 — the **Utilities** page (``tab4`` of the center stack).
 
-Stage A3b-3 is the static shell: the heterogeneous grab-bag page — spatial-angle
-converter, demographics, parallel-batch core count, the three analysis-module flags,
-Safe Mode / Error Logging / Highlight toggles, the "other programs" action buttons, and
-the info/PDF launchers. All **inert** except the **Dark Mode** button, which is wired to
-the existing :meth:`~braveheart.gui.controller.Controller.toggle_theme` (theme-toggling
-is view-layer logic per ``PORTING-GUI.md`` §3) — a working duplicate of the top-left
+The heterogeneous grab-bag page — spatial-angle converter, demographics,
+parallel-batch core count, the three analysis-module flags, Safe Mode / Error
+Logging / Highlight toggles, the "other programs" action buttons, and the info/PDF
+launchers. All inert except the **Dark Mode** button, which is wired to
+:meth:`~braveheart.gui.controller.Controller.toggle_theme` (theme-toggling is
+view-layer logic per ``PORTING-GUI.md`` §3) — a working duplicate of the top-left
 toggle. The rest wire in Phase H3.
 
-Inventory is authoritative from ``braveheart_gui.fig`` ``tab4``, reconciled against the
-live MATLAB app (the ``.fig`` dump over-reports ``Visible='off'`` controls). Dropped:
-the **GPU Settings** box (no GPU path in the ONNX-CPU port), the two ``?`` help buttons
-(``pushbutton102``/``pushbutton167``) and the tab4 ``Normal Values`` button
-(``norm_values_buton``) — all invisible in the app and dead in MATLAB (empty/commented
-callbacks); the real Normal-Values figure lives on Section 7.
-
-**Deferred compute-escape (§3):** the angle converter's ``azel2xyz`` + spatial angle is
-non-trivial computation. It is laid out inert here; H3 must extract it into a ``math/``
-module with its own golden test before wiring ``Calculate Angle`` — never in the widget.
+**Deferred compute-escape (§3):** the angle converter's ``azel2xyz`` + spatial angle
+is non-trivial computation. It is laid out inert here; H3 must extract it into a
+``math/`` module with its own golden test before wiring ``Calculate Angle``.
 """
 
 from __future__ import annotations
@@ -36,11 +29,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from braveheart.gui.panels._readout_page import ReadoutPage
 from braveheart.gui.panels._widgets import (
     LOAD_BUTTON_HEIGHT,
     make_combo,
     numeric_edit,
-    recolor_labels,
     set_bold,
     tiny,
     tiny_title,
@@ -75,21 +68,14 @@ INFO_BUTTONS = [
 ]
 
 
-class UtilitiesPage(QWidget):
-    """Center page 6.6: the Utilities grab-bag (A3b-3 shell; Dark Mode live)."""
+class UtilitiesPage(ReadoutPage):
+    """Center page 6.6: the Utilities grab-bag (Dark Mode button live)."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.controller = controller
-        #: {matlab_tag: readout label} — the angle converter's X/Y/Z + angle outputs,
-        #: zero-filled now, filled in H3.
-        self.readouts: dict[str, QLabel] = {}
+        super().__init__(controller, parent)
         #: {matlab_tag: edit} — the editable inputs (angle mag/az/el, age, bmi,
         #: sensitivity step), read by H3.
         self.inputs: dict[str, QLineEdit] = {}
-        #: (label, palette-field) pairs recolored on theme toggle (none on this page,
-        #: but kept for the shared :meth:`retheme` shape).
-        self._colored: list[tuple[QLabel, str]] = []
 
         body = QHBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
@@ -353,8 +339,8 @@ class UtilitiesPage(QWidget):
     # -- theme -----------------------------------------------------------------
 
     def retheme(self) -> None:
-        """Sync the Dark Mode button label to the active theme (no colored labels)."""
-        recolor_labels(self._colored, self.controller.state.theme)
+        """Recolor the angle-result labels, then sync the Dark Mode button label."""
+        super().retheme()
         is_light = self.controller.state.theme is Theme.LIGHT
         self.darkmode_button.setText("Dark Mode" if is_light else "Light Mode")
 

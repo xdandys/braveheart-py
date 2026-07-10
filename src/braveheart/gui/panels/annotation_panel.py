@@ -1,15 +1,14 @@
 """Section 3 — "Fiducial Point Detection & Annotation".
 
-Stage A2 is the static shell: the ECG Search Parameters box (Auto-Width + the four
-width fields, the Tend-Method / Beat-Alignment / Preset dropdowns, the
-Calculate/Reset/Import buttons and Debug/All-Auto/Parameter-Info controls), the
-Fiducial Point Statistics 3x4 table (zeros), the Zero-Reference / VCG-Origin
-dropdowns, the Export-Annotations box, and the Median-Beat-Annotation dropdown.
-All inert — Calculate is wired in Phase D1, the ``Annoparams`` round-trip in C1.
+The ECG Search Parameters box (Auto-Width + the four width fields, the Tend-Method /
+Beat-Alignment / Preset dropdowns, the Calculate/Reset/Import buttons and
+Debug/All-Auto/Parameter-Info controls), the Fiducial Point Statistics 3x4 table, the
+Zero-Reference / VCG-Origin dropdowns, the Export-Annotations box, and the
+Median-Beat-Annotation dropdown. Calculate is wired in Phase D1, the ``Annoparams``
+round-trip in C1.
 
 Dropdown option lists are transcribed from ``braveheart_gui.fig`` +
-``push_guiparams.m`` (the load-bearing enum order). **C1 hand-off:** ``params.py``
-owns the widget↔``Annoparams`` marshalling and should reuse these constants.
+``push_guiparams.m`` (the load-bearing enum order); ``params.py`` (C1) reuses them.
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ _STAT_COLS = ("Med", "Min", "Max", "IQR")
 
 
 class AnnotationPanel(QGroupBox):
-    """Section 3: fiducial detection / annotation controls (A2 shell)."""
+    """Section 3: fiducial detection / annotation controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Fiducial Point Detection && Annotation", parent)

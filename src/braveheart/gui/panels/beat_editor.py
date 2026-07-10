@@ -1,14 +1,12 @@
 """Section 8 — "Annotated Beats" + "Selected Beat Viewer".
 
-Stage A3a is the static shell for the densest region of the app: the annotated-beat
-list (``Qon Rpk Qoff Toff`` columns + ``#``/``**`` flags, filled in D2), the
-zoomed Selected-Beat viewer (a plot placeholder), and the Beat-Selection /
-Shift-Fiducial-Points / Add-Remove control sub-boxes. The Shift buttons carry their
-fiducial's color (bold), as in ``braveheart_gui.fig`` — no separate legend. All
-inert — selection lands in F1, edits in F2, shifts in F3.
+The densest region of the app: the annotated-beat list (``Qon Rpk Qoff Toff``
+columns + ``#``/``**`` flags), the zoomed Selected-Beat viewer, and the
+Beat-Selection / Shift-Fiducial-Points / Add-Remove control sub-boxes. The Shift
+buttons carry their fiducial's color (bold), as in ``braveheart_gui.fig`` — no
+separate legend. Selection lands in F1, edits in F2, shifts in F3.
 
-The runtime title becomes ``Annotated Beats (N)`` once beats exist (``calc_plot.m``);
-static here it is just ``Annotated Beats``.
+The runtime title becomes ``Annotated Beats (N)`` once beats exist (``calc_plot.m``).
 """
 
 from __future__ import annotations
@@ -72,7 +70,7 @@ def _mono_font() -> QFont:
 
 
 class BeatEditor(QGroupBox):
-    """Section 8: annotated-beat list + selected-beat editor (A3a shell)."""
+    """Section 8: annotated-beat list + selected-beat editor."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Annotated Beats", parent)
@@ -179,7 +177,7 @@ class BeatEditor(QGroupBox):
         self.qoff_shift_button = QPushButton("Qoff")
         self.toff_shift_button = QPushButton("Toff")
         self.qon_minus_button, self.qon_plus_button = self._nudge_pair()
-        self.rpeak_minus_button, self.rpeak_plus_button = self._nudge_pair()
+        self.rpk_minus_button, self.rpk_plus_button = self._nudge_pair()
         self.qoff_minus_button, self.qoff_plus_button = self._nudge_pair()
         self.toff_minus_button, self.toff_plus_button = self._nudge_pair()
         columns = (
@@ -187,8 +185,8 @@ class BeatEditor(QGroupBox):
             (
                 "rpk",
                 self.rpk_shift_button,
-                self.rpeak_minus_button,
-                self.rpeak_plus_button,
+                self.rpk_minus_button,
+                self.rpk_plus_button,
             ),
             (
                 "qoff",
@@ -238,7 +236,7 @@ class BeatEditor(QGroupBox):
     # -- Add/Remove Selected Beats ---------------------------------------------
 
     def _build_add_remove(self) -> QGroupBox:
-        box = set_bold(QGroupBox("Add/Remove Selected Beats"))
+        box = QGroupBox("Add/Remove Selected Beats")
         row = QHBoxLayout(box)
         row.setContentsMargins(4, 2, 4, 3)
         row.setSpacing(4)
@@ -246,7 +244,7 @@ class BeatEditor(QGroupBox):
         self.add_beat_button = QPushButton("Add Beat")
         row.addWidget(self.remove_beat_button, stretch=1)
         row.addWidget(self.add_beat_button, stretch=1)
-        return box
+        return set_bold(box)
 
 
 __all__ = ["BeatEditor"]

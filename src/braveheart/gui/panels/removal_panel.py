@@ -1,10 +1,9 @@
 """Section 9 — PVC / Outlier removal.
 
-Stage A3a is the static shell: the "Outlier Removal" box (Remove Outliers / Outlier
-Data buttons, the z-score Cutoff, and the Auto checkbox) and the "PVC
-Removal/Extraction" box (X-Corr % + RMSE thresholds, the Remove-Native / Remove-PVCs
-radio pair, PVC Data / Remove PVCs buttons, and its Auto checkbox). All inert —
-removal is wired in F4.
+The "Outlier Removal" box (Remove Outliers / Outlier Data buttons, the z-score
+Cutoff, and the Auto checkbox) and the "PVC Removal/Extraction" box (X-Corr % + RMSE
+thresholds, the Remove-Native / Remove-PVCs radio pair, PVC Data / Remove PVCs
+buttons, and its Auto checkbox). Removal is wired in F4.
 
 MATLAB stacks these two ``uipanel``s inside the far-right "Annotated Beats" column
 with no Section-9 heading of their own, so this panel is an untitled container of the
@@ -35,7 +34,7 @@ if TYPE_CHECKING:
 
 
 class RemovalPanel(QWidget):
-    """Section 9: outlier + PVC removal controls (A3a shell)."""
+    """Section 9: outlier + PVC removal controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)

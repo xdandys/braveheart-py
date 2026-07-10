@@ -720,6 +720,21 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **Phase-A cleanup pass — DONE (2026-07-10).** Post-A3 code-quality sweep of `gui/`,
+  **pixel-identical** (an offscreen before/after `grab()` hash gate over all 5 stack
+  pages × both themes verified byte-equality; 493 tests still green, ruff+mypy clean).
+  Docstrings/comments trimmed to timeless (dropped the "Stage A2/A3b did X, wired in
+  Phase C" build narration that duplicated this log). New shared **`ReadoutPage`** base
+  (`panels/_readout_page.py`): holds `readouts`/`_colored` + a `grid_box()` helper +
+  default `retheme()`; `VcgCalcPage`/`SpeedPage`/`MorphologyPage`/`UtilitiesPage` now
+  inherit it (collapsed `vcg_calc`'s five `_build_*_box` wrappers into thin cell-shapers;
+  `Utilities.retheme` overrides to also sync the Dark-Mode label). Other dedup:
+  `info_stack.retheme` loops the pages; `main_window` `_qapp()` helper + one width-pin
+  loop + `_COLUMN_STRETCH`; `resources` shared `_load_pixmap` + unpacking parse. Naming:
+  `beat_editor` `rpeak_*`→`rpk_*` nudge attrs (+ test). New `_widgets.PAGE_PLOT_MIN_HEIGHT`
+  (=150). Explicitly **not** touched (rendering-risk / out of scope): the hand-rolled
+  caption/value grids in `annotation`/`load`/`utilities` that reinvent `value_grid` (their
+  alignment/margins differ), and `theme.py`'s defensive Qt-6.8 `hasattr` guards.
 - **A3b-3 — DONE (2026-07-09).** Utilities page (`tab4`): `panels/utilities_page.py`
   (`UtilitiesPage`), wired into `info_stack.py` (real page replacing the placeholder;
   the `_PLACEHOLDERS` dict + `_placeholder` helper removed — the stack is now all-real).

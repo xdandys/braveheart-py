@@ -47,12 +47,13 @@ PRIMARY_BUTTON_HEIGHT = 32  # Calculate/Reset/Import
 LOAD_BUTTON_HEIGHT = 34  # Load/Reload
 BATCH_BUTTON_HEIGHT = 40  # Batch (tallest; spans two rows in the reference)
 
-#: Minimum height of one lead-trace plot, shared by the rhythm and median panels
-#: so every trace comes out the same height. Sized to hold the tallest thing
-#: beside a single lead row — the median VM row's quality block (Quality button +
-#: stacked Prob/Counts, ~109 px) — so the median panel needs no extra bottom
-#: chrome. Every extra px here costs 8 px of window height (4 rows x 2 panels).
+#: Minimum height of one lead-trace plot, shared by the rhythm and median panels so
+#: every trace comes out the same height. Sized to hold the median VM row's quality
+#: block (Quality button + stacked Prob/Counts, ~109 px) beside a single lead row.
 LEAD_PLOT_MIN_HEIGHT = 96
+
+#: Minimum height of a center-page plot placeholder (VCG loop / speed / morphology).
+PAGE_PLOT_MIN_HEIGHT = 150
 
 #: Shared widths of the left lead-label column and the right button/readout column
 #: in BOTH panels — pinning them equal makes the chart columns start and end at
@@ -61,9 +62,8 @@ LEAD_LABEL_COL_WIDTH = 48
 LEAD_SIDE_COL_WIDTH = 64
 
 
-# The font helpers return the widget they were given, so a constructor can be
-# wrapped inline (``self.b = set_bold(QPushButton("Batch"))``). The ``[W: QWidget]``
-# type parameter preserves the concrete subclass type through the call.
+# The font helpers return the widget they were given, so a constructor can be wrapped
+# inline: ``self.b = set_bold(QPushButton("Batch"))``.
 
 
 def set_bold[W: QWidget](widget: W) -> W:
@@ -224,24 +224,19 @@ def value_grid(
 ) -> tuple[QWidget, dict[str, QLabel], list[tuple[QLabel, str]]]:
     """An aligned grid of ``caption  value`` cells — 1..N column-pairs per row.
 
-    ``rows`` is a list of rows, each a list of :data:`Cell` s (``None`` skips a cell).
-    Cell *i* occupies two grid columns: caption at ``2*i``, value at ``2*i+1``. Columns
-    are shared across rows, so values line up vertically — the VCG-Morphology
-    (single-column) and VCG-Speed (two-column) readout panels, and later the ~90-value
-    VCG-Calculations grid, all build from this. Both caption and value are :func:`tiny`.
+    Each row is a list of :data:`Cell` s (``None`` skips a cell). Cell *i* occupies two
+    grid columns (caption at ``2*i``, value at ``2*i+1``), shared across rows so values
+    line up vertically. Both caption and value are :func:`tiny`.
 
-    ``value_align="right"`` stretches the value columns so each value sits at the grid's
-    right edge (single-cell rows — the old ``labeled_value`` look). ``"left"`` keeps
-    cells content-sized with a trailing stretch column, so multi-cell rows pack left
-    while their value columns still align.
+    ``value_align="right"`` stretches the value columns to the grid's right edge (the
+    single-column look); ``"left"`` keeps cells content-sized with a trailing stretch,
+    so multi-cell rows pack left while their value columns still align.
 
     ``colors`` names a :class:`~braveheart.gui.theme.Palette` field applied to a row's
-    caption+value set — one name for every row, one per row, or (for mixed rows like the
-    orange-3D/black-Frontal QRST-Angle grid) a per-*cell* sequence in that row's slot
-    (``None`` = default black). Coloring itself is deferred to :func:`recolor_labels`
-    (kept theme-agnostic here); the third return value is the flat
-    ``[(label, field), …]`` list of caption **and** value labels to recolor, which the
-    page stores for ``retheme()``.
+    caption+value set — one name for all rows, one per row, or a per-*cell* sequence in
+    a row's slot for mixed rows (``None`` = default black). Actual painting is deferred
+    to :func:`recolor_labels`; the third return value is the flat ``(label, field)``
+    list the page stores for ``retheme()``.
 
     Returns ``(grid_widget, {tag: value_label}, colored)``.
     """
@@ -295,10 +290,15 @@ def value_grid(
     return holder, readouts, colored
 
 
+def css_rgb(color: RGB) -> str:
+    """Convert a 0..1 :data:`~braveheart.gui.theme.RGB` triplet to a CSS ``rgb()``."""
+    r, g, b = (int(round(c * 255)) for c in color)
+    return f"rgb({r},{g},{b})"
+
+
 def recolor_labels(pairs: Iterable[tuple[QLabel, str]], theme: Theme) -> None:
     """Repaint each label's foreground from its ``Palette`` field — the shared
-    ``retheme()`` body for the readout pages. ``color:``-only keeps the :func:`tiny`
-    font; mirrors ``BeatEditor.retheme`` for the theme-variant (blue) labels.
+    ``retheme()`` body for the readout pages (``color:``-only keeps the ``tiny`` font).
     """
     palette = palette_for(theme)
     for label, field in pairs:
@@ -320,9 +320,3 @@ def plot_placeholder(min_height: int = LEAD_PLOT_MIN_HEIGHT) -> QFrame:
     frame.setAutoFillBackground(True)
     frame.setBackgroundRole(QPalette.ColorRole.Base)
     return frame
-
-
-def css_rgb(color: RGB) -> str:
-    """Convert a 0..1 :data:`~braveheart.gui.theme.RGB` triplet to a CSS ``rgb()``."""
-    r, g, b = (int(round(c * 255)) for c in color)
-    return f"rgb({r},{g},{b})"

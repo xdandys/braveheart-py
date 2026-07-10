@@ -78,8 +78,8 @@ def search_presets() -> list[SearchPreset]:
     """Annotation search-parameter presets (``search_presets.csv``, with header)."""
     rows = _read_rows("search_presets.csv")
     return [
-        SearchPreset(r[0], *(int(v) for v in r[1:7]))
-        for r in rows[1:]  # skip the header row
+        SearchPreset(name, *(int(v) for v in values))
+        for name, *values in rows[1:]  # skip the header row
     ]
 
 
@@ -98,23 +98,25 @@ def _image_bytes(name: str) -> bytes:
     return files("braveheart.gui").joinpath(_RESOURCE_DIR, name).read_bytes()
 
 
-def app_icon() -> QIcon:
-    """The application/window icon (requires a running ``QGuiApplication``)."""
-    from PySide6.QtGui import QIcon, QPixmap
+def _load_pixmap(name: str) -> QPixmap:
+    """Load a packaged image into a ``QPixmap`` (requires a ``QGuiApplication``)."""
+    from PySide6.QtGui import QPixmap
 
     pix = QPixmap()
-    pix.loadFromData(_image_bytes(_ICON_FILE))
-    return QIcon(pix)
+    pix.loadFromData(_image_bytes(name))
+    return pix
+
+
+def app_icon() -> QIcon:
+    """The application/window icon (requires a running ``QGuiApplication``)."""
+    from PySide6.QtGui import QIcon
+
+    return QIcon(_load_pixmap(_ICON_FILE))
 
 
 def logo_pixmap(theme: Theme) -> QPixmap:
     """The BRAVEHEART wordmark logo for ``theme`` (light/dark variants baked in)."""
-    from PySide6.QtGui import QPixmap
-
-    name = _LOGO_DARK if theme is Theme.DARK else _LOGO_LIGHT
-    pix = QPixmap()
-    pix.loadFromData(_image_bytes(name))
-    return pix
+    return _load_pixmap(_LOGO_DARK if theme is Theme.DARK else _LOGO_LIGHT)
 
 
 __all__ = [

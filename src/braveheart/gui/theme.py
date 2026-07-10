@@ -11,10 +11,10 @@ colors). Those are load-bearing signifiers that must map 1:1 onto the MATLAB
 screenshots, so exactly those RGB values are ported into :class:`Palette`, keyed
 by theme; plot widgets query the active ``Palette`` rather than hardcoding colors.
 
-# MATLAB-parity: the RGB values below are transcribed from
-# ``check_darkmode.m:33-54`` plus the colors MATLAB hardcodes at plot sites
-# (R-peak stars, selected-beat star, quality panels, VCG-loop / plane / eigen-axis
-# colors). Values are RGB floats in 0..1 (matplotlib / pyqtgraph convention).
+MATLAB-parity: the RGB values below are transcribed from ``check_darkmode.m:33-54``
+plus the colors MATLAB hardcodes at plot sites (R-peak stars, selected-beat star,
+quality panels, VCG-loop / plane / eigen-axis colors). Values are RGB floats in
+0..1 (matplotlib / pyqtgraph convention).
 """
 
 from __future__ import annotations

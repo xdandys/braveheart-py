@@ -1,9 +1,9 @@
 """Section 2 — "X-, Y-, Z-, Vector Magnitude Leads" (the full-length rhythm strip).
 
-Stage A2 is the static shell: the titled group box, four stacked lead rows (a
-lead-name/``mV`` label beside an empty plot placeholder), the ``Export`` button,
-and the ``Samples`` x-axis caption. The real traces (``LeadPanel`` + magenta
-R-peak stars) arrive in Stage B1, which swaps the placeholder frames for a canvas.
+The titled group box, four stacked lead rows (a lead-name/``mV`` label beside an
+empty plot placeholder), the ``Export`` button, and the ``Samples`` x-axis caption.
+Stage B1 swaps the placeholder frames for the real ``LeadPanel`` canvas (traces +
+magenta R-peak stars).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 
 class RhythmPanel(QGroupBox):
-    """Section 2: the empty rhythm-strip area (A2 shell)."""
+    """Section 2: the empty rhythm-strip area."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("X-, Y-, Z-, Vector Magnitude Leads", parent)

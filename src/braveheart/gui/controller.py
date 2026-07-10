@@ -7,8 +7,8 @@ emits Qt signals that panels subscribe to and redraw from. Keeping every library
 call here (and nowhere in the widgets) is what makes the app testable headlessly
 and enforces the "no computation in ``gui/``" rule — the widgets never compute.
 
-In Stage A1 only the theme intent is wired; the analysis methods are stubs that
-later phases (B/D/F) implement.
+Only the theme intent is wired so far; the analysis methods are stubs that later
+phases (B/D/F) implement.
 """
 
 from __future__ import annotations

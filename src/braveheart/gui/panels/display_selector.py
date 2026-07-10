@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 
+from braveheart.gui.panels._widgets import set_bold
+
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
-from braveheart.gui.panels._widgets import set_bold
 
 #: The six selector buttons in **visual left-to-right order** (braveheart_gui.fig). Each
 #: is ``(caption, page_key)``; ``page_key`` is ``None`` for Lead Morphology (a G4
@@ -41,7 +42,7 @@ DEFAULT_PAGE = "tab1"
 
 
 class DisplaySelector(QWidget):
-    """Section 5: the six-button center-panel selector row (A3b-1)."""
+    """Section 5: the six-button center-panel selector row."""
 
     #: Emitted with a page key (``"tab1"`` …) when a page button is chosen.
     page_selected = Signal(str)

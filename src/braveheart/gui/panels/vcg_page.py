@@ -1,23 +1,13 @@
 """Section 6.1 — the **Vectorcardiogram** page (``tab1`` of the center stack).
 
-Stage A3b-1 is the static shell: a 3D VCG-loop plot placeholder with its surrounding
-option boxes — Visualization Options (overlay checkboxes + Full VCG), the Move-Camera
-rotate pad, Animation, Views — plus a ``Display`` box (Show-body toggle over a bold
-Refresh) next to Views. All inert; the real pyqtgraph GL loop + overlays land in Phase
-E1/E2, and the Show-body toggle drives the body-orientation inset in H4.
+A 3D VCG-loop plot placeholder with its surrounding option boxes — Visualization
+Options (overlay checkboxes + Full VCG), the Move-Camera rotate pad, Animation, Views
+— plus a ``Display`` box (Show-body toggle over a bold Refresh). The real pyqtgraph GL
+loop + overlays land in Phase E1/E2; the Show-body toggle drives the body-orientation
+inset in H4.
 
-Controls dropped because native mouse / right-click replaces them (``PORTING-GUI.md``
-§3 chart-interaction contract):
-
-- the ``Orbit Camera`` ``Show/Hide`` button — it only toggled MATLAB's figure toolbar
-  for rotate/pan/zoom, which we do with mouse drag + wheel;
-- the per-canvas ``Save``/``Pop Out`` buttons — now the canvas right-click menu.
-
-Also absent: the ``.fig``'s hidden/disabled ``custom_dcm_checkbox`` ("Detailed Data
-Cursor", ``Visible='off'``/``Enable='off'`` — a dead control, like the dropped
-Septal-Activation box). The ``face_axis`` body-orientation inset itself is still
-deferred to H4 (§3), but its Show-body toggle is surfaced here now (inert). Everything
-else mirrors the ``.fig``.
+Dropped because native mouse / right-click replaces them (``PORTING-GUI.md`` §3): the
+``Orbit Camera`` toolbar toggle and the per-canvas ``Save``/``Pop Out`` buttons.
 """
 
 from __future__ import annotations
@@ -38,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from braveheart.gui.panels._widgets import (
     LOAD_BUTTON_HEIGHT,
+    PAGE_PLOT_MIN_HEIGHT,
     numeric_edit,
     plot_placeholder,
     set_bold,
@@ -71,7 +62,7 @@ _ROTATE_PAD = (
 
 
 class VectorcardiogramPage(QWidget):
-    """Center page 6.1: 3D VCG loop + view/overlay controls (A3b-1 shell)."""
+    """Center page 6.1: 3D VCG loop + view/overlay controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -92,7 +83,7 @@ class VectorcardiogramPage(QWidget):
         top.addStretch(1)
         layout.addLayout(top)
 
-        self.plot_area = plot_placeholder(min_height=150)  # real GL loop in E1
+        self.plot_area = plot_placeholder(PAGE_PLOT_MIN_HEIGHT)  # real GL loop in E1
         layout.addWidget(self.plot_area, stretch=1)
 
     # -- Visualization Options -------------------------------------------------

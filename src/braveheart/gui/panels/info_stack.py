@@ -3,7 +3,7 @@
 Holds the five Section-6 pages the :class:`~braveheart.gui.panels.display_selector.\
 DisplaySelector` switches between: the three structurally-alike plot pages
 (Vectorcardiogram / VCG Speed / VCG Morphology), the VCG Calculations grid, and the
-Utilities grab-bag — all real as of A3b-3.
+Utilities grab-bag.
 
 :meth:`show_page` is pure view navigation (``setCurrentWidget``) — no computation —
 driven by the selector's ``page_selected`` signal.
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 class InfoStack(QStackedWidget):
-    """Section 6: the five-page swappable center panel (A3b-1)."""
+    """Section 6: the five-page swappable center panel."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -59,10 +59,10 @@ class InfoStack(QStackedWidget):
     def retheme(self) -> None:
         """Recolor the pages' theme-variant labels (blue QRS readouts) and sync the
         Utilities Dark Mode button label to the active theme."""
-        self.calc_page.retheme()
-        self.morphology_page.retheme()
-        self.speed_page.retheme()
-        self.utilities_page.retheme()
+        for page in self.pages.values():
+            retheme = getattr(page, "retheme", None)
+            if callable(retheme):
+                retheme()
 
 
 __all__ = ["InfoStack"]

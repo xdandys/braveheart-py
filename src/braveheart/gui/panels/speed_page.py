@@ -1,15 +1,9 @@
 """Section 6.5 — the **VCG Speed** page (``tab3`` of the center stack).
 
-Stage A3b-1 is the static shell: a speed-graph plot placeholder, the Blanking-Periods
-edits, the three loop-speed readout boxes (QRS / T / QRST, each Max + @ Time + Median),
-and the Display Graph/Options controls (Graph, dV/dt, Legend). All inert; the real
-dual-axis speed graph lands in Phase E3.
-
-Dropped from the ``braveheart_gui.fig`` panel: the ``Pop Out`` button + ``Save``
-checkbox (the ``PORTING-GUI.md`` §3 chart-interaction contract makes those the
-right-click menu) and the entire **Septal Activation** box
-(``septal_txt``/``septal_button``) — a dead, commented-out control in MATLAB 1.8.1 with
-no port compute path.
+A speed-graph plot placeholder, the Blanking-Periods edits, the three loop-speed
+readout boxes (QRS / T / QRST, each Max + @ Time + Median), and the Display
+Graph/Options controls (Graph, dV/dt, Legend). The real dual-axis speed graph
+lands in Phase E3.
 """
 
 from __future__ import annotations
@@ -27,14 +21,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from braveheart.gui.panels._readout_page import ReadoutPage
 from braveheart.gui.panels._widgets import (
+    PAGE_PLOT_MIN_HEIGHT,
     numeric_edit,
     plot_placeholder,
-    recolor_labels,
     set_bold,
     tiny,
     tiny_title,
-    value_grid,
 )
 
 if TYPE_CHECKING:
@@ -70,16 +64,11 @@ LOOP_SPEED_BOXES = [
 ]
 
 
-class SpeedPage(QWidget):
-    """Center page 6.5: VCG speed graph + readouts (A3b-1 shell)."""
+class SpeedPage(ReadoutPage):
+    """Center page 6.5: VCG speed graph + readouts."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.controller = controller
-        #: {matlab_tag: value label} — zero-filled now, filled in E3.
-        self.readouts: dict[str, QLabel] = {}
-        #: (label, palette-field) pairs recolored on theme toggle by :meth:`retheme`.
-        self._colored: list[tuple[QLabel, str]] = []
+        super().__init__(controller, parent)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -103,7 +92,7 @@ class SpeedPage(QWidget):
         top.addStretch(1)
         layout.addLayout(top)
 
-        self.plot_area = plot_placeholder(min_height=150)  # real speed graph in E3
+        self.plot_area = plot_placeholder(PAGE_PLOT_MIN_HEIGHT)  # real graph in E3
         layout.addWidget(self.plot_area, stretch=1)
 
         self.retheme()  # initial paint of the colored labels
@@ -142,25 +131,17 @@ class SpeedPage(QWidget):
         color_field: str | None,
     ) -> QGroupBox:
         max_tag, max_time_tag, median_tag = tags
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)  # value_grid supplies the inner padding
-        grid, readouts, colored = value_grid(
+        # Title stays regular weight; the values carry the bold. Pack the two-column
+        # top row left; value columns still align.
+        return self.grid_box(
+            title,
             [
                 [(max_tag, max_caption, "0"), (max_time_tag, "@ Time:", "0")],
                 [(median_tag, median_caption, "0")],
             ],
             colors=color_field,
-            value_align="left",  # pack two-column rows left; value columns still align
+            value_align="left",
         )
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)  # title stays regular weight; the values carry the bold
-
-    def retheme(self) -> None:
-        """Recolor the QRS/T loop-speed labels for the active theme."""
-        recolor_labels(self._colored, self.controller.state.theme)
 
     # -- Display Graph/Options -------------------------------------------------
 

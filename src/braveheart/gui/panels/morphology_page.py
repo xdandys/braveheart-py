@@ -1,13 +1,9 @@
 """Section 6.4 — the **VCG Morphology** page (``tab5`` of the center stack).
 
-Stage A3b-1 is the static shell: a best-fit-plane plot placeholder plus the four
-readout boxes (Coplanarity, T-Wave SVD, VCG Angles, VCG Loop Morphology — 16 values,
-``nan`` until computed), the View QRS/T Loop buttons, and the Options checkboxes
-(Legend, Square Axes, Show Basis). All inert; the real pyqtgraph GL plane + projected
-loops land in Phase E4 (the metrics themselves fill in D3/E4).
-
-Dropped from the ``braveheart_gui.fig`` panel: the ``Pop Out`` button (the
-``PORTING-GUI.md`` §3 chart-interaction contract makes it the canvas right-click menu).
+A best-fit-plane plot placeholder plus the four readout boxes (Coplanarity, T-Wave
+SVD, VCG Angles, VCG Loop Morphology — 16 values), the View QRS/T Loop buttons, and
+the Options checkboxes (Legend, Square Axes, Show Basis). The real pyqtgraph GL plane
++ projected loops land in Phase E4.
 """
 
 from __future__ import annotations
@@ -18,17 +14,16 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QGroupBox,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
+from braveheart.gui.panels._readout_page import ReadoutPage
 from braveheart.gui.panels._widgets import (
+    PAGE_PLOT_MIN_HEIGHT,
     plot_placeholder,
-    recolor_labels,
     tiny_title,
-    value_grid,
 )
 
 if TYPE_CHECKING:
@@ -85,16 +80,11 @@ MORPH_OPTIONS = ["Legend", "Square Axes", "Show Basis"]
 _MORPH_OPTIONS_CHECKED = {"Legend", "Show Basis"}
 
 
-class MorphologyPage(QWidget):
-    """Center page 6.4: VCG morphology plane + loop metrics (A3b-1 shell)."""
+class MorphologyPage(ReadoutPage):
+    """Center page 6.4: VCG morphology plane + loop metrics."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.controller = controller
-        #: {matlab_tag: value label} — ``nan``-filled now, filled in D3/E4.
-        self.readouts: dict[str, QLabel] = {}
-        #: (label, palette-field) pairs recolored on theme toggle by :meth:`retheme`.
-        self._colored: list[tuple[QLabel, str]] = []
+        super().__init__(controller, parent)
 
         body = QHBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
@@ -108,7 +98,7 @@ class MorphologyPage(QWidget):
         left.addStretch(1)
         body.addLayout(left)
 
-        self.plot_area = plot_placeholder(min_height=150)  # real GL plane in E4
+        self.plot_area = plot_placeholder(PAGE_PLOT_MIN_HEIGHT)  # real GL plane in E4
         body.addWidget(self.plot_area, stretch=1)
 
         self.retheme()  # initial paint of the colored labels
@@ -118,22 +108,13 @@ class MorphologyPage(QWidget):
     def _build_readout_box(
         self, title: str, rows: list[tuple[str, str, str | None]]
     ) -> QGroupBox:
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)  # value_grid supplies the inner padding
-        layout.setSpacing(1)
-        grid, readouts, colored = value_grid(
+        # Title stays regular weight; the values carry the bold.
+        return self.grid_box(
+            title,
             [[(tag, caption, "nan")] for tag, caption, _ in rows],
             colors=[field for *_, field in rows],
+            spacing=1,
         )
-        self.readouts.update(readouts)
-        self._colored.extend(colored)
-        layout.addWidget(grid)
-        return tiny_title(box)  # title stays regular weight; the values carry the bold
-
-    def retheme(self) -> None:
-        """Recolor the QRS/T/SVD/angle metric labels for the active theme."""
-        recolor_labels(self._colored, self.controller.state.theme)
 
     # -- View buttons + Options ------------------------------------------------
 

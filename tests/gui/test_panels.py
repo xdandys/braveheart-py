@@ -176,7 +176,7 @@ def test_beat_editor_shift_fiducial_block(qapp: object) -> None:
     assert panel.toff_shift_button.text() == "Toff"
     for minus, plus in (
         (panel.qon_minus_button, panel.qon_plus_button),
-        (panel.rpeak_minus_button, panel.rpeak_plus_button),
+        (panel.rpk_minus_button, panel.rpk_plus_button),
         (panel.qoff_minus_button, panel.qoff_plus_button),
         (panel.toff_minus_button, panel.toff_plus_button),
     ):

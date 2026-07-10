@@ -1,14 +1,12 @@
 """Section 7 — "View/Save ECGs & Figures".
 
-Stage A3a is the static shell: the seven figure-launch buttons (each opens a
-standalone figure/report window in a later stage) plus the Gridlines dropdown that
-sets the grid density on those figures. All inert — the figures land in Phases E/G.
+The seven figure-launch buttons (each opens a standalone figure/report window) plus
+the Gridlines dropdown that sets grid density on those figures. The figures land in
+Phases E/G.
 
-**No per-figure "Save .png" buttons live here** (contrary to some ``PORTING-GUI.md``
-prose): MATLAB's PNG-save is a checkbox co-located with each figure's own controls
-(e.g. ``save_12lead_checkbox`` in Section 1, the Speed/VCG tabs), built alongside
-that figure. The authoritative ``braveheart_gui.fig`` Section-7 panel is exactly
-these seven buttons + the ``grid_popup`` dropdown.
+**No per-figure "Save .png" buttons live here:** MATLAB's PNG-save is a checkbox
+co-located with each figure's own controls, built alongside that figure. The
+Section-7 panel is exactly these seven buttons + the ``grid_popup`` dropdown.
 """
 
 from __future__ import annotations
@@ -27,7 +25,7 @@ GRID_OPTIONS = ["All Grid", "Maj Grid", "Min Grid", "No Grid"]
 
 
 class FigureBar(QGroupBox):
-    """Section 7: figure-launch buttons + gridlines selector (A3a shell)."""
+    """Section 7: figure-launch buttons + gridlines selector."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         # "&&" is the Qt mnemonic escape -> renders a single "&". Plural "ECGs"

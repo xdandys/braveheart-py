@@ -7,9 +7,8 @@ signals panels subscribe to. ``AppState`` holds *only data* — no widgets, no Q
 types, no computation — so the whole app is testable headlessly by driving the
 controller and asserting on the state.
 
-Everything is ``None`` until a file is loaded / calculated, except the always-
-present view settings (``theme``, ``aps``/``qps`` fill in once the params panel is
-wired in Phase C). Field types are the already-ported library value classes.
+Everything is ``None`` until a file is loaded / calculated, except the always-present
+view settings (``theme``). Field types are the already-ported library value classes.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class Demographics:
-    """Patient covariates used for normal-range comparison (filled in Phase C2).
+    """Patient covariates used for normal-range comparison.
 
     Mirrors the ``handles`` demographic fields; ``male``/``white`` are 0/1 flags as
     the library's normal-range functions expect.
@@ -54,13 +53,13 @@ class AppState:
     # -- view settings (always present) ----------------------------------------
     theme: Theme = Theme.LIGHT
 
-    # -- loaded signal (Phase B) -----------------------------------------------
+    # -- loaded signal ---------------------------------------------------------
     filename: str | None = None
     ecg_raw: ECG12 | None = None  # as read from disk
     ecg: ECG12 | None = None  # filtered
     vcg: VCG | None = None
 
-    # -- annotation / calculate results (Phase D) ------------------------------
+    # -- annotation / calculate results ----------------------------------------
     beats: Beats | None = None
     medianbeat: Beats | None = None
     median_vcg: VCG | None = None
@@ -71,13 +70,13 @@ class AppState:
     quality: Quality | None = None
     correlation_test: CorrelationTest | None = None
 
-    # -- parameters (Phase C) --------------------------------------------------
+    # -- parameters ------------------------------------------------------------
     aps: Annoparams | None = None
     qps: Qualparams | None = None
     module_flags: ModuleFlags | None = None
     demographics: Demographics = field(default_factory=Demographics)
 
-    # -- interaction (Phase F) -------------------------------------------------
+    # -- interaction -----------------------------------------------------------
     selection: int | None = None  # selected beat index
     note: str = ""
 

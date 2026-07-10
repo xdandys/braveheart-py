@@ -1,10 +1,10 @@
 """Section 4 — "Median Beats" (the per-lead median waveforms + quality readouts).
 
-Stage A2 is the static shell: four stacked lead rows (``X``/``Y``/``Z`` carry an
-``X-Corr: 0.000`` readout under the ``mV`` label; ``VM`` does not), the per-lead
-``X Stats`` / ``Y Stats`` / ``Z Stats`` and ``Quality`` buttons, the green
-``Prob (%)`` / ``Counts`` panels showing ``NaN``, and the ``Export`` button. All
-inert — the real median traces + numbers land in Stage D1 (``display_medianbeats.m``).
+Four stacked lead rows (``X``/``Y``/``Z`` carry an ``X-Corr: 0.000`` readout under
+the ``mV`` label; ``VM`` does not), the per-lead ``X Stats`` / ``Y Stats`` /
+``Z Stats`` and ``Quality`` buttons, the green ``Prob (%)`` / ``Counts`` panels, and
+the ``Export`` button. The real median traces + numbers land in Stage D1
+(``display_medianbeats.m``).
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def _quality_cell(caption: str) -> tuple[QWidget, QLabel]:
 
 
 class MedianPanel(QGroupBox):
-    """Section 4: the empty median-beats area (A2 shell)."""
+    """Section 4: the empty median-beats area."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Median Beats", parent)
