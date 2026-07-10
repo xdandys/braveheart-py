@@ -19,6 +19,7 @@ from braveheart.gui.panels.morphology_page import MorphologyPage
 from braveheart.gui.panels.removal_panel import RemovalPanel
 from braveheart.gui.panels.rhythm_panel import RhythmPanel
 from braveheart.gui.panels.speed_page import SpeedPage
+from braveheart.gui.panels.utilities_page import UtilitiesPage
 from braveheart.gui.panels.vcg_calc_page import VcgCalcPage
 from braveheart.gui.panels.vcg_page import VectorcardiogramPage
 
@@ -34,6 +35,7 @@ __all__ = [
     "RemovalPanel",
     "RhythmPanel",
     "SpeedPage",
+    "UtilitiesPage",
     "VcgCalcPage",
     "VectorcardiogramPage",
 ]

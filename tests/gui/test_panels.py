@@ -24,12 +24,14 @@ from braveheart.gui.panels import (
     RemovalPanel,
     RhythmPanel,
     SpeedPage,
+    UtilitiesPage,
     VcgCalcPage,
     VectorcardiogramPage,
 )
 from braveheart.gui.panels.display_selector import SELECTOR_BUTTONS
 from braveheart.gui.panels.figure_bar import GRID_OPTIONS
 from braveheart.gui.panels.morphology_page import MORPH_OPTIONS
+from braveheart.gui.panels.utilities_page import MODULE_FLAGS
 from braveheart.gui.panels.vcg_page import VIS_OPTIONS
 
 
@@ -271,8 +273,9 @@ def test_info_stack_pages_and_switching(qapp: object) -> None:
     assert set(stack.pages) == {"tab1", "tab2", "tab3", "tab4", "tab5"}
     # Defaults to tab1 (Vectorcardiogram).
     assert stack.currentWidget() is stack.vcg_page
-    # tab2 is now the real VCG Calculations page (A3b-2), not a placeholder.
+    # tab2/tab4 are now real pages (A3b-2 / A3b-3), not placeholders.
     assert stack.pages["tab2"] is stack.calc_page
+    assert stack.pages["tab4"] is stack.utilities_page
     # show_page is pure view navigation.
     stack.show_page("tab2")
     assert stack.currentWidget() is stack.calc_page
@@ -280,6 +283,8 @@ def test_info_stack_pages_and_switching(qapp: object) -> None:
     assert stack.currentWidget() is stack.morphology_page
     stack.show_page("tab3")
     assert stack.currentWidget() is stack.speed_page
+    stack.show_page("tab4")
+    assert stack.currentWidget() is stack.utilities_page
 
 
 # -- Section 6.1: VectorcardiogramPage -----------------------------------------
@@ -463,6 +468,91 @@ def test_readout_blue_lightens_in_dark(qapp: object) -> None:
     assert page.readouts["tloop_residual_txt"].styleSheet() == "color: rgb(255,0,0);"
 
 
+# -- Section 6.6: UtilitiesPage ------------------------------------------------
+
+
+def test_utilities_angle_converter(qapp: object) -> None:
+    page = UtilitiesPage(Controller())
+    # 7 readouts (V1/V2 X/Y/Z + the spatial angle), all zeroed until H3.
+    assert len(page.readouts) == 7
+    assert all(lbl.text() == "0" for lbl in page.readouts.values())
+    for tag in ("v1_x_txt", "v2_z_txt", "v1_v2_angle_txt"):
+        assert tag in page.readouts
+    # Vector inputs default to magnitude 1, azimuth/elevation 0.
+    assert page.inputs["v1_mag_txt"].text() == "1"
+    assert page.inputs["v1_az_txt"].text() == "0"
+    assert page.inputs["v2_el_txt"].text() == "0"
+    assert page.calc_angle_button.text() == "Calculate Angle"
+    # The angle result reads in red (metric_t), like Peak T Mag on the VCG-calc page.
+    assert page.readouts["v1_v2_angle_txt"].styleSheet() == "color: rgb(255,0,0);"
+
+
+def test_utilities_demographics_and_cores(qapp: object) -> None:
+    page = UtilitiesPage(Controller())
+    assert page.inputs["age_txt"].text() == "N/A"
+    assert page.inputs["bmi_txt"].text() == "N/A"
+    assert _items(page.gender_combo) == ["F", "M", "O", "N/A"]
+    assert page.gender_combo.currentText() == "N/A"
+    assert _items(page.race_combo) == ["White", "Other", "N/A"]
+    assert page.race_combo.currentText() == "N/A"
+    assert page.view_data_button.text() == "View Data"
+    # Multiple Cores (parallel batch) kept; GPU Settings dropped.
+    assert _items(page.num_cores_combo) == ["1"]
+
+
+def test_utilities_flags_and_toggles(qapp: object) -> None:
+    page = UtilitiesPage(Controller())
+    # Three analysis-module flags, all default checked.
+    for attr, _ in MODULE_FLAGS:
+        assert getattr(page, attr).isChecked()
+    assert page.geh_option_check.text() == "Calculate Standard Vectors"
+    # Safe Mode / Error Logging default off; Highlight default on.
+    assert not page.safemode_check.isChecked()
+    assert not page.errorlog_check.isChecked()
+    assert page.highlight_check.isChecked()
+    assert page.highlight_check.text() == "Highlight select out of range values"
+
+
+def test_utilities_action_and_info_buttons(qapp: object) -> None:
+    page = UtilitiesPage(Controller())
+    assert page.open_ecg_button.text() == "Open ECG File"
+    assert page.convert_button.text() == "Convert ECG"
+    assert page.splitter_button.text() == "ECG Splitter"
+    assert page.sensitivity_button.text() == "Sensitivity"
+    assert page.inputs["sensitivity_step_txt"].text() == "20"
+    for attr, caption in (
+        ("equations_button", "Equations"),
+        ("angle_info_button", "Angle Info"),
+        ("check_updates_button", "Check Updates"),
+        ("user_manual_button", "User Manual"),
+        ("variables_button", "Variables"),
+    ):
+        assert getattr(page, attr).text() == caption
+
+
+def test_utilities_dropped_controls(qapp: object) -> None:
+    page = UtilitiesPage(Controller())
+    # GPU Settings box dropped (no GPU path in the ONNX-CPU port).
+    assert not hasattr(page, "gpu_combo")
+    # The two dead "?" help buttons and the dead tab4 "Normal Values" button dropped.
+    assert not hasattr(page, "normal_values_button")
+
+
+def test_utilities_dark_mode_button(qapp: object) -> None:
+    from braveheart.gui.theme import Theme
+
+    controller = Controller()
+    page = UtilitiesPage(controller)
+    # Launches light → the button offers to switch to Dark Mode.
+    assert page.darkmode_button.text() == "Dark Mode"
+    # Clicking toggles the controller's theme (theme-toggling is view-layer logic).
+    page.darkmode_button.click()
+    assert controller.state.theme is Theme.DARK
+    # retheme() (driven by main_window on theme_changed) flips the label.
+    page.retheme()
+    assert page.darkmode_button.text() == "Light Mode"
+
+
 # -- every panel renders offscreen ---------------------------------------------
 
 
@@ -482,6 +572,7 @@ def test_panels_render_offscreen(qapp: object) -> None:
         VcgCalcPage(controller),
         SpeedPage(controller),
         MorphologyPage(controller),
+        UtilitiesPage(controller),
     ):
         panel.resize(400, 300)
         assert not panel.grab().isNull()

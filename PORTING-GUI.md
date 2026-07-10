@@ -394,8 +394,22 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
   panel**; the rest live on `tab3`/`tab5` (built in A3b-1) and other CSV blocks. See §9.
   **Builds on:** A3b-1.
 
-- **A3b-3 — Utilities page (6.6, `tab4`).**
-  **Scope:** the heterogeneous page — angle converter (two V1/V2 coordinate
+- **A3b-3 — Utilities page (6.6, `tab4`). ✅ DONE 2026-07-09.**
+  `panels/utilities_page.py` (`UtilitiesPage`): the heterogeneous grab-bag — 9 sub-panels
+  wired into `info_stack.py` (real page replacing the placeholder; in `retheme()`). Built
+  on the shared `_widgets.py` factories, all inert **except the Dark Mode button**, which
+  is wired to `controller.toggle_theme` (theme-toggling is view-layer logic per §3) — a
+  working duplicate of the top-left toggle, at the user's request; `retheme()` flips its
+  `Dark Mode`↔`Light Mode` label. **Scope corrections (confirmed with user vs. the live
+  app, which trumps the `.fig` `Visible='off'` over-report):** dropped the **GPU Settings**
+  box (no GPU path in the ONNX-CPU port; kept **Multiple Cores** — parallel batch is real),
+  the two `?` help buttons (`pushbutton102`/`pushbutton167`), and the tab4 `Normal Values`
+  button (`norm_values_buton`) — all invisible + dead (empty/commented callbacks), same
+  precedent as the Septal-Activation box (A3b-1). **Deferred compute-escape (§3):** the
+  angle converter's `azel2xyz` + spatial angle is laid out inert; H3 must extract it to a
+  `math/` module with a golden test before wiring `Calculate Angle`. Window budget held
+  (center column 741 px). 493 tests green. Maps to H3.
+  **Original scope:** the heterogeneous page — angle converter (two V1/V2 coordinate
   sub-panels: magnitude/azimuth/elevation + X/Y/Z + Calculate-Angle), module-flag
   checkboxes (Standard Vectors / 12-Lead Morphology / VCG Morphology), demographics
   (Age/Sex/BMI/Race + View Data), GPU/CPU dropdown + multicore panel, Safe Mode,
@@ -668,7 +682,7 @@ Goal: the app launches and *looks* like BraveHeart, with zero analysis wired.
 | A3a | static layout, Sections 7–9 (right column, inert) ✅ | A2 | eye |
 | A3b-1 | static layout: selector + stack scaffold + 3 plot-shell pages (6.1/6.5/6.4, inert) ✅ | A3a | eye |
 | A3b-2 | static layout: VCG Calculations page (6.2, 51 values, inert) ✅ | A3b-1 | eye |
-| A3b-3 | static layout: Utilities page (6.6, inert) | A3b-1 | eye |
+| A3b-3 | static layout: Utilities page (6.6, inert; Dark Mode live) ✅ | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
 | C1 | Annoparams ↔ widgets round-trip | A2 | **auto** |
@@ -706,6 +720,27 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **A3b-3 — DONE (2026-07-09).** Utilities page (`tab4`): `panels/utilities_page.py`
+  (`UtilitiesPage`), wired into `info_stack.py` (real page replacing the placeholder;
+  the `_PLACEHOLDERS` dict + `_placeholder` helper removed — the stack is now all-real).
+  9 sub-panels on the shared `_widgets.py` factories: angle converter (V1/V2 mag-az-el
+  edits + X/Y/Z + spatial-angle readouts, 7 zeroed readouts), Demographics (Age/Sex/BMI/
+  Race + View Data), Multiple Cores, the 3 module flags (all checked), Safe Mode / Error
+  Logging (off) / Highlight (on), Other Programs (Open/Convert/Splitter/**Dark Mode**/
+  Sensitivity), Information (5 PDF/web launchers). Inventory authoritative from
+  `braveheart_gui.fig` `tab4`, **reconciled against the live app** (the `.fig` dump
+  over-reports `Visible='off'` controls). **Scope corrections (confirmed with user):**
+  dropped the **GPU Settings** box (no GPU path in the ONNX-CPU port; **Multiple Cores**
+  kept — `run_batch` parallelism is real), the two dead `?` help buttons, and the dead
+  tab4 `Normal Values` button — same precedent as the Septal-Activation box (A3b-1).
+  **One deliberate live control:** the **Dark Mode** button is wired to
+  `controller.toggle_theme` (view-layer per §3), duplicating the top-left toggle at the
+  user's request; `UtilitiesPage.retheme()` (called from `InfoStack.retheme()`) flips its
+  `Dark Mode`↔`Light Mode` label. **Deferred compute-escape (§3):** the angle converter's
+  `azel2xyz` + spatial angle (`atan2(‖v1×v2‖, v1·v2)`) is non-trivial computation — laid
+  out inert now; H3 must extract it into a `math/` module with its own golden test before
+  wiring `Calculate Angle`, never in the widget. Window budget held (center column 741 px).
+  493 tests green (+6).
 - **A3b-2 — DONE (2026-07-08).** VCG Calculations page (`tab2`): `panels/vcg_calc_page.py`
   (`VcgCalcPage`), wired into `info_stack.py` (real page replacing the placeholder;
   registered in `InfoStack.retheme()` for the blue-QRS dark-mode lightening). Inventory
