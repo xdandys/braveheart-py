@@ -248,6 +248,9 @@ class UtilitiesPage(ReadoutPage):
         layout.setContentsMargins(6, 2, 6, 4)
         layout.setSpacing(2)
         self.safemode_check = set_bold(QCheckBox("Safe Mode"))  # default off
+        # B2: the one cross-stage reach — Safe Mode gates the load/reload path
+        # (skip computation); the rest of this page is wired in H3.
+        self.safemode_check.toggled.connect(self.controller.set_safe_mode)
         note = tiny(
             QLabel(
                 "Safe Mode disables first pass ECG processing after filtering is "

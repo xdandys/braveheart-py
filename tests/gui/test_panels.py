@@ -112,6 +112,84 @@ def test_load_panel_readouts_fill_after_load(qapp: object) -> None:
     assert panel.file_counter.text() == "# 1 / 1"
 
 
+def test_load_panel_pacing_yellow_example4(qapp: object) -> None:
+    """B2: a paced ECG (CWT on) lights the indicator yellow with a lead count."""
+    from braveheart.gui.panels.load_panel import _PACING_GLYPH, _PACING_YELLOW
+    from tests.golden import MUSE_DIR
+
+    controller = Controller()
+    panel = LoadPanel(controller)
+    controller.load(str(MUSE_DIR / "example4.xml"), "muse_xml", cwt=True)
+
+    total = sum(controller.state.lead_ispaced.values())
+    assert panel.pacing_indicator.text() == _PACING_GLYPH
+    assert _PACING_YELLOW in panel.pacing_indicator.styleSheet()
+    assert panel.paced_count_label.text() == str(total)
+
+
+def test_load_panel_pacing_blank_example1(qapp: object) -> None:
+    from tests.golden import MUSE_DIR
+
+    controller = Controller()
+    panel = LoadPanel(controller)
+    controller.load(str(MUSE_DIR / "example1.xml"), "muse_xml", cwt=True)
+    assert panel.pacing_indicator.text() == ""
+    assert panel.paced_count_label.text() == ""
+
+
+def test_load_panel_pacing_blank_cwt_off(qapp: object) -> None:
+    from tests.golden import MUSE_DIR
+
+    controller = Controller()
+    panel = LoadPanel(controller)
+    controller.load(str(MUSE_DIR / "example4.xml"), "muse_xml", cwt=False)
+    assert panel.pacing_indicator.text() == ""
+    assert panel.paced_count_label.text() == ""
+
+
+def test_load_panel_counter_and_arrows(qapp: object) -> None:
+    """B2: the counter + arrow enable-state track directory navigation."""
+    from tests.golden import MUSE_DIR
+
+    controller = Controller()
+    panel = LoadPanel(controller)
+    controller.load(str(MUSE_DIR / "example1.xml"), "muse_xml", load_dir=True)
+
+    n = len(controller.state.file_list)
+    assert n >= 2  # the muse fixtures folder has several .xml
+    assert panel.file_counter.text() == f"# 1 / {n}"
+    assert panel.prev_button.isEnabled() is False
+    assert panel.next_button.isEnabled() is True
+
+    controller.next_file()
+    assert panel.file_counter.text() == f"# 2 / {n}"
+    assert panel.prev_button.isEnabled() is True
+
+
+def test_load_panel_reload_button(qapp: object) -> None:
+    from tests.golden import MUSE_DIR
+
+    controller = Controller()
+    panel = LoadPanel(controller)
+    controller.load(str(MUSE_DIR / "example1.xml"), "muse_xml")
+
+    panel._on_reload_clicked()  # path_edit is prefilled from the load
+    assert controller.state.is_loaded
+
+    panel.path_edit.setText("")
+    panel._on_reload_clicked()  # empty path -> no-op, no raise
+    assert controller.state.is_loaded
+
+
+def test_utilities_safe_mode_wired(qapp: object) -> None:
+    controller = Controller()
+    page = UtilitiesPage(controller)
+    page.safemode_check.setChecked(True)
+    assert controller.state.safe_mode is True
+    page.safemode_check.setChecked(False)
+    assert controller.state.safe_mode is False
+
+
 # -- Section 3: AnnotationPanel ------------------------------------------------
 
 

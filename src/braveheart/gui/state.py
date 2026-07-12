@@ -62,6 +62,16 @@ class AppState:
     ecg: ECG12 | None = None  # filtered
     vcg: VCG | None = None
     qrs: npt.NDArray[np.intp] | None = None  # 0-based R-peak sample indices
+    #: Per-lead pacing flags from CWT spike detection. ``None`` when detection
+    #: did not run (CWT off / Safe Mode); an all-zero dict when it ran but found
+    #: nothing paced. Feeds the Section-1 pacing indicator (B2).
+    lead_ispaced: dict[str, int] | None = None
+    #: Loader key of the last load, so ``reload()`` can reprocess headlessly.
+    ecg_format: str | None = None
+
+    # -- directory browsing (Load-Dir / arrows) --------------------------------
+    file_list: list[str] = field(default_factory=list)
+    file_index: int = 0  # 0-based internal; displayed as index + 1
 
     # -- annotation / calculate results ----------------------------------------
     beats: Beats | None = None
@@ -83,6 +93,9 @@ class AppState:
     # -- interaction -----------------------------------------------------------
     selection: int | None = None  # selected beat index
     note: str = ""
+    #: Safe Mode (Utilities page): filter + visualize only, skip the full
+    #: computation. Persists across loads; consumed at load/reload time (B2).
+    safe_mode: bool = False
 
     @property
     def is_loaded(self) -> bool:

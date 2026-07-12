@@ -43,7 +43,10 @@ from braveheart.gui.panels._widgets import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from braveheart.gui.controller import Controller
+    from braveheart.gui.state import AppState
 
 # -- dropdown option lists (MATLAB parity; see module docstring) ----------------
 #: sym4-sym10 then db4-db10 (push_guiparams.m case order).
@@ -55,6 +58,13 @@ WAVELETS = [
 LP_LEVELS = ["1", "2", "3", "4", "5"]
 #: High-pass levels — MATLAB stores these as widget-index+5, shown 6..14.
 HP_LEVELS = ["6", "7", "8", "9", "10", "11", "12", "13", "14"]
+
+# -- pacing indicator (view-layer chrome; NOT a theme Palette entry, which holds
+# RGB floats for matplotlib/pyqtgraph content only). The MATLAB yellow/grey are
+# fixed, theme-invariant signifiers. Glyph = U+2301 "electric arc" lightning.
+_PACING_GLYPH = "⌁"
+_PACING_YELLOW = "#FFFF00"
+_PACING_GREY = "#aaaaaa"
 
 
 class LoadPanel(QGroupBox):
@@ -97,11 +107,22 @@ class LoadPanel(QGroupBox):
         # Format display name -> loader key + extension, for the picker + load call.
         self._formats = {f.display_name: f for f in resources.ecg_formats()}
         self.load_button.clicked.connect(self._on_load_clicked)
+        self.reload_button.clicked.connect(self._on_reload_clicked)
+        self.prev_button.clicked.connect(self._on_prev_clicked)
+        self.next_button.clicked.connect(self._on_next_clicked)
+        self.path_edit.returnPressed.connect(self._on_reload_clicked)
         self.controller.state_changed.connect(self._refresh_signal_info)
-        # Load-Dir / prev / next / Reload are wired in B2; the filtering and
-        # transform widgets marshal into Annoparams in C1 (defaults used until then).
+        # The filtering and transform widgets marshal into Annoparams in C1
+        # (Annoparams() defaults are used until then).
 
     # -- Load (B1) -------------------------------------------------------------
+
+    def _current_fmt_key(self) -> str:
+        """Loader key for the currently-selected ECG format dropdown entry."""
+        return self._formats[self.ecg_format_combo.currentText()].key
+
+    def _cwt(self) -> bool:
+        return self.cwt_spike_check.isChecked()
 
     def _on_load_clicked(self) -> None:
         """Browse for an ECG file in the selected format and load it."""
@@ -111,15 +132,51 @@ class LoadPanel(QGroupBox):
         path, _ = QFileDialog.getOpenFileName(self, caption, "", pattern)
         if not path:  # user cancelled
             return
+        self._guarded(
+            lambda: self.controller.load(
+                path,
+                fmt.key,
+                load_dir=self.load_dir_check.isChecked(),
+                cwt=self._cwt(),
+            )
+        )
+
+    def _on_reload_clicked(self) -> None:
+        """Reprocess the path in the (editable) path box — MATLAB Reload."""
+        path = self.path_edit.text().strip()
+        if not path:
+            return
+        self._guarded(
+            lambda: self.controller.reload(
+                path, self._current_fmt_key(), cwt=self._cwt()
+            )
+        )
+
+    def _on_prev_clicked(self) -> None:
+        self._guarded(
+            lambda: self.controller.prev_file(
+                fmt=self._current_fmt_key(), cwt=self._cwt()
+            )
+        )
+
+    def _on_next_clicked(self) -> None:
+        self._guarded(
+            lambda: self.controller.next_file(
+                fmt=self._current_fmt_key(), cwt=self._cwt()
+            )
+        )
+
+    def _guarded(self, action: Callable[[], None]) -> None:
+        """Run a load action, surfacing loader/parse errors in a dialog."""
         try:
-            self.controller.load(path, fmt.key)
+            action()
         except Exception as exc:  # noqa: BLE001  (parse/format/OS errors)
             QMessageBox.critical(
                 self, "Load failed", f"Could not load the file:\n{exc}"
             )
 
     def _refresh_signal_info(self) -> None:
-        """Fill the signal-data readouts + path/counter from the loaded ECG."""
+        """Fill the signal-data readouts + path/counter/pacing from the state."""
         state = self.controller.state
         ecg = state.ecg
         if ecg is None:
@@ -130,7 +187,38 @@ class LoadPanel(QGroupBox):
         self.sample_time_txt.setText(f"{ecg.sample_time():g} ms")
         if state.filename is not None:
             self.path_edit.setText(state.filename)
-        self.file_counter.setText("# 1 / 1")
+
+        total = len(state.file_list) or 1
+        self.file_counter.setText(f"# {state.file_index + 1} / {total}")
+        self.prev_button.setEnabled(state.file_index > 0)
+        self.next_button.setEnabled(state.file_index < total - 1)
+        self._refresh_pacing(state)
+
+    def _refresh_pacing(self, state: AppState) -> None:
+        """Render the 3-state yellow-lightning pacing indicator + lead count.
+
+        Ports MATLAB's ``reload_Callback`` indicator: yellow bold bolt when at least
+        ``pacer_spike_num`` leads are paced, a faint grey bolt when some (but below
+        threshold), otherwise blank. Trivial view logic — the ``sum`` and threshold
+        both come straight off already-computed ``AppState`` fields.
+        """
+        ispaced = state.lead_ispaced
+        total = sum(ispaced.values()) if ispaced else 0
+        threshold = state.aps.pacer_spike_num if state.aps is not None else 2
+        if total >= threshold and total > 0:
+            self.pacing_indicator.setText(_PACING_GLYPH)
+            self.pacing_indicator.setStyleSheet(
+                f"background-color: {_PACING_YELLOW}; color: black; font-weight: bold;"
+            )
+            self.paced_count_label.setText(str(total))
+        elif total > 0:
+            self.pacing_indicator.setText(_PACING_GLYPH)
+            self.pacing_indicator.setStyleSheet(f"color: {_PACING_GREY};")
+            self.paced_count_label.setText(str(total))
+        else:
+            self.pacing_indicator.setText("")
+            self.pacing_indicator.setStyleSheet("")
+            self.paced_count_label.setText("")
 
     # -- top: path + format/transform + batch + load buttons -------------------
 

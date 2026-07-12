@@ -364,14 +364,40 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
   = confirm Section-2 traces/stars vs MATLAB + edge strip gone on a scaled display (open).
   → **B2** wires Reload/Load-Dir/pacing; **D1** swaps `vcg.peaks` for `beats_final`.
 
-- **B2 — Load-Dir browsing, Reload, pacing indicator, Safe Mode.**
-  **Scope:** Load-Dir checkbox → directory file list; ←/→ + "n/N" counter;
-  Reload (re-read same file); the yellow lightning **pacing indicator**
-  (`lead_ispaced` states); Safe Mode (visualize-only, skip `batch_calc`).
+- **B2 ✅ — Load-Dir browsing, Reload, pacing indicator, Safe Mode. DONE (2026-07-12).**
+  `Controller` refactored around a shared no-emit `_process(path, fmt, *, cwt)` (the B1
+  lightweight path + detection-only pacing) with each public intent emitting `state_changed`
+  once: `load(..., load_dir, cwt)` builds the same-extension alphabetized `file_list` +
+  `file_index` (`_sibling_files`); `reload(path, fmt, cwt)` reprocesses the (editable) path box
+  in place (no-op on empty, no `batch_calc`); `next_file`/`prev_file` bounds-guarded neighbor
+  reprocess; `set_safe_mode` (no emit). New `AppState` fields `lead_ispaced`/`ecg_format`/
+  `file_list`/`file_index`/`safe_mode`. **Pacing indicator = compute-at-load:** when CWT Spike
+  Filter is on (and not Safe Mode) `_process` runs the golden-tested
+  `find_and_interpolate_pacing_spikes_12L` standalone (detection only — interpolation/re-filter
+  stays in D1), and `LoadPanel._refresh_pacing` renders the 3-state `⌁` glyph (yellow≥threshold /
+  grey 0<sum<thr / blank) + lead count from `state.lead_ispaced` vs `aps.pacer_spike_num`.
+  **Safe Mode** = the Utilities-page `safemode_check` (its one cross-stage reach:
+  `toggled → controller.set_safe_mode`) forces `pkthresh=10` + disables interpolate/spike/CWT and
+  skips pacing detection. `LoadPanel` wires Reload/←/→/`path_edit.returnPressed` (all via a shared
+  `_guarded` error dialog) and drives the `# n / N` counter + arrow enable-state from the state.
+  Indicator colors are view-layer literals (`#FFFF00`/`#aaaaaa`), **not** `Palette` (which is
+  RGB floats for canvas content only). Verified fixtures: `example4.xml` → sum 11 ≥ 2 (yellow),
+  `example1.xml` → sum 0 (blank). No compute-escape / new golden needed (pacing fn already golden
+  in `tests/signal/test_pacing.py`, reused as the GUI numeric oracle). 519 tests green (18 new).
+  → **C1** marshals the filtering/pacing edit widgets; **D1** swaps `_process` for `batch_calc` +
+  authoritative `lead_ispaced`. Human eye-test (folder cycle + paced yellow vs MATLAB) still open.
   **Builds on:** B1.
   **Eye-test:** point at a folder, cycle files with arrows (each redraws);
   pacing indicator matches MATLAB on a paced ECG; Safe Mode loads + draws without
   computing.
+
+> **⏳ Deferred parity item — "cleaned R-peaks at Load" (stage TBD, NOT B2; user-confirmed
+> 2026-07-12).** Match MATLAB: with CWT on, **Load** should show spike-removed traces + peaks
+> re-detected on the interpolated signal (B2 is detection-only → port shows them only after D1
+> Calculate). *How:* in Controller `_process`, when CWT on & `sum(lead_ispaced) >= pacer_spike_num`,
+> reuse `batch_calc.py:120-148` (build `spikeless` ECG → re-filter → re-VCG → re-peaks, honour
+> `interpolate==0`) and store that vcg/qrs. Library-side, no new compute; independent of D1 metrics
+> (candidate homes: short Phase-B follow-up or fold into D1); needs C1 for real pacer_* boxes.
 
 ### Phase C — Parameters marshalling
 
@@ -615,7 +641,7 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 | A3b-2 | static layout: VCG Calculations page (6.2, 51 values, inert) ✅ | A3b-1 | eye |
 | A3b-3 | static layout: Utilities page (6.6, inert; Dark Mode live) ✅ | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip ✅ | A2 | eye + auto |
-| B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
+| B2 | Load-Dir, Reload, pacing indicator, Safe Mode ✅ | B1 | eye + auto |
 | C1 | Annoparams ↔ widgets round-trip | A2 | **auto** |
 | C2 | enable-coupling, presets, Reset, demographics | C1,B1 | eye |
 | D1 | Calculate driver + median panel | B1,C1 | eye + auto |
@@ -651,6 +677,20 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **B2 — DONE (2026-07-12).** Load-Dir / Reload / pacing indicator / Safe Mode. Controller
+  refactored around a shared no-emit `_process(path, fmt, *, cwt)` (B1 lightweight path +
+  detection-only pacing); public intents (`load`/`reload`/`next_file`/`prev_file`) each emit
+  `state_changed` once (preserves B1's single-emit invariant). New `AppState`:
+  `lead_ispaced`/`ecg_format`/`file_list`/`file_index`/`safe_mode`. **Compute-at-load pacing:**
+  CWT-on load runs golden `find_and_interpolate_pacing_spikes_12L` standalone (detection only;
+  interpolation → D1) → 3-state `⌁` indicator (yellow/grey/blank) in `LoadPanel._refresh_pacing`.
+  **Safe Mode** on Utilities page (`safemode_check.toggled → set_safe_mode`, its one cross-stage
+  reach) forces safe params + skips detection. `LoadPanel` wires Reload/←/→/returnPressed via a
+  shared `_guarded` dialog, drives `# n / N` + arrow enable-state. Indicator colors are view
+  literals, not `Palette`. Real paced fixture `example4.xml` (sum 11 ≥ 2) confirmed vs unpaced
+  `example1.xml` (sum 0). No new golden (pacing fn already golden; reused as the GUI oracle).
+  519 tests green (18 new). Updated `test_later_phase_methods_are_stubs` → `test_calculate_is_a_stub`
+  (reload is now live). Human folder-cycle + paced-yellow eye-test vs MATLAB still open.
 - **B1 — DONE (2026-07-10).** First live stage (Phase B). New `gui/plots/` package:
   `MplCanvas` (themed OO-matplotlib base; §3 Save/Pop-Out/pan-zoom deferred to D1/G1) +
   `LeadPanel` (4 stacked axes = `display_leads.m`: zero baseline, ±10% autoscale, magenta
