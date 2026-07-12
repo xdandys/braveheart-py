@@ -47,8 +47,10 @@ ALIGN_METHODS = ["CoV", "Rpeak"]
 ZERO_REF = ["T End", "QRS Onset", "Avg T End & QRS Onset", "Zero Baseline"]
 #: vcg_origin_list; default = index 2 ("(0,0,0) / Zero Baseline").
 VCG_ORIGIN = ["Avg T End & QRS Onset", "T End", "(0,0,0) / Zero Baseline"]
-#: medianreanno_popup; 1=NNetV2, 2=NNet, 3=Std (default NNetV2).
-MEDIAN_ANNO = ["NNetV2", "NNet", "Std"]
+#: medianreanno_popup; default NNetV2. MATLAB offers NNetV2/NNet/Std, but "NNet"
+#: (V1/FSST) is intentionally not ported (core.beats raises for it), so only the two
+#: supported annotators are exposed here.
+MEDIAN_ANNO = ["NNetV2", "Std"]
 
 _STAT_ROWS = ("QRS Duration (ms)", "JT Interval (ms)", "QT Interval (ms)")
 _STAT_COLS = ("Med", "Min", "Max", "IQR")

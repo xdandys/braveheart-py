@@ -13,6 +13,7 @@ phases (B/D/F) implement.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -40,10 +41,18 @@ class Controller(QObject):
     ) -> None:
         super().__init__(parent)
         self._state = AppState(theme=theme)
+        #: Optional GUI hook returning the current widget-derived Annoparams (set by
+        #: MainWindow via params.to_annoparams). None → the controller uses defaults,
+        #: which keeps a bare, widget-less Controller (the headless tests) working.
+        self._params_provider: Callable[[], Annoparams] | None = None
 
     @property
     def state(self) -> AppState:
         return self._state
+
+    def set_params_provider(self, provider: Callable[[], Annoparams] | None) -> None:
+        """Register the widget→Annoparams marshaller (C1); see :meth:`_build_aps`."""
+        self._params_provider = provider
 
     # -- theme -----------------------------------------------------------------
 
@@ -63,17 +72,25 @@ class Controller(QObject):
     def _build_aps(self, *, cwt: bool) -> Annoparams:
         """Assemble the ``Annoparams`` for a load, honouring Safe Mode + CWT.
 
-        B1/B2 still use ``Annoparams()`` defaults (Kors, wavelet filtering on); the
-        transform/filtering widgets are marshalled in Phase C1. The only overrides
-        here are the two B2 behaviours:
+        The base comes from the C1 params provider when one is registered (the live
+        app: every Section-1/3/9 widget marshalled via ``params.to_annoparams``);
+        otherwise it is a fresh ``Annoparams()`` (the headless tests, which drive a
+        bare Controller with no widgets and rely on the ``cwt=`` kwarg below). Two
+        overrides then apply on top:
 
         - **Safe Mode** (MATLAB ``reload_Callback``): drop ``pkthresh`` to 10 and
           disable interpolation + both spike-removal modes, so a broken ECG can at
-          least be visualized. Safe Mode wins over CWT.
-        - **CWT Spike Filter**: enable pacing-spike detection so the indicator can
-          report ``lead_ispaced`` (detection only in B2 — see :meth:`_process`).
+          least be visualized. Safe Mode wins over everything.
+        - **CWT Spike Filter**: with no provider, the ``cwt`` kwarg forces
+          ``cwt_spike_removal`` on so the indicator can report ``lead_ispaced``
+          (detection only — see :meth:`_process`); with a provider the widget already
+          carries it, and this is a harmless re-assert of the same value.
         """
-        aps = Annoparams()
+        aps = (
+            self._params_provider()
+            if self._params_provider is not None
+            else Annoparams()
+        )
         if self._state.safe_mode:
             aps.pkthresh = 10
             aps.interpolate = 0
@@ -106,7 +123,7 @@ class Controller(QObject):
         qrs = vcg.peaks(aps)
 
         lead_ispaced: dict[str, int] | None = None
-        if cwt and not self._state.safe_mode:
+        if aps.cwt_spike_removal and not self._state.safe_mode:
             *_, lead_ispaced = find_and_interpolate_pacing_spikes_12L(
                 cast("dict[str, npt.ArrayLike]", ecg_raw.leads),
                 ecg_raw.hz,

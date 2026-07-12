@@ -112,8 +112,15 @@ class LoadPanel(QGroupBox):
         self.next_button.clicked.connect(self._on_next_clicked)
         self.path_edit.returnPressed.connect(self._on_reload_clicked)
         self.controller.state_changed.connect(self._refresh_signal_info)
-        # The filtering and transform widgets marshal into Annoparams in C1
-        # (Annoparams() defaults are used until then).
+        # Section-1 filtering/transform widgets are read by params.to_annoparams via
+        # the controller's provider (C1); no per-widget wiring is needed here.
+
+        # Pacing-method mutual exclusion (= MATLAB spike_removal_old / cwt_pacing /
+        # interpolate callbacks): the legacy Width Filter and the CWT method group
+        # (CWT Spike Filter + Interpolate) are mutually exclusive.
+        self.width_filter_check.toggled.connect(self._on_width_filter_toggled)
+        self.cwt_spike_check.toggled.connect(self._on_cwt_toggled)
+        self.interpolate_check.toggled.connect(self._on_interpolate_toggled)
 
     # -- Load (B1) -------------------------------------------------------------
 
@@ -123,6 +130,33 @@ class LoadPanel(QGroupBox):
 
     def _cwt(self) -> bool:
         return self.cwt_spike_check.isChecked()
+
+    # -- pacing-method mutual exclusion ----------------------------------------
+    # Every handler only ever *unchecks* a sibling (sets it False), and the False
+    # transitions are no-ops here, so the cascade always terminates — no re-entrancy
+    # guard needed.
+
+    def _on_width_filter_toggled(self, checked: bool) -> None:  # noqa: FBT001
+        """Legacy Width Filter excludes the CWT group (= spike_removal_old callback)."""
+        if checked:
+            self.cwt_spike_check.setChecked(False)
+            self.interpolate_check.setChecked(False)
+
+    def _on_cwt_toggled(self, checked: bool) -> None:  # noqa: FBT001
+        """CWT excludes Width; turning CWT off clears its Interpolate sub-option."""
+        if checked:
+            self.width_filter_check.setChecked(False)
+        else:
+            self.interpolate_check.setChecked(False)
+
+    def _on_interpolate_toggled(self, checked: bool) -> None:  # noqa: FBT001
+        """Interpolate is in the CWT group, so it also excludes Width.
+
+        MATLAB leaves this callback empty; unchecking Width here is the requested UX
+        fix (§4) so Interpolate is mutually exclusive with Width too.
+        """
+        if checked:
+            self.width_filter_check.setChecked(False)
 
     def _on_load_clicked(self) -> None:
         """Browse for an ECG file in the selected format and load it."""
@@ -492,6 +526,9 @@ class LoadPanel(QGroupBox):
         inner_grid.setHorizontalSpacing(4)
         inner_grid.setVerticalSpacing(2)
         self.width_filter_check = QCheckBox("Width Filter")
+        # Checked by default → Annoparams.spike_removal == 1 (the legacy width-based
+        # pacer removal batch_calc runs by default); keeps widgets == Annoparams().
+        self.width_filter_check.setChecked(True)
         inner_grid.addWidget(self.width_filter_check, 0, 0, 1, 2)
         self.pacing_thresh_edit = numeric_edit("20", width=34)
         self.pacing_width_edit = numeric_edit("20", width=34)

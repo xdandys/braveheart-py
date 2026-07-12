@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from braveheart.gui import resources
+from braveheart.gui import params, resources
 from braveheart.gui.controller import Controller
 from braveheart.gui.panels import (
     AnnotationPanel,
@@ -99,6 +99,14 @@ class MainWindow(QMainWindow):
         self.display_selector = DisplaySelector(self.controller)
         self.info_stack = InfoStack(self.controller)
         self.display_selector.page_selected.connect(self.info_stack.show_page)
+
+        # C1: every Load/Reload/Calculate now pulls its Annoparams from the live
+        # Section-1/3/9 widgets (= MATLAB's pull_guiparams over `handles`).
+        self.controller.set_params_provider(
+            lambda: params.to_annoparams(
+                self.load_panel, self.annotation_panel, self.removal_panel
+            )
+        )
 
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()

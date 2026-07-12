@@ -391,28 +391,78 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
   pacing indicator matches MATLAB on a paced ECG; Safe Mode loads + draws without
   computing.
 
-> **⏳ Deferred parity item — "cleaned R-peaks at Load" (stage TBD, NOT B2; user-confirmed
-> 2026-07-12).** Match MATLAB: with CWT on, **Load** should show spike-removed traces + peaks
-> re-detected on the interpolated signal (B2 is detection-only → port shows them only after D1
-> Calculate). *How:* in Controller `_process`, when CWT on & `sum(lead_ispaced) >= pacer_spike_num`,
-> reuse `batch_calc.py:120-148` (build `spikeless` ECG → re-filter → re-VCG → re-peaks, honour
-> `interpolate==0`) and store that vcg/qrs. Library-side, no new compute; independent of D1 metrics
-> (candidate homes: short Phase-B follow-up or fold into D1); needs C1 for real pacer_* boxes.
+- **B3 — Load/Reload fuller-pipeline parity.**
+  **Scope:** close the gap where the port's lightweight Load/Reload display path
+  (`Controller._process`) diverges from MATLAB's Load (which runs the full `batch_calc`
+  and displays `batchout.filtered_vcg`). **Do a checklist pass:** systematically walk every
+  Load/Reload-triggered widget/effect against `batch_calc` and run the fuller pipeline where
+  MATLAB does — *not* one-flag-at-a-time patches. Known first entries (audit for more, don't
+  assume these are all): **Baseline Correct** (`baseline_correct_flag` → `baseline_shift`) and
+  **CWT cleaned R-peaks** (spike-removed traces + peaks re-detected on the interpolated signal).
+  Detail + code pointers in the note directly below. All library-side (no new compute;
+  `baseline_shift` + the pacing branch are already golden).
+  **Builds on:** B2, C1 (needs the real param boxes so the widgets actually drive `aps`).
+  **Eye-test:** toggle **Baseline Correct** + Reload shifts the VM trace like MATLAB; a CWT-on
+  Load shows spike-removed traces immediately (no Calculate). **Auto:** the stored `state.vcg`
+  equals `batch_calc(...).filtered_vcg` for the file + params (a direct controller assertion).
+
+> **⏳ B3 detail — "Load/Reload must run the fuller pipeline" (NOT B2;
+> user-confirmed 2026-07-12, broadened + staged as B3 2026-07-12).** The root gap: **MATLAB's Load runs the
+> full `batch_calc`** and displays `batchout.filtered_vcg` (`braveheart_gui.m:858`,
+> `batch_calc.m:302`), whereas the port's Load/Reload uses the deliberately **lightweight
+> `Controller._process`** (`from_file → filter → VCG.from_ecg → peaks`, B1/B2) and skips every
+> post-filter processing step. So any widget whose effect lives *inside* `batch_calc` shows
+> **no change at Load in the port** even though `to_annoparams` marshals it correctly. Known
+> symptoms (audit for more when this lands — do NOT assume these are the only two):
+> - **Baseline Correct** (`baseline_correct_flag`) — `batch_calc.py:156` applies
+>   `filtered_vcg.baseline_shift(aps)` (small but visible VM shift in MATLAB); `_process` never
+>   calls it, so the checkbox is inert at Load. Minimal fix = `if aps.baseline_correct_flag:
+>   vcg = vcg.baseline_shift(aps)` in `_process` **after** computing `qrs` (keep peaks on the
+>   unshifted VCG, matching `batch_calc`'s `qrs2`).
+> - **CWT cleaned R-peaks** — with CWT on, Load should show spike-removed traces + peaks
+>   re-detected on the interpolated signal (B2 is detection-only). *How:* when CWT on &
+>   `sum(lead_ispaced) >= pacer_spike_num`, reuse `batch_calc.py:120-148` (build `spikeless` ECG →
+>   re-filter → re-VCG → re-peaks, honour `interpolate==0`) and store that vcg/qrs.
+>
+> *Direction when implementing:* **systematically walk every Load/Reload-triggered widget/effect**
+> against `batch_calc` and run the fuller pipeline where MATLAB does, rather than patching one flag
+> at a time — a checklist pass, not spot fixes. All library-side (no new compute; `baseline_shift`
+> and the pacing branch are already golden). **Stage = B3** (this is its own Phase-B follow-up,
+> since it's a Load/Reload display concern independent of D1's Calculate/metrics work; D1 may reuse
+> the same machinery). Needs C1's real param boxes (done).
 
 ### Phase C — Parameters marshalling
 
-- **C1 — `Annoparams` ↔ widgets round-trip.**
-  **Scope:** `params.py` `to_annoparams()` / `from_annoparams()` for all ~35
-  fields (= `pull_guiparams.m` / `push_guiparams.m`), preserving the load-bearing
-  encodings — 14-entry wavelet list (sym4–sym10, db4–db10), `wavelet_level_highpass
-  = widget+5`, `pvcthresh = %/100`, median-reanno order **1=NNetV2,2=NNet,3=Std**,
-  and the dropdown-index→enum-string tables (transform, Tend, align, baseline_flag,
-  origin_flag, gpu). Wire the real Section-1/3 param widgets.
-  **Builds on:** A2.
-  **Eye-test:** on launch widgets show `Annoparams()` defaults; edit a param then
-  Reload/Calculate and confirm the new value is used. **Auto (primary):**
-  `from_annoparams(to_annoparams(x)) == x` for defaults and for a loaded `.anno`;
-  mark each quirk with a `# MATLAB-parity` unit test.
+- **C1 ✅ — `Annoparams` ↔ widgets round-trip. DONE (2026-07-12).**
+  New `gui/params.py` = the port of `pull_guiparams.m` / `push_guiparams.m`:
+  `to_annoparams(load, annot, removal, *, base=None)` (copies `base` via
+  `dataclasses.replace`, then overrides every widget-backed field — non-widget fields
+  [`MF_width`/`pacer_mf`/`cov_mf`/`cov_thresh`/`shiftq`/`shiftt`/`gpu_setting`/
+  `blanking_window_q,t`] carried through, exactly like `pull_guiparams` rebuilds from a
+  fresh `Annoparams`) + `from_annoparams(aps, …)`. Covers **all 38 widget-backed fields**
+  across Sections 1/3 **and 9** (the removal panel holds `pvcthresh`/`rmse_pvcthresh`/
+  `modz_cutoff`/`keep_pvc`/`outlier_removal`/`pvc_removal`). Load-bearing encodings
+  preserved: `pvcthresh = %/100`; `baseline_flag`/`origin_flag` display→enum maps (built
+  from the panel constants + MATLAB value order); `pacer_zpk` dual type (number-or-str,
+  `# type: ignore[assignment]`); Kors/Dower, Tend, align, wavelet-name verbatim.
+  **Two deliberate deviations from MATLAB (§4):** (1) `wavelet_level_highpass` is the
+  combo's **direct value 6–14**, not MATLAB's `index+5` — identical library semantics,
+  simpler; (2) the median-annotation dropdown is **NNetV2/Std only** — "NNet" (V1/FSST)
+  is not ported, so it's removed from `MEDIAN_ANNO` (and its A2 panel test).
+  **Wiring:** `Controller` gains `set_params_provider(fn)`; `_build_aps` sources its base
+  from the provider when set (else `Annoparams()`, so bare/headless Controllers still
+  work), Safe Mode still overriding on top; the `_process` pacing gate now keys on
+  `aps.cwt_spike_removal`. `MainWindow` registers one provider lambda over its three
+  panels. **Fixed an A2 default mismatch:** `width_filter_check` (`spike_removal`) now
+  defaults **checked** to match `Annoparams.spike_removal == 1` (what `batch_calc`/B1/B2
+  already compute) — required for `widgets == Annoparams()`. `from_annoparams`'s GUI
+  triggers (Reset/Import/Preset) are C2; C1 delivers + tests the write path but only wires
+  the read path into load. 530 tests green (+11 `tests/gui/test_params.py`: defaults +
+  push/pull + loaded-`.anno` round-trips, per-quirk `# MATLAB-parity` units, controller
+  numeric-oracle [edited widget → `state.aps`] + Safe-Mode-override).
+  **Builds on:** A2, B2.
+  **Eye-test (open, needs the app):** on launch every widget shows the `Annoparams()`
+  default; edit a param then Reload and confirm the new value is used.
 
 - **C2 — Enable-coupling, presets, Reset, demographics.**
   **Scope:** LP/HP checkboxes gate the wavelet dropdowns' enabled state; preset
@@ -642,7 +692,8 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 | A3b-3 | static layout: Utilities page (6.6, inert; Dark Mode live) ✅ | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip ✅ | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode ✅ | B1 | eye + auto |
-| C1 | Annoparams ↔ widgets round-trip | A2 | **auto** |
+| B3 | Load/Reload fuller-pipeline parity (baseline correct, CWT cleaned peaks, …) | B2,C1 | eye + auto |
+| C1 | Annoparams ↔ widgets round-trip ✅ | A2 | **auto** |
 | C2 | enable-coupling, presets, Reset, demographics | C1,B1 | eye |
 | D1 | Calculate driver + median panel | B1,C1 | eye + auto |
 | D2 | beat list + fiducial overlays + quality panels | D1 | eye + auto |
@@ -677,6 +728,29 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **C1 — DONE (2026-07-12).** `Annoparams` ↔ widgets round-trip. New `gui/params.py`
+  (`to_annoparams`/`from_annoparams` = `pull_guiparams.m`/`push_guiparams.m`) marshals all
+  38 widget-backed fields across Sections 1/3/**9**; non-widget fields carried through from
+  `base` (default `Annoparams()`, exact `pull_guiparams` parity). Encodings: `pvcthresh
+  %/100`, `baseline_flag`/`origin_flag` display→enum maps, `pacer_zpk` dual type. **Two §4
+  deviations:** HP wavelet level = combo's direct value 6–14 (no MATLAB `index+5`); median
+  dropdown NNetV2/Std only ("NNet"/V1 dropped from `MEDIAN_ANNO`). `Controller` gains
+  `set_params_provider`; `_build_aps` bases off the provider (else `Annoparams()`, keeping
+  headless Controllers working), Safe Mode still overriding; `_process` pacing gate now
+  keys on `aps.cwt_spike_removal`. `MainWindow` registers one provider lambda. Fixed an A2
+  default: `width_filter_check` now defaults checked (`spike_removal == 1`, matching
+  `batch_calc`/B1/B2) so `widgets == Annoparams()`. C2 wires `from_annoparams`'s
+  Reset/Import/Preset triggers. 530 tests green (+11 `test_params.py`: round-trips [defaults
+  / push-pull / loaded `.anno`], per-quirk `# MATLAB-parity` units, controller numeric
+  oracle + Safe-Mode override). Human param eye-test still open.
+  **Follow-up (2026-07-12):** ported the pacing-method **mutual exclusion** the user hit —
+  Width Filter (`spike_removal`) vs the CWT group (`cwt_spike_removal` + `interpolate`) are
+  exclusive (= MATLAB `spike_removal_old`/`cwt_pacing_remove`/`interpolate` callbacks):
+  checking Width clears the CWT group; checking CWT/Interpolate clears Width; turning CWT
+  off clears Interpolate. Handlers in `LoadPanel` only ever *uncheck* siblings, so the
+  cascade terminates without a re-entrancy guard and can't corrupt the C1 round-trip.
+  MATLAB's empty `interpolate` callback is extended so Interpolate also excludes Width (§4).
+  (The enable/disable *graying* of the width vs CWT param edits remains C2.)
 - **B2 — DONE (2026-07-12).** Load-Dir / Reload / pacing indicator / Safe Mode. Controller
   refactored around a shared no-emit `_process(path, fmt, *, cwt)` (B1 lightweight path +
   detection-only pacing); public intents (`load`/`reload`/`next_file`/`prev_file`) each emit

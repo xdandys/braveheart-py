@@ -82,15 +82,45 @@ def test_load_panel_edit_defaults_and_checks(qapp: object) -> None:
         panel.wavelet_lp_check,
         panel.wavelet_hp_check,
         panel.baseline_check,
+        panel.width_filter_check,  # spike_removal defaults to 1 (Annoparams parity)
     ):
         assert cb.isChecked()
     for cb in (
         panel.pkfilter_check,
         panel.cwt_spike_check,
         panel.interpolate_check,
-        panel.width_filter_check,
     ):
         assert not cb.isChecked()
+
+
+def test_pacing_method_mutual_exclusion(qapp: object) -> None:
+    """Width Filter and the CWT group (CWT + Interpolate) are mutually exclusive."""
+    panel = LoadPanel(Controller())
+    # Default: Width on, CWT/Interpolate off.
+    assert panel.width_filter_check.isChecked()
+    assert not panel.cwt_spike_check.isChecked()
+
+    # Checking CWT unchecks Width; Interpolate can then join the CWT group.
+    panel.cwt_spike_check.setChecked(True)
+    assert not panel.width_filter_check.isChecked()
+    panel.interpolate_check.setChecked(True)
+    assert panel.cwt_spike_check.isChecked()
+    assert panel.interpolate_check.isChecked()
+
+    # Checking Width unchecks the whole CWT group.
+    panel.width_filter_check.setChecked(True)
+    assert not panel.cwt_spike_check.isChecked()
+    assert not panel.interpolate_check.isChecked()
+
+    # Checking Interpolate directly also unchecks Width (the §4 UX fix).
+    panel.interpolate_check.setChecked(True)
+    assert not panel.width_filter_check.isChecked()
+
+    # Turning CWT off clears its Interpolate sub-option (MATLAB parity).
+    panel.cwt_spike_check.setChecked(True)
+    panel.interpolate_check.setChecked(True)
+    panel.cwt_spike_check.setChecked(False)
+    assert not panel.interpolate_check.isChecked()
 
 
 def test_load_panel_readouts_fill_after_load(qapp: object) -> None:
@@ -202,7 +232,7 @@ def test_annotation_panel_dropdowns(qapp: object) -> None:
     # Zero-ref default is index 3, VCG origin default index 2.
     assert panel.zero_ref_combo.currentText() == "Zero Baseline"
     assert panel.vcg_origin_combo.currentText() == "(0,0,0) / Zero Baseline"
-    assert _items(panel.median_anno_combo) == ["NNetV2", "NNet", "Std"]
+    assert _items(panel.median_anno_combo) == ["NNetV2", "Std"]
     assert panel.median_anno_combo.currentText() == "NNetV2"
     # Presets from search_presets.csv (Standard first).
     assert panel.preset_combo.currentText() == "Standard"
