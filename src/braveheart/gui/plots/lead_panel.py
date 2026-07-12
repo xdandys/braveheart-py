@@ -59,10 +59,10 @@ class LeadPanel(MplCanvas):
         # Independent axes (not shared): each carries its own sample-number ticks,
         # like the four separate GUIDE axes in display_leads.m.
         self._axes = self._figure.subplots(len(_LEADS), 1)
-        # The hspace leaves room for every axis's x-tick labels; the left margin
-        # keeps the y amplitudes readable.
+        # Tight margins: left clears the y amplitudes, bottom+hspace the x-tick
+        # numbers (both close in, since inward ticks free the margin — see mpl_canvas).
         self._figure.subplots_adjust(
-            left=0.06, right=0.99, top=0.97, bottom=0.08, hspace=0.42
+            left=0.038, right=0.99, top=0.98, bottom=0.06, hspace=0.34
         )
         self.refresh()
 

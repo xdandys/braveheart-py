@@ -58,7 +58,7 @@ PAGE_PLOT_MIN_HEIGHT = 150
 #: Shared widths of the left lead-label column and the right button/readout column
 #: in BOTH panels — pinning them equal makes the chart columns start and end at
 #: the same x, so the traces line up horizontally across panels.
-LEAD_LABEL_COL_WIDTH = 48
+LEAD_LABEL_COL_WIDTH = 40
 LEAD_SIDE_COL_WIDTH = 64
 
 

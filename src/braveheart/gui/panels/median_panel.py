@@ -72,8 +72,8 @@ class MedianPanel(QGroupBox):
         self.xcorr_values: dict[str, QLabel] = {}
 
         grid = QGridLayout(self)
-        grid.setContentsMargins(6, 2, 6, 2)
-        grid.setHorizontalSpacing(6)
+        grid.setContentsMargins(3, 2, 4, 2)
+        grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
 
         for row, name in enumerate(LEAD_ROWS):

@@ -21,12 +21,18 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtGui import QColor, QPainter
 
+import matplotlib as mpl  # isort: skip
 from matplotlib.backends.backend_qtagg import (  # isort: skip
     FigureCanvasQTAgg,
 )
 from matplotlib.figure import Figure  # isort: skip
 
 from braveheart.gui.theme import palette_for
+
+# Inward ticks (MATLAB's TickDir='in'): labels sit against the axis line, so traces
+# reclaim the margin an outward tick wastes. App-wide default; margins stay per-canvas.
+mpl.rcParams["xtick.direction"] = "in"
+mpl.rcParams["ytick.direction"] = "in"
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QPaintEvent
@@ -36,7 +42,7 @@ if TYPE_CHECKING:
 
 #: How many outer pixels of the canvas to repaint with the background after every
 #: draw. Covers matplotlib's fractional-DPI edge gap (< 1 device px); stays well
-#: inside the figure's right=0.99 / bottom=0.08 margin, so it never touches plot ink.
+#: inside the figure's right/bottom margins, so it never touches plot ink.
 _EDGE_COVER_PX = 2
 
 
