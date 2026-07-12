@@ -16,12 +16,14 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -63,6 +65,13 @@ class LoadPanel(QGroupBox):
         set_bold(self)
         self.controller = controller
 
+        # Signal-data readouts, assigned via setattr in _build_signal_data below;
+        # declared here so the refresh handler type-checks.
+        self.freq_txt: QLabel
+        self.num_samples_txt: QLabel
+        self.duration_txt: QLabel
+        self.sample_time_txt: QLabel
+
         # Two columns (not stacked rows) so the panel is only as tall as the taller
         # column. Left = path + load controls + Filtering; right = Signal Data + Pacing.
         root = QHBoxLayout(self)
@@ -83,6 +92,45 @@ class LoadPanel(QGroupBox):
 
         root.addLayout(left, stretch=1)
         root.addLayout(right)
+
+        # -- wiring (B1) -------------------------------------------------------
+        # Format display name -> loader key + extension, for the picker + load call.
+        self._formats = {f.display_name: f for f in resources.ecg_formats()}
+        self.load_button.clicked.connect(self._on_load_clicked)
+        self.controller.state_changed.connect(self._refresh_signal_info)
+        # Load-Dir / prev / next / Reload are wired in B2; the filtering and
+        # transform widgets marshal into Annoparams in C1 (defaults used until then).
+
+    # -- Load (B1) -------------------------------------------------------------
+
+    def _on_load_clicked(self) -> None:
+        """Browse for an ECG file in the selected format and load it."""
+        fmt = self._formats[self.ecg_format_combo.currentText()]
+        caption = f"Open {fmt.display_name}"
+        pattern = f"{fmt.display_name} (*{fmt.extension});;All files (*)"
+        path, _ = QFileDialog.getOpenFileName(self, caption, "", pattern)
+        if not path:  # user cancelled
+            return
+        try:
+            self.controller.load(path, fmt.key)
+        except Exception as exc:  # noqa: BLE001  (parse/format/OS errors)
+            QMessageBox.critical(
+                self, "Load failed", f"Could not load the file:\n{exc}"
+            )
+
+    def _refresh_signal_info(self) -> None:
+        """Fill the signal-data readouts + path/counter from the loaded ECG."""
+        state = self.controller.state
+        ecg = state.ecg
+        if ecg is None:
+            return
+        self.freq_txt.setText(f"{ecg.hz:g} Hz")
+        self.num_samples_txt.setText(f"{ecg.length()}")
+        self.duration_txt.setText(f"{ecg.length() / ecg.hz:g} s")
+        self.sample_time_txt.setText(f"{ecg.sample_time():g} ms")
+        if state.filename is not None:
+            self.path_edit.setText(state.filename)
+        self.file_counter.setText("# 1 / 1")
 
     # -- top: path + format/transform + batch + load buttons -------------------
 

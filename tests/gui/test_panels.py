@@ -93,6 +93,25 @@ def test_load_panel_edit_defaults_and_checks(qapp: object) -> None:
         assert not cb.isChecked()
 
 
+def test_load_panel_readouts_fill_after_load(qapp: object) -> None:
+    """B1: a load refreshes the signal-data readouts, path, and file counter."""
+    from tests.golden import MUSE_DIR
+
+    controller = Controller()
+    panel = LoadPanel(controller)
+    # Readouts start at their placeholder values.
+    assert panel.freq_txt.text() == "0000 Hz"
+
+    controller.load(str(MUSE_DIR / "example1.xml"), "muse_xml")
+
+    assert panel.freq_txt.text() == "500 Hz"
+    assert panel.num_samples_txt.text() == "5000"
+    assert panel.duration_txt.text() == "10 s"
+    assert panel.sample_time_txt.text() == "2 ms"
+    assert panel.path_edit.text().endswith("example1.xml")
+    assert panel.file_counter.text() == "# 1 / 1"
+
+
 # -- Section 3: AnnotationPanel ------------------------------------------------
 
 
@@ -209,7 +228,8 @@ def test_removal_panel_defaults(qapp: object) -> None:
 def test_rhythm_panel_structure(qapp: object) -> None:
     panel = RhythmPanel(Controller())
     assert panel.title() == "X-, Y-, Z-, Vector Magnitude Leads"
-    assert len(panel.plot_areas) == 4
+    # One LeadPanel canvas with four stacked axes replaces the four placeholders.
+    assert len(panel.lead_panel._axes) == 4
     assert panel.export_button.text() == "Export"
 
 

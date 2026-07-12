@@ -11,6 +11,9 @@ from __future__ import annotations
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Pin matplotlib's Qt binding to PySide6 in case a plots module is imported in
+# isolation before PySide6 is in sys.modules (guards against a second Qt binding).
+os.environ.setdefault("QT_API", "pyside6")
 
 import pytest  # noqa: E402
 

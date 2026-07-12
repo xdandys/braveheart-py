@@ -13,8 +13,11 @@ phases (B/D/F) implement.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QObject, Signal
 
+from braveheart.core import ECG12, VCG, Annoparams
 from braveheart.gui.state import AppState
 from braveheart.gui.theme import Theme
 
@@ -52,9 +55,36 @@ class Controller(QObject):
 
     # -- analysis (wired in later phases) --------------------------------------
 
-    def load(self, path: str, fmt: str) -> None:  # noqa: ARG002  (Phase B1)
-        """Load an ECG file (implemented in Phase B1)."""
-        raise NotImplementedError("wired in Phase B1")
+    def load(self, path: str, fmt: str) -> None:
+        """Read an ECG file, filter it, build the VCG, and detect R-peaks.
+
+        Mirrors the *display* half of MATLAB's Load callback (``display_leads.m``),
+        not the full Calculate pipeline: no ``batch_calc`` runs here (that is Phase
+        D1). The transform-matrix and filtering widgets are ignored for now — B1
+        uses ``Annoparams()`` defaults (Kors, wavelet filtering on); Phase C1 wires
+        the widgets in via ``params.py``.
+
+        ``maxRR_hr`` is passed as ``NaN`` exactly as ``batch_calc`` does — the
+        empirical estimate only drives the (non-default) auto low-frequency filter
+        display, which B1 does not show.
+
+        Raises whatever the loader raises (bad path/format/parse); the caller
+        (``LoadPanel``) surfaces it to the user.
+        """
+        aps = Annoparams()
+        ecg_raw = ECG12.from_file(path, format=fmt)
+        filtered, _highpass_lvl = ecg_raw.filter(float("nan"), aps)
+        vcg = VCG.from_ecg(filtered, aps)
+        qrs = vcg.peaks(aps)
+
+        state = self._state
+        state.filename = str(Path(path))
+        state.ecg_raw = ecg_raw
+        state.ecg = filtered
+        state.vcg = vcg
+        state.qrs = qrs
+        state.aps = aps
+        self.state_changed.emit()
 
     def reload(self) -> None:
         """Re-read the current file (implemented in Phase B2)."""

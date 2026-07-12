@@ -343,16 +343,26 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 
 ### Phase B — Load & display (first "it works")
 
-- **B1 — File load + signal info + rhythm strip.**
-  **Scope:** the reusable themed `mpl_canvas.py` + `LeadPanel` (4 stacked axes,
-  ±10% autoscale, zero baseline); wire Load + format dropdown →
-  `ECG12.from_file` → `VCG.from_ecg` → `ecg.filter`; populate signal-info
-  readouts (freq, ms/sample, duration, #samples); draw X/Y/Z/VM with magenta `*`
-  R-peaks (`vcg.peaks`). (= `display_leads.m`.)
-  **Builds on:** A2, B-none.
-  **Eye-test:** open a bundled MUSE XML → four rhythm traces + R-peak stars match
-  the MATLAB Section-2 screenshot for that file, in both themes. **Auto:**
-  controller test asserts freq/#samples/duration equal the file's known values.
+- **B1 ✅ — File load + signal info + rhythm strip. DONE (2026-07-10).**
+  New `plots/` package: `MplCanvas` base (themed OO-matplotlib, `plot_palette`/`_apply_bg`/
+  `refresh`/`retheme` hooks; no toolbar/Save/Pop-Out yet → §3 contract deferred to D1/G1) +
+  `LeadPanel` (one figure, 4 stacked axes, zero baseline, ±10% autoscale, magenta `*`
+  R-peaks). `Controller.load` wired: `ECG12.from_file` → `filter(nan, aps)` →
+  `VCG.from_ecg` → `vcg.peaks`, storing `qrs` on `AppState` (new field) so the panel
+  never recomputes; `Annoparams()` defaults (widget marshalling = C1). `LoadPanel`
+  Load → `QFileDialog` → refreshes freq/#samples/dur/1-samp + path + counter.
+  `MainWindow._apply_theme` reties the canvas. `conftest.py` pins `QT_API=pyside6`.
+  **Display polish (eye-test round, 2026-07-11):** thin traces (lw 0.6); theme-aware axis
+  chrome (spines/ticks/numbers = `vert_lines`, white in dark); per-chart sample-number
+  x-ticks (independent axes, `nbins=10` → every 500, like MATLAB's 4 separate axes);
+  **fractional-DPI edge-gap fix** — `MplCanvas.paintEvent` overpaints the outer
+  `_EDGE_COVER_PX`=2 px with `fig_bg` after the figure draws, hiding the stale multicolor
+  strip matplotlib leaves at the canvas's last device column on scaled displays (can't
+  repro headless: offscreen forces dpr=1; proved the paint path via a forced wide cover).
+  Tests: numeric-oracle load (example1.xml = 500 Hz/5000/10 s/2 ms), artist-count +
+  pixel-color + per-axis-tick + chrome-color + edge-cover checks; 502 green. Human eye-test
+  = confirm Section-2 traces/stars vs MATLAB + edge strip gone on a scaled display (open).
+  → **B2** wires Reload/Load-Dir/pacing; **D1** swaps `vcg.peaks` for `beats_final`.
 
 - **B2 — Load-Dir browsing, Reload, pacing indicator, Safe Mode.**
   **Scope:** Load-Dir checkbox → directory file list; ←/→ + "n/N" counter;
@@ -604,7 +614,7 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 | A3b-1 | static layout: selector + stack scaffold + 3 plot-shell pages (6.1/6.5/6.4, inert) ✅ | A3a | eye |
 | A3b-2 | static layout: VCG Calculations page (6.2, 51 values, inert) ✅ | A3b-1 | eye |
 | A3b-3 | static layout: Utilities page (6.6, inert; Dark Mode live) ✅ | A3b-1 | eye |
-| B1 | load + signal info + rhythm strip | A2 | eye + auto |
+| B1 | load + signal info + rhythm strip ✅ | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode | B1 | eye |
 | C1 | Annoparams ↔ widgets round-trip | A2 | **auto** |
 | C2 | enable-coupling, presets, Reset, demographics | C1,B1 | eye |
@@ -641,6 +651,18 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **B1 — DONE (2026-07-10).** First live stage (Phase B). New `gui/plots/` package:
+  `MplCanvas` (themed OO-matplotlib base; §3 Save/Pop-Out/pan-zoom deferred to D1/G1) +
+  `LeadPanel` (4 stacked axes = `display_leads.m`: zero baseline, ±10% autoscale, magenta
+  `*` R-peaks). `Controller.load` = `ECG12.from_file → filter(NaN, aps) → VCG.from_ecg →
+  vcg.peaks` (no `batch_calc`; that's D1), `Annoparams()` defaults (C1 marshals widgets).
+  New `AppState.qrs` field so the panel reads peaks instead of recomputing (no-compute-in-gui).
+  `LoadPanel` Load→`QFileDialog`→readout refresh; `MainWindow` reties the canvas;
+  `conftest.py` `QT_API=pyside6`. Numeric-oracle + pixel-color tests; 499 green.
+  **Eye-test refinements (2026-07-11):** thin traces, theme-aware axis chrome (readable in
+  dark), per-chart sample-number x-ticks, and a `paintEvent` fractional-DPI edge-gap cover
+  (`_EDGE_COVER_PX`=2 px `fig_bg` overpaint) → 502 green.
+  Human Section-2 eye-test vs MATLAB still open (capture ref while the R2026a trial lasts).
 - **Phase-A cleanup pass — DONE (2026-07-10).** `gui/` code-quality sweep,
   **pixel-identical** (offscreen `grab()` hash gate, all 5 pages × both themes). Added
   shared **`ReadoutPage`** base (`panels/_readout_page.py`) inherited by the four readout

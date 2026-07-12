@@ -19,6 +19,9 @@ from typing import TYPE_CHECKING
 from braveheart.gui.theme import Theme
 
 if TYPE_CHECKING:
+    import numpy as np
+    import numpy.typing as npt
+
     from braveheart.annotate.median import CorrelationTest
     from braveheart.core import ECG12, VCG, Annoparams, Beats
     from braveheart.metrics import (
@@ -58,6 +61,7 @@ class AppState:
     ecg_raw: ECG12 | None = None  # as read from disk
     ecg: ECG12 | None = None  # filtered
     vcg: VCG | None = None
+    qrs: npt.NDArray[np.intp] | None = None  # 0-based R-peak sample indices
 
     # -- annotation / calculate results ----------------------------------------
     beats: Beats | None = None

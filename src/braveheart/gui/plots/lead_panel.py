@@ -1,0 +1,130 @@
+"""``LeadPanel`` — the Section-2 rhythm strip (port of ``display_leads.m``).
+
+One figure with four stacked, x-shared axes (X, Y, Z, VM top-to-bottom). Each axis
+draws a zero-baseline line, the full-length trace, a ±10% autoscaled y-range, and
+magenta ``*`` markers at the R-peaks. It reads ``state.vcg`` and ``state.qrs`` — it
+never recomputes anything (the controller owns every library call). Before a file
+is loaded the axes render blank in the theme background, standing in for the old
+plot placeholders.
+
+The four axes are laid out as near-equal bands so they register with the four
+equal-stretch lead labels in the column beside them (``rhythm_panel``).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from braveheart.gui.plots.mpl_canvas import MplCanvas
+
+if TYPE_CHECKING:
+    import numpy.typing as npt
+    from matplotlib.axes import Axes
+
+    from braveheart.gui.controller import Controller
+
+# Lead order, top-to-bottom, and which palette color paints each trace. X/Y/Z share
+# the `xyz_ecg` color; VM is the vector-magnitude red (`vm_ecg`).
+_LEADS: tuple[tuple[str, str], ...] = (
+    ("X", "xyz_ecg"),
+    ("Y", "xyz_ecg"),
+    ("Z", "xyz_ecg"),
+    ("VM", "vm_ecg"),
+)
+
+#: Peak-to-peak fraction padded above and below each trace (display_leads.m).
+_Y_PAD = 0.1
+#: Trace / baseline line widths and R-peak marker size (thin, MATLAB-like).
+_TRACE_LW = 0.6
+_BASELINE_LW = 0.5
+_STAR_SIZE = 25
+#: Tick-label font size for the amplitude / sample-number ticks.
+_TICK_FONT = 7
+#: Max x-tick intervals — denser than the ~5-tick default (sample-number axis).
+_X_TICK_BINS = 10
+
+
+class LeadPanel(MplCanvas):
+    """The four-lead rhythm strip embedded in Section 2."""
+
+    def __init__(self, controller: Controller) -> None:
+        super().__init__(controller)
+        # Replaces four LEAD_PLOT_MIN_HEIGHT=96 placeholder frames; the canvas's own
+        # minimumSizeHint is ~10px, which would let the left column collapse.
+        self.setMinimumHeight(4 * 96)
+
+    def _build(self) -> None:
+        # Independent axes (not shared): each carries its own sample-number ticks,
+        # like the four separate GUIDE axes in display_leads.m.
+        self._axes = self._figure.subplots(len(_LEADS), 1)
+        # The hspace leaves room for every axis's x-tick labels; the left margin
+        # keeps the y amplitudes readable.
+        self._figure.subplots_adjust(
+            left=0.06, right=0.99, top=0.97, bottom=0.08, hspace=0.42
+        )
+        self.refresh()
+
+    def refresh(self) -> None:
+        vcg = self.controller.state.vcg
+        qrs = self.controller.state.qrs
+        palette = self.plot_palette
+        # `vert_lines` is the theme foreground (black light / white dark): the zero
+        # baseline *and* the axis chrome so spines/ticks/numbers stay readable in dark.
+        fg = palette.vert_lines
+        self._apply_bg()
+
+        for ax, (lead, color_field) in zip(self._axes, _LEADS, strict=True):
+            ax.clear()
+            ax.set_facecolor(palette.fig_bg)
+            self._style_axis(ax, fg)
+            if vcg is None:
+                continue
+            trace: npt.NDArray[np.float64] = getattr(vcg, lead)
+            n = trace.size
+            # Zero baseline first, so the trace and markers draw over it.
+            ax.axhline(0.0, color=fg, linewidth=_BASELINE_LW, zorder=1)
+            ax.plot(
+                np.arange(n),
+                trace,
+                color=getattr(palette, color_field),
+                linewidth=_TRACE_LW,
+                zorder=2,
+            )
+            self._set_padded_ylim(ax, trace)
+            ax.set_xlim(0, max(n - 1, 1))
+            ax.locator_params(axis="x", nbins=_X_TICK_BINS)
+            if qrs is not None and qrs.size:
+                ax.scatter(
+                    qrs,
+                    trace[qrs],
+                    marker="*",
+                    color=palette.rpeak_marker,
+                    s=_STAR_SIZE,
+                    zorder=3,
+                )
+
+        # Full synchronous repaint (not draw_idle): a coalesced/blitted redraw leaves
+        # a stale strip at the canvas edge when the theme toggles.
+        self.draw()  # type: ignore[no-untyped-call]
+
+    @staticmethod
+    def _style_axis(ax: Axes, fg: tuple[float, float, float]) -> None:
+        """Recolor spines + ticks + tick labels to the theme foreground `fg`."""
+        for spine in ax.spines.values():
+            spine.set_color(fg)
+        ax.tick_params(
+            axis="both", which="both", colors=fg, labelsize=_TICK_FONT, labelbottom=True
+        )
+
+    @staticmethod
+    def _set_padded_ylim(ax: Axes, trace: npt.NDArray[np.float64]) -> None:
+        lo = float(np.min(trace))
+        hi = float(np.max(trace))
+        rng = abs(hi - lo)
+        pad = _Y_PAD * (rng if rng else (abs(hi) or 1.0))
+        ax.set_ylim(lo - pad, hi + pad)
+
+
+__all__ = ["LeadPanel"]
