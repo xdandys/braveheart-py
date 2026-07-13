@@ -133,6 +133,14 @@ class MainWindow(QMainWindow):
             self.controller.calculate
         )
         self.controller.state_changed.connect(self._refresh_statistics)
+        # D2: the Section-9 Remove buttons drop the beats Calculate flagged. Inert while
+        # the matching "Auto" box is checked — Calculate already removed them by then.
+        self.removal_panel.remove_pvcs_button.clicked.connect(
+            self.controller.remove_pvcs
+        )
+        self.removal_panel.remove_outliers_button.clicked.connect(
+            self.controller.remove_outliers
+        )
 
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()

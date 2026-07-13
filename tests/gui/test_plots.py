@@ -1,13 +1,20 @@
-"""B1: the embedded rhythm-strip canvas (``LeadPanel``)."""
+"""B1/D2: the embedded rhythm-strip canvas (``LeadPanel``)."""
 
 from __future__ import annotations
 
+import dataclasses
+from typing import TYPE_CHECKING
+
 import numpy as np
 
+from braveheart.core import Annoparams
 from braveheart.gui.controller import Controller
 from braveheart.gui.plots import LeadPanel
 from braveheart.gui.theme import Theme, palette_for
 from tests.golden import MUSE_DIR
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 def _loaded_controller() -> Controller:
@@ -132,3 +139,79 @@ def test_theme_toggle_changes_background(qapp: object) -> None:
     assert light[0, 0, :3].mean() > dark[0, 0, :3].mean()
     # Magenta R-peak markers are theme-invariant.
     assert _has_color(dark, _rgba(palette_for(Theme.DARK).rpeak_marker))
+
+
+# -- D2: PVC-triangle / outlier-circle glyphs (= graph_outliers_pvcs.m) ---------------
+
+
+def _flagged_controller() -> Controller:
+    """example2.xml calculated with the Auto boxes off, so its flagged beats survive.
+
+    (1 PVC + 3 outliers among 10 beats — see tests/gui/test_beat_list.py.)
+    """
+    c = Controller()
+    c.set_params_provider(
+        lambda: dataclasses.replace(Annoparams(), pvc_removal=0, outlier_removal=0)
+    )
+    c.load(str(MUSE_DIR / "example2.xml"), "muse_xml")
+    c.calculate()
+    return c
+
+
+def _glyph_offsets(ax: Axes, marker_count: int) -> np.ndarray:
+    """The x-coordinates of the scatter collection holding ``marker_count`` points."""
+    for collection in ax.collections:
+        offsets = collection.get_offsets()
+        if len(offsets) == marker_count:
+            return np.asarray(offsets)[:, 0]
+    raise AssertionError(f"no scatter with {marker_count} points")
+
+
+def test_flagged_beats_get_glyphs_on_every_axis(qapp: object) -> None:
+    """A hollow circle per outlier and a hollow triangle per PVC, at their R peaks."""
+    c = _flagged_controller()
+    panel = LeadPanel(c)
+    beats = c.state.beats
+    assert beats is not None
+
+    outliers = np.asarray(beats.QRS[beats.outlier])
+    pvcs = np.asarray(beats.QRS[beats.pvc])
+    assert (len(outliers), len(pvcs)) == (3, 1)
+
+    for ax in panel._axes:  # noqa: SLF001 - the canvas owns its axes
+        np.testing.assert_array_equal(_glyph_offsets(ax, len(outliers)), outliers)
+        np.testing.assert_array_equal(_glyph_offsets(ax, len(pvcs)), pvcs)
+
+
+def test_glyphs_are_hollow_and_theme_colored(qapp: object) -> None:
+    """Edge-only markers (MATLAB sets MarkerEdgeColor, no face), in palette colors."""
+    c = _flagged_controller()
+    panel = LeadPanel(c)
+    panel.draw()
+    palette = palette_for(Theme.LIGHT)
+
+    ax = panel._axes[0]  # noqa: SLF001
+    for count in (3, 1):  # outliers, then the PVC
+        collection = next(
+            col for col in ax.collections if len(col.get_offsets()) == count
+        )
+        assert collection.get_facecolor().size == 0  # unfilled
+
+    buf = np.asarray(panel.buffer_rgba())
+    assert _has_color(buf, _rgba(palette.outlier_marker))
+    assert _has_color(buf, _rgba(palette.pvc_marker))
+
+
+def test_no_glyphs_when_nothing_is_flagged(qapp: object) -> None:
+    """With the Auto boxes at their defaults the flagged beats are gone, not ringed."""
+    c = Controller()
+    c.load(str(MUSE_DIR / "example2.xml"), "muse_xml")
+    c.calculate()
+    panel = LeadPanel(c)
+
+    beats = c.state.beats
+    assert beats is not None
+    assert not beats.pvc.any() and not beats.outlier.any()
+    for ax in panel._axes:  # noqa: SLF001
+        # Only the R-peak stars remain, one collection of 7 (the surviving beats).
+        assert [len(col.get_offsets()) for col in ax.collections] == [7]

@@ -23,7 +23,9 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from matplotlib.axes import Axes
 
+    from braveheart.core import Beats
     from braveheart.gui.controller import Controller
+    from braveheart.gui.theme import Palette
 
 # Lead order, top-to-bottom, and which palette color paints each trace. X/Y/Z share
 # the `xyz_ecg` color; VM is the vector-magnitude red (`vm_ecg`).
@@ -45,6 +47,11 @@ _STAR_SIZE = 25
 #: "thinner" style), linewidth 1.2, in the theme foreground.
 _FIDUCIAL_LW = 1.2
 _FIDUCIAL_STYLE = ":"
+#: PVC-triangle / outlier-circle glyphs at the flagged beats' R peaks
+#: (graph_outliers_pvcs.m): hollow markers, MATLAB's area 80, its two line widths.
+_GLYPH_SIZE = 80
+_OUTLIER_LW = 0.8
+_PVC_LW = 0.9
 #: Tick-label font size for the amplitude / sample-number ticks.
 _TICK_FONT = 7
 #: Max x-tick intervals — denser than the ~5-tick default (sample-number axis).
@@ -124,10 +131,49 @@ class LeadPanel(MplCanvas):
                     s=_STAR_SIZE,
                     zorder=4,
                 )
+            if beats is not None:
+                self._mark_flagged(ax, beats, trace, palette)
 
         # Full synchronous repaint (not draw_idle): a coalesced/blitted redraw leaves
         # a stale strip at the canvas edge when the theme toggles.
         self.draw()  # type: ignore[no-untyped-call]
+
+    @staticmethod
+    def _mark_flagged(
+        ax: Axes,
+        beats: Beats,
+        trace: npt.NDArray[np.float64],
+        palette: Palette,
+    ) -> None:
+        """Ring the flagged beats on one axis (= ``graph_outliers_pvcs.m``).
+
+        A hollow circle over every outlier and a hollow triangle over every PVC, sitting
+        on the trace at that beat's R peak — over the magenta star, which MATLAB draws
+        first. Both are edge-only (``MarkerEdgeColor`` with no face).
+
+        The masks only carry flags after Calculate, and are empty on a ``Beats`` whose
+        flags were never computed, so each is length-checked before it indexes ``QRS``.
+        Note the PVC mask is inverted under ``aps.keep_pvc`` and MATLAB does not
+        compensate: the triangle marks "flagged for removal", not "is a PVC".
+        """
+        n = beats.length()
+        for mask, color_field, marker, linewidth in (
+            (beats.outlier, "outlier_marker", "o", _OUTLIER_LW),
+            (beats.pvc, "pvc_marker", "^", _PVC_LW),
+        ):
+            if mask.size != n or not mask.any():
+                continue
+            locs = np.asarray(beats.QRS[mask], dtype=np.intp)
+            ax.scatter(
+                locs,
+                trace[locs],
+                marker=marker,
+                s=_GLYPH_SIZE,
+                facecolors="none",
+                edgecolors=getattr(palette, color_field),
+                linewidths=linewidth,
+                zorder=5,
+            )
 
     @staticmethod
     def _style_axis(ax: Axes, fg: tuple[float, float, float]) -> None:

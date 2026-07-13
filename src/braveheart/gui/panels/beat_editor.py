@@ -11,6 +11,7 @@ The runtime title becomes ``Annotated Beats (N)`` once beats exist (``calc_plot.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
@@ -39,6 +40,7 @@ from braveheart.gui.panels._widgets import (
 from braveheart.gui.theme import palette_for
 
 if TYPE_CHECKING:
+    from braveheart.core import Beats
     from braveheart.gui.controller import Controller
 
 #: Shift-button text color = its fiducial's color, keyed by palette field
@@ -52,11 +54,27 @@ _FIDUCIAL_COLOR = {
     "toff": "fiducial_toff",
 }
 
-#: The beat-list column header (text171 in the .fig). Monospace so the num2str
-#: sample columns line up with it once D2 fills the list. Single-space gaps keep the
-#: far-right column narrow (the fixed 1648 px window budget); D2 formats the data
-#: rows to match this header when it fills the list.
+#: The beat-list column header (text171 in the .fig). Monospace so the sample columns
+#: line up with it. Single-space gaps keep the far-right column narrow (the fixed
+#: 1648 px window budget); the data rows are formatted to match via _COLUMN_WIDTHS.
 _LIST_HEADER = "  Qon   Rpk   Qoff  Toff   Flag"
+
+#: Right-aligned field widths for the four fiducial columns, chosen so each column's
+#: last digit lands under the last letter of its header above. MATLAB lets `num2str`
+#: pick the widths per beat set (beats_to_listbox.m) and has no header to line up with;
+#: fixed widths are the §4 cosmetic improvement that the header commits us to.
+_COLUMN_WIDTHS = (5, 6, 7, 6)
+#: Gap between the Toff column and the Flag column (aligns with the header's "Flag").
+_FLAG_GAP = "   "
+
+#: Beat-list flag markers (graph_outliers_pvcs.m appends '  **' then '  #'). NB the
+#: PVC mask is inverted when `aps.keep_pvc` is set (Beats.find_pvcs), and MATLAB does
+#: not compensate — so `#` reads as "flagged for the Remove button", not "is a PVC".
+#: A beat that is both gets `** #` — one space tighter than MATLAB's two, so that even
+#: the widest row stays inside the header's width and the list needs no h-scrollbar.
+_OUTLIER_MARK = "**"
+_PVC_MARK = "#"
+_MARK_GAP = " "
 
 _SHIFT_BUTTON_WIDTH = 40
 _NUDGE_BUTTON_WIDTH = 22
@@ -67,6 +85,44 @@ def _mono_font() -> QFont:
     font.setStyleHint(QFont.StyleHint.Monospace)
     font.setFamily("monospace")
     return font
+
+
+def _sample(value: float) -> str:
+    """One fiducial as MATLAB displays it: 1-based, or ``NaN`` when absent.
+
+    ``Beats`` stores fiducials 0-based (``beats.py``); MATLAB's listbox — and this
+    port's own ``.anno``/CSV export, which lifts the same fields by +1 — show them
+    1-based. The +1 lives here, in the view layer, and nowhere else.
+    """
+    return "NaN" if math.isnan(value) else str(int(value) + 1)
+
+
+def _beat_rows(beats: Beats) -> list[str]:
+    """The listbox rows for ``beats`` (= ``beats_to_listbox.m`` + the flag suffixes).
+
+    Columns are ``[Qon, Rpk, Qoff, Toff]`` = ``Beats.beatmatrix()``; the flag column
+    carries ``**`` for an outlier and ``#`` for a PVC (both, when a beat is both).
+    The masks are empty on a ``Beats`` whose flags were never computed, so they are
+    length-checked rather than indexed blindly.
+    """
+    matrix = beats.beatmatrix()
+    flagged = beats.length()
+    outlier = beats.outlier if beats.outlier.size == flagged else None
+    pvc = beats.pvc if beats.pvc.size == flagged else None
+
+    rows = []
+    for i, fiducials in enumerate(matrix):
+        cells = (
+            _sample(value).rjust(width)
+            for value, width in zip(fiducials, _COLUMN_WIDTHS, strict=True)
+        )
+        marks = []
+        if outlier is not None and outlier[i]:
+            marks.append(_OUTLIER_MARK)
+        if pvc is not None and pvc[i]:
+            marks.append(_PVC_MARK)
+        rows.append("".join(cells) + _FLAG_GAP + _MARK_GAP.join(marks))
+    return rows
 
 
 class BeatEditor(QGroupBox):
@@ -87,6 +143,10 @@ class BeatEditor(QGroupBox):
         body.addWidget(self._build_shift_fiducial())
         body.addWidget(self._build_add_remove())
         self.retheme()
+
+        # Refill the list on every Calculate / removal, and empty it whenever the
+        # results clear (Load/Reload = clear_beat_listbox_GUI.m).
+        controller.state_changed.connect(self.refresh_beats)
 
     # -- annotated-beat list ---------------------------------------------------
 
@@ -112,6 +172,25 @@ class BeatEditor(QGroupBox):
         layout.addWidget(self.beat_list_header)
         layout.addWidget(self.beat_list, stretch=1)
         return holder
+
+    def refresh_beats(self) -> None:
+        """Sync the beat list + panel title to the current state.
+
+        Ports ``calc_plot.m:25-31`` (fill the listbox, retitle the panel
+        ``Annotated Beats (N)``) and, on cleared results, ``clear_beat_listbox_GUI.m``
+        (empty list, empty Beat-Selection box, bare title).
+
+        Selection stays untouched — no current row is set, so ``state.selection``
+        remains ``None`` until F1 wires the Selected-Beat Viewer.
+        """
+        beats = self.controller.state.beats
+        self.beat_list.clear()
+        if beats is None:
+            self.beat_selection_edit.clear()
+            self.setTitle("Annotated Beats")
+            return
+        self.beat_list.addItems(_beat_rows(beats))
+        self.setTitle(f"Annotated Beats ({beats.length()})")
 
     # -- Selected Beat Viewer --------------------------------------------------
 

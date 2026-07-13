@@ -19,7 +19,7 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > **Phases A, B, and C are complete.** Their stages are collapsed to one-line
 > pointers in §7 (+ a terse §9 ledger); the *how-it-was-built* detail lives in the
 > code, its comments, and git — intentionally not repeated here. Live work resumes
-> at **D1** (Phase D — Calculate & results).
+> at **D3** (Phase D — Calculate & results); D1 and D2 are done.
 
 ---
 
@@ -428,16 +428,44 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
   Section-3 stat table rounds via `math.matlab_round` (half away from zero, = MATLAB
   `round()`) so IQR 8.5→9 not Python's banker's 8.
 
-- **D2 — Beat list + fiducial overlays + quality panels.**
+- **D2 ✅ (2026-07-13) — Beat list + PVC/outlier flags + the correct Calculate semantics.**
   **Scope:** populate Annotated-Beats list (Qon/R/Qoff/Toff, `#`/`**` markers);
-  draw per-beat dashed Qon/Qoff/Toff + magenta R stars + PVC-triangle /
-  outlier-circle glyphs on the rhythm strip (= `show_fiducialpts_gui.m` +
-  `graph_outliers_pvcs.m`); color quality Prob/Counts panels green/red
-  (= `update_gui_quality.m`).
+  draw PVC-triangle / outlier-circle glyphs on the rhythm strip
+  (= `graph_outliers_pvcs.m`); quality Prob/Counts panels green/red
+  (= `update_gui_quality.m`). (The per-beat fiducial overlays landed early, in D1.)
   **Builds on:** D1.
-  **Eye-test:** after Calculate, the beat list, rhythm-strip overlays, and
-  green/red quality panels match the MATLAB screenshot. **Auto:** the list's
-  fiducial samples equal `AppState.beats`.
+  **Eye-test (open):** after Calculate, the beat list, rhythm-strip glyphs, and
+  green/red quality panels match the MATLAB screenshot for **example2** with the Auto
+  boxes unchecked. **Auto:** the list's fiducial samples equal `AppState.beats`.
+  **Done — and it corrects D1.** The headline is that **`Controller.calculate` was
+  wrong**: D1 ran `batch_calc` with the true widget aps, so `batch_calc` *removed*
+  PVCs/outliers itself and `beats_final.pvc`/`.outlier` came back all-False (or, with
+  Auto off, size-0) — the flags D2 needs never existed. MATLAB's `calculate_Callback`
+  (`:821-913`) instead (1) forces `pvc_removal = outlier_removal = 0` on its own
+  `batch_calc` run *"to avoid endless outlier and PVC deletion issue due to more freedom
+  with the GUI"*, (2) **flags** the full beat set via `find_outliers` + `find_pvcs`
+  (`:889-893`) — the sole origin of the `**`/`#` marks and the glyphs — and (3) removes
+  the flagged beats only if the Section-9 **Auto** boxes are checked (`:904`/`:910`),
+  PVCs first. Those checkboxes *are* `aps.pvc_removal`/`aps.outlier_removal`
+  (`pull_guiparams.m:37-38`). Verified: with Auto on (the default) the flag-then-remove
+  path **converges exactly on `batch_calc`'s own internal removal** — example2 → 7 beats,
+  identical QRS, `prob_value` 0.9484, `counter` 0 — so the §6 numeric oracle still holds
+  and the user-observed MATLAB behavior (Auto on ⇒ beats *removed*, unmarked, absent from
+  the list; Auto off ⇒ marked and armed for the Remove buttons) is reproduced.
+  New `Controller._apply_removal` (delete flagged → re-`batch_calc(ovrbeats=…)`) +
+  `_store_results` + `_widget_aps`; `remove_pvcs()`/`remove_outliers()` intents wired to
+  the Section-9 buttons (they reuse the identical machinery, so F4 no longer needs to
+  build it). `_store_results` also refreshes `state.ecg`/`state.vcg` from the batchout
+  (`:857-858`) — deliberately *not* `lead_ispaced`/`hr` (MATLAB redraws neither on
+  Calculate, and this path bypasses `_build_aps`, so writing `lead_ispaced` would blank
+  the pacing indicator). `BeatEditor.refresh_beats` (= `beats_to_listbox.m` + `calc_plot.m`
+  + `clear_beat_listbox_GUI.m`): fixed-width rows under the existing header,
+  **1-based** samples (matching MATLAB *and* the port's +1-lifted `.anno` export — the ±1
+  lives only in the view layer), title → `Annotated Beats (N)`. `LeadPanel._mark_flagged`
+  = hollow circle/triangle at the flagged R peaks, first consumer of `Palette.pvc_marker`
+  /`outlier_marker`. `#` means "flagged for removal", **not** "is a PVC" — `aps.keep_pvc`
+  inverts the mask and MATLAB does not compensate. Quality panels needed no work (D1
+  already matched `update_gui_quality.m`). 598 tests green (+15).
 
 - **D3 — VCG Calculations table (all ~90 values + arrows).**
   **Scope:** fill Section-6.2 from `geh`/`beat_stats`/`vcg_morph`/`correlation`
@@ -521,15 +549,20 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
   follows; individual mode re-averages. **Auto:** shifted-median metrics equal
   the CLI equivalent.
 
-- **F4 — Remove Outliers / Remove PVCs (+ Auto).**
-  **Scope:** batch-delete flagged beats (= `remove_outliers_GUI.m`,
-  `remove_pvcs_GUI.m`), the `removed`-return gating, QRS-location accumulation
-  (for the summary figure), and the loop-prevention (`aps.pvc_removal=0`/
-  `outlier_removal=0` before the wrapper's `batch_calc`); Auto checkboxes run it
-  on Calculate.
-  **Builds on:** F2.
-  **Eye-test:** `**`/`#` beats disappear on click; Auto removes them during
-  Calculate; running twice accumulates without an infinite loop.
+- **F4 — Remove Outliers / Remove PVCs: the leftovers.**
+  **Scope: mostly landed in D2** — the batch-delete of flagged beats
+  (= `remove_outliers_GUI.m`, `remove_pvcs_GUI.m`), the `removed`-return gating, the
+  loop-prevention (`aps.pvc_removal=0`/`outlier_removal=0` before the wrapper's
+  `batch_calc`), the Auto-on-Calculate path and the two buttons are all in
+  `Controller._apply_removal` / `remove_pvcs` / `remove_outliers`. What remains:
+  the **stale-selection guard** after a batch delete (`active_beat_number = 1`, needs
+  F1's selection), the repeated-removal QRS-location accumulation for the summary
+  figure (`Beats.delete` already fills `QRS_rem_pvc`/`QRS_rem_outlier`; G2 must read
+  them), and the `used_outlieremoval` / "Success!" feedback flags.
+  **Builds on:** F2, D2.
+  **Eye-test:** `**`/`#` beats disappear on click (done, D2); deleting beats while one
+  is selected does not strand the selection; running removal twice accumulates without
+  an infinite loop.
 
 - **F5 — Draggable fiducial lines.**
   **Scope:** in the Selected-Beat Viewer, 4 movable bounded `pg.InfiniteLine`s
@@ -645,7 +678,7 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 | C1 | Annoparams ↔ widgets round-trip ✅ | A2 | **auto** |
 | C2 | enable-coupling, presets, Reset, demographics ✅ | C1,B1 | eye |
 | D1 | Calculate driver + median panel ✅ | B1,C1 | eye + auto |
-| D2 | beat list + fiducial overlays + quality panels | D1 | eye + auto |
+| D2 | beat list + PVC/outlier flags & glyphs; Calculate flags-then-removes (fixes D1) ✅ | D1 | eye + auto |
 | D3 | VCG Calculations table (~90 values + arrows) | D1,C2 | **auto** |
 | E1 | static 3D VCG loop | D1 | eye |
 | E2 | loop overlay options | E1 | eye |
@@ -654,7 +687,7 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
 | F2 | delete/add/update beat + Import(.anno) + recompute | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) | F2 | eye + auto |
-| F4 | remove outliers / PVCs (+ auto) | F2 | eye |
+| F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) | F2,D2 | eye |
 | F5 | draggable fiducial lines | F1,F2 | eye |
 | G1 | Section-7 viewers + Save-PNG helper | B1,D1 | eye |
 | G2 | summary figure | D2,F4 | eye + auto |
@@ -677,6 +710,17 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **D2 — DONE (2026-07-13).** Beat list (`BeatEditor.refresh_beats`, 1-based rows +
+  `**`/`#` flags + `Annotated Beats (N)`) + PVC-triangle/outlier-circle glyphs
+  (`LeadPanel._mark_flagged`). **Corrects D1:** `Controller.calculate` now mirrors
+  `calculate_Callback` — `batch_calc` with removal **forced off**, then `find_outliers` +
+  `find_pvcs` to *flag* the full beat set (the only source of the marks), then removal
+  *only* if the Section-9 Auto boxes (= `aps.pvc_removal`/`outlier_removal`) are checked.
+  Proven to converge on `batch_calc`'s own removal (example2 → the CLI's 7 beats exactly),
+  so the §6 oracle holds. New `_apply_removal`/`_store_results`/`_widget_aps`;
+  `remove_pvcs`/`remove_outliers` wired to the Section-9 buttons, which shrinks **F4** to
+  its leftovers. Quality panels needed no work (D1 already matched `update_gui_quality.m`).
+  598 tests green (+15).
 - **D1 — DONE (2026-07-13).** Calculate driver (`Controller.calculate` = CLI `_run_analyze`:
   `batch_calc` + `module_output(ModuleFlags())`, real widget aps) + Section-4 median panel
   (`plots/median_beats.py`, template = `LeadPanel`). `MedianPanel` canvas swap + X-Corr/

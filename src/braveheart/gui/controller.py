@@ -20,12 +20,12 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from braveheart.core import ECG12, VCG, Annoparams
+from braveheart.core import ECG12, VCG, Annoparams, Beats
 from braveheart.gui.state import AppState
 from braveheart.gui.theme import Theme
 from braveheart.io import load_demographics
 from braveheart.metrics import ModuleFlags, Qualparams, module_output
-from braveheart.pipeline import batch_calc
+from braveheart.pipeline import BatchOutput, batch_calc
 
 
 class Controller(QObject):
@@ -265,38 +265,77 @@ class Controller(QObject):
         """Toggle Safe Mode (Utilities page). Affects only the next load/reload."""
         self._state.safe_mode = bool(on)
 
-    def calculate(self) -> None:
-        """Run the full analysis on the loaded ECG — MATLAB ``calculate_Callback``.
+    def _widget_aps(self) -> Annoparams:
+        """The live widget ``Annoparams`` (C1), or defaults for a bare Controller.
 
-        Mirrors the CLI's ``_run_analyze`` (``cli.py``) so every number the GUI shows
-        equals ``braveheart analyze`` for the same file + params (the numeric oracle):
-        run ``batch_calc`` with the **true** widget ``Annoparams`` — *not* the
-        removal-off copy Load uses — then ``module_output`` for the three metric
-        modules, and store the results in ``AppState``. A no-op with no signal if no
-        ECG is loaded (matching the button being meaningless before Load).
-
-        The interactive / auto outlier-PVC removal (``All Auto``, the Remove buttons)
-        stays deferred to F4; D1 shows the median beats + quality/correlation readouts.
+        Unlike :meth:`_build_aps` this applies no Safe-Mode/CWT overrides: MATLAB's
+        Calculate and removal callbacks each call ``pull_guiparams`` bare.
         """
-        state = self._state
-        if state.ecg_raw is None:
-            return
-        aps = (
+        return (
             self._params_provider()
             if self._params_provider is not None
             else Annoparams()
         )
-        qps = Qualparams()
-        flags = ModuleFlags()  # all modules on = CLI default; Utilities toggles → H3
-        batchout = batch_calc(state.ecg_raw, aps, qps)
+
+    def _apply_removal(
+        self, beats: Beats, kind: str, calc_aps: Annoparams, qps: Qualparams
+    ) -> BatchOutput | None:
+        """Delete the beats flagged ``kind`` (``"pvc"``/``"outlier"``) and recompute.
+
+        Ports the shared core of ``remove_pvcs_GUI.m`` / ``remove_outliers_GUI.m``:
+        delete the flagged beats, then re-run ``batch_calc`` with the survivors as
+        ``ovrbeats`` so every metric is recomputed off the cleaned beat set. Returns
+        ``None`` when nothing is flagged (MATLAB's ``sum(beats.outlier) > 0`` gate,
+        ``remove_outliers_GUI.m:48``) — callers then leave the state untouched.
+
+        ``calc_aps`` must already carry ``pvc_removal = outlier_removal = 0``: that is
+        MATLAB's loop prevention (``braveheart_gui.m:2309-2310``), stopping the
+        ``batch_calc`` inside a removal from removing *again* and recursing.
+
+        ``Beats.delete`` accumulates the removed R-peaks into ``QRS_rem_pvc`` /
+        ``QRS_rem_outlier``, which the summary figure (G2) later reads.
+        """
+        assert self._state.ecg_raw is not None  # noqa: S101 - callers guard
+        mask = beats.pvc if kind == "pvc" else beats.outlier
+        index = np.flatnonzero(mask)
+        if index.size == 0:
+            return None
+        cleaned = beats.delete(index, kind)
+        return batch_calc(self._state.ecg_raw, calc_aps, qps, ovrbeats=cleaned)
+
+    def _store_results(
+        self,
+        batchout: BatchOutput,
+        beats: Beats,
+        aps: Annoparams,
+        qps: Qualparams,
+        flags: ModuleFlags,
+    ) -> None:
+        """Write one analysis pass into ``AppState`` (no signal; callers emit once).
+
+        ``beats`` is passed separately from ``batchout.beats_final`` because Calculate
+        carries the PVC/outlier *flags* on it, which ``batch_calc`` itself never sets
+        (see :meth:`calculate`).
+
+        Refreshes the displayed signal (``ecg``/``vcg``) from the batchout, as MATLAB
+        does (``braveheart_gui.m:857-858``), so the rhythm strip, its fiducial overlays
+        and the PVC/outlier glyph y-values all come from the very VCG the beats were
+        annotated on — even when filter params changed since Load. It deliberately does
+        **not** touch ``lead_ispaced`` or ``hr``: MATLAB never redraws the pacing
+        indicator on Calculate and explicitly skips the HR recalc (``:844``), and this
+        path bypasses ``_build_aps``, so writing ``lead_ispaced`` here would blank the
+        indicator whenever Calculate's aps lacks the CWT flag Load ran with.
+        """
+        state = self._state
         geh, lead_morph, vcg_morph = module_output(
             batchout.median_12L, batchout.medianvcg1, batchout.medianbeat, aps, flags
         )
-
-        state.beats = batchout.beats_final
+        state.ecg = batchout.filtered_ecg
+        state.vcg = batchout.filtered_vcg
+        state.beats = beats
         # Refresh the R-peaks from the calculated beats so the rhythm-strip stars +
         # fiducial overlays track any outlier/PVC removal (Load's were pre-removal).
-        state.qrs = np.asarray(batchout.beats_final.QRS, dtype=np.intp)
+        state.qrs = np.asarray(beats.QRS, dtype=np.intp)
         state.medianbeat = batchout.medianbeat
         state.median_vcg = batchout.medianvcg1
         state.beatsig_vcg = batchout.beatsig_vcg
@@ -309,6 +348,94 @@ class Controller(QObject):
         state.aps = aps
         state.qps = qps
         state.module_flags = flags
+
+    def calculate(self) -> None:
+        """Run the full analysis on the loaded ECG — MATLAB ``calculate_Callback``.
+
+        The order is load-bearing, and it is *not* the CLI's
+        (``braveheart_gui.m:821-913``):
+
+        1. Run ``batch_calc`` with PVC/outlier removal **forced off** on a copy —
+           MATLAB zeroes both flags for this run "to avoid endless outlier and PVC
+           deletion issue due to more freedom with the GUI" (``:821-831``). So this
+           pass annotates *every* beat and removes none.
+        2. **Flag** (not remove) the PVCs and outliers on that full beat set, via
+           ``find_outliers`` / ``find_pvcs`` with the *true* widget aps (``:889-893``).
+           This is the only place the ``pvc``/``outlier`` masks are ever populated —
+           the beat list's ``**``/``#`` column and the rhythm strip's circle/triangle
+           glyphs read them, so a pass that lets ``batch_calc`` do its own removal (as
+           D1 did) leaves them permanently empty.
+        3. If the Section-9 **Auto** boxes are checked — they *are* ``aps.pvc_removal``
+           / ``aps.outlier_removal`` (``pull_guiparams.m:37-38``) — remove the flagged
+           beats, PVCs first (``:904``) then outliers (``:910``), each recomputing
+           every metric off the cleaned beat set.
+
+        With the Auto boxes at their defaults (both on) this converges exactly on
+        ``batch_calc``'s own internal removal, so the numeric oracle holds: the GUI
+        shows what ``braveheart analyze`` prints. Unchecking them keeps the flagged
+        beats visible and armed for the Remove buttons (:meth:`remove_pvcs` /
+        :meth:`remove_outliers`).
+
+        A no-op with no signal if no ECG is loaded (the button is meaningless pre-Load).
+        """
+        state = self._state
+        if state.ecg_raw is None:
+            return
+        aps = self._widget_aps()
+        qps = Qualparams()
+        flags = ModuleFlags()  # all modules on = CLI default; Utilities toggles → H3
+        calc_aps = dataclasses.replace(aps, pvc_removal=0, outlier_removal=0)
+
+        batchout = batch_calc(state.ecg_raw, calc_aps, qps)
+        # Flag on the full beat set. MATLAB's order (outliers, then PVCs) is preserved
+        # though the two are independent — each reads only Q/QRS/S/Tend.
+        beats = batchout.beats_final.find_outliers(
+            batchout.filtered_vcg, aps
+        ).find_pvcs(batchout.filtered_vcg, aps)
+
+        for kind, removal in (
+            ("pvc", aps.pvc_removal),
+            ("outlier", aps.outlier_removal),
+        ):
+            if not removal:
+                continue
+            removed = self._apply_removal(beats, kind, calc_aps, qps)
+            if removed is not None:
+                batchout, beats = removed, removed.beats_final
+
+        self._store_results(batchout, beats, aps, qps, flags)
+        self.state_changed.emit()
+
+    def remove_pvcs(self) -> None:
+        """Remove the beats flagged as PVCs — MATLAB ``pvc_button_Callback``."""
+        self._remove_flagged("pvc")
+
+    def remove_outliers(self) -> None:
+        """Remove the beats flagged as outliers — MATLAB ``remove_outliers_button``."""
+        self._remove_flagged("outlier")
+
+    def _remove_flagged(self, kind: str) -> None:
+        """Shared body of the two Section-9 Remove buttons.
+
+        Only meaningful once Calculate has flagged beats (with the matching Auto box
+        *off* — otherwise Calculate already removed them and nothing is flagged). Pulls
+        the widget params fresh, as MATLAB's removal callbacks do. A no-op that emits
+        **no** signal when there is nothing to remove, so a second click is inert.
+
+        The re-run's ``removed``-return gating, the repeated-removal accumulation and
+        the stale-selection guard stay with F4 (the latter needs F1's selection).
+        """
+        state = self._state
+        if state.beats is None or state.ecg_raw is None:
+            return
+        aps = self._widget_aps()
+        qps = Qualparams()
+        flags = state.module_flags or ModuleFlags()
+        calc_aps = dataclasses.replace(aps, pvc_removal=0, outlier_removal=0)
+        removed = self._apply_removal(state.beats, kind, calc_aps, qps)
+        if removed is None:
+            return
+        self._store_results(removed, removed.beats_final, aps, qps, flags)
         self.state_changed.emit()
 
 
