@@ -396,128 +396,62 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 
 ### Phase D — Calculate & results
 
-- **D1 ✅ (2026-07-13) — Calculate driver + median-beat panel.**
-  **Scope:** Calculate → `batch_calc(ecg_raw, aps, qps)` → `module_output` (gated
-  by the three module flags) → store in `AppState`; draw Section-4 median panel
-  (= `display_medianbeats.m`): X/Y/Z blue + VM red medians, constituent beats
-  dotted, dashed Q/S/Tend, blue `*` at T-peak; X-Corr + Prob readouts.
-  **Builds on:** B1, C1.
-  **Eye-test (open):** Calculate → median panel matches MATLAB Section 4. **Auto:**
-  X-Corr, Prob, and the median fiducials equal the CLI output for the file.
-  **Done:** `Controller.calculate` mirrors the CLI `_run_analyze` (batch_calc +
-  `module_output(ModuleFlags())`, real widget aps — *not* Load's removal-off copy),
-  storing `beats`/`medianbeat`/`median_vcg`/`beatsig_vcg`/`geh`/`lead_morph`/
-  `vcg_morph`/`beat_stats`/`quality`/`correlation_test`. New `plots/median_beats.py`
-  `MedianBeats(MplCanvas)` (template = `LeadPanel`); `MedianPanel` swaps its four
-  placeholders for the one spanning canvas + wires X-Corr / Prob-Counts (green/red via
-  `Qualparams().prob`, uses `quality.prob_value` **not** the `prob` flag) + `retheme`.
-  Section-3 stats table filled from `beat_stats` in `main_window`. New `AppState`
-  field `beatsig_vcg`; `geh` annotation corrected `GEHResult`→`VCGCalc`. Interactive/
-  auto removal → F4; Utilities module-flag toggles → H3.
-  **Follow-up (user 2026-07-13):** (1) the **rhythm strip (`LeadPanel`) now overlays
-  per-beat dotted Qon/Qoff/Toff verticals** after Calculate (= `show_fiducialpts_gui.m`;
-  dotted `:` lw1.2 vs the median panel's dashed `--` — the "thinner" style), pulled
-  forward from D2's scope; Calculate also refreshes `state.qrs` from the calculated beats
-  so R-stars track removal. (2) **Load/Reload/←→ now clears every Calculate result**
-  (`Controller._clear_results` = MATLAB `reload_Callback` → `clear_GEH_calculations_GUI` /
-  `clear_beat_listbox_GUI`): the median canvas blanks and X-Corr/Prob/Counts + stats
-  reset to placeholders until Calculate re-runs (`is_calculated`→False). 583 tests green (+9).
-  **+Cosmetic (user 2026-07-13):** X-Corr now 3 dp not 4 (`.3f` — the library rounds to 3;
-  MATLAB drops the trailing zero); median constituent-beat linewidth 0.4→0.7 so the
-  high-contrast dotted traces read prominently (darker in light / lighter in dark); the
-  Section-3 stat table rounds via `math.matlab_round` (half away from zero, = MATLAB
-  `round()`) so IQR 8.5→9 not Python's banker's 8.
+**✅ Phase D is DONE** (three stages, collapsed to pointers). Detail: code +
+comments + git + the §9 log. Human eye-tests (median panel, beat list, rhythm-strip
+glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) remain
+**open**.
 
-- **D2 ✅ (2026-07-13) — Beat list + PVC/outlier flags + the correct Calculate semantics.**
-  **Scope:** populate Annotated-Beats list (Qon/R/Qoff/Toff, `#`/`**` markers);
-  draw PVC-triangle / outlier-circle glyphs on the rhythm strip
-  (= `graph_outliers_pvcs.m`); quality Prob/Counts panels green/red
-  (= `update_gui_quality.m`). (The per-beat fiducial overlays landed early, in D1.)
-  **Builds on:** D1.
-  **Eye-test (open):** after Calculate, the beat list, rhythm-strip glyphs, and
-  green/red quality panels match the MATLAB screenshot for **example2** with the Auto
-  boxes unchecked. **Auto:** the list's fiducial samples equal `AppState.beats`.
-  **Done — and it corrects D1.** The headline is that **`Controller.calculate` was
-  wrong**: D1 ran `batch_calc` with the true widget aps, so `batch_calc` *removed*
-  PVCs/outliers itself and `beats_final.pvc`/`.outlier` came back all-False (or, with
-  Auto off, size-0) — the flags D2 needs never existed. MATLAB's `calculate_Callback`
-  (`:821-913`) instead (1) forces `pvc_removal = outlier_removal = 0` on its own
-  `batch_calc` run *"to avoid endless outlier and PVC deletion issue due to more freedom
-  with the GUI"*, (2) **flags** the full beat set via `find_outliers` + `find_pvcs`
-  (`:889-893`) — the sole origin of the `**`/`#` marks and the glyphs — and (3) removes
-  the flagged beats only if the Section-9 **Auto** boxes are checked (`:904`/`:910`),
-  PVCs first. Those checkboxes *are* `aps.pvc_removal`/`aps.outlier_removal`
-  (`pull_guiparams.m:37-38`). Verified: with Auto on (the default) the flag-then-remove
-  path **converges exactly on `batch_calc`'s own internal removal** — example2 → 7 beats,
-  identical QRS, `prob_value` 0.9484, `counter` 0 — so the §6 numeric oracle still holds
-  and the user-observed MATLAB behavior (Auto on ⇒ beats *removed*, unmarked, absent from
-  the list; Auto off ⇒ marked and armed for the Remove buttons) is reproduced.
-  New `Controller._apply_removal` (delete flagged → re-`batch_calc(ovrbeats=…)`) +
-  `_store_results` + `_widget_aps`; `remove_pvcs()`/`remove_outliers()` intents wired to
-  the Section-9 buttons (they reuse the identical machinery, so F4 no longer needs to
-  build it). `_store_results` also refreshes `state.ecg`/`state.vcg` from the batchout
-  (`:857-858`) — deliberately *not* `lead_ispaced`/`hr` (MATLAB redraws neither on
-  Calculate, and this path bypasses `_build_aps`, so writing `lead_ispaced` would blank
-  the pacing indicator). `BeatEditor.refresh_beats` (= `beats_to_listbox.m` + `calc_plot.m`
-  + `clear_beat_listbox_GUI.m`): fixed-width rows under the existing header,
-  **1-based** samples (matching MATLAB *and* the port's +1-lifted `.anno` export — the ±1
-  lives only in the view layer), title → `Annotated Beats (N)`. `LeadPanel._mark_flagged`
-  = hollow circle/triangle at the flagged R peaks, first consumer of `Palette.pvc_marker`
-  /`outlier_marker`. `#` means "flagged for removal", **not** "is a PVC" — `aps.keep_pvc`
-  inverts the mask and MATLAB does not compensate. Quality panels needed no work (D1
-  already matched `update_gui_quality.m`). 598 tests green (+15).
+- **D1 ✅ (2026-07-13)** — Calculate driver + Section-4 median panel.
+  `Controller.calculate` runs `batch_calc` + `module_output`, storing every metric object
+  in `AppState` (`beats`/`medianbeat`/`median_vcg`/`beatsig_vcg`/`geh`/`lead_morph`/
+  `vcg_morph`/`beat_stats`/`quality`/`correlation_test`). New `plots/median_beats.py`
+  `MedianBeats` (= `display_medianbeats.m`: X/Y/Z blue + VM red medians, dotted
+  constituents, dashed Q/S/Tend, blue `*` T-peak) + X-Corr / Prob-Counts readouts;
+  Section-3 stats table. The rhythm strip also gains per-beat dotted Qon/Qoff/Toff
+  overlays (= `show_fiducialpts_gui.m`), and Load/Reload/←→ clears every Calculate result
+  (`Controller._clear_results` = `clear_GEH_calculations_GUI` / `clear_beat_listbox_GUI`).
 
-- **D3 ✅ (2026-07-13) — VCG Calculations table (all ~90 values + arrows).**
-  **Scope:** fill Section-6.2 from `geh`/`beat_stats`/`vcg_morph`/`correlation`
-  (= `update_gui_values.m`), computing JT + QTc(B/F); append ↑/↓ out-of-range
-  arrows via `NormalVals`/`AbnormalVals`, gated by the Highlight checkbox.
-  **Builds on:** D1, C2 (demographics).
-  **Eye-test (open):** every metric matches, and arrows appear when Highlight is on.
-  **Auto (primary):** the whole table equals the CLI `analyze` CSV row — a direct,
-  precise check for ~90 numbers.
-  **Done.** `update_gui_values.m` is *one* function setting **89** values, which in this
-  port land on **three** pages — so D3 ports it **wholesale** (scope widened past the
-  literal "Section-6.2"): **76 readouts** = calc page 6.2 (50) + VCG Morphology 6.4 (16)
-  + VCG Speed 6.5 (9) + `hr_txt`; beat stats (12) and X-Corr (3) were already D1's. E3/E4
-  now add only their *plots*. New `gui/readouts.py` holds the spec tables + the two
-  formatters + `refresh_readouts`, called from `MainWindow._refresh_calculations`
-  (window-owned: one MATLAB function spans three pages and its arrow pass is gated by a
-  checkbox on a fourth). `hr_txt` is filled at **Load**, not Calculate, and survives
-  `_clear_results` — MATLAB sets it at `:3595` and its line in
-  `clear_GEH_calculations_GUI.m:95` is commented out. Everything else blanks to `"0"`
-  (`"0 ms"` for the three speed times), matching that clear function.
-  **Compute-escapes (§3), both golden-validated against MATLAB R2026a:** (1) new leaf
-  `metrics/intervals.py` `derived_intervals()` — JT/QTc(B/F) exist **nowhere** in the
-  library (MATLAB computes them inline in the GUI), and `VCGCalc.jt_interval` is a
-  *different*, Q-relative quantity. `nthroot(rr,3)` is spelled `copysign(abs(rr)**(1/3))`
-  — `math.cbrt` is 1 ulp off MATLAB. (2) `math.matlab_round` gained MATLAB's `decimals`
-  arg; it **quantizes the shortest decimal repr** (`Decimal(repr(v))`, ROUND_HALF_UP),
-  because a naive `floor(x*10ⁿ + 0.5)` disagrees with MATLAB on `round(1.005,2)` (1.00 vs
-  1.01), `0.145`, `-0.145`, `1.115`. `decimals=0` keeps the original branch bit-for-bit,
-  so every golden is untouched. `NormalVals`/`AbnormalVals` needed no new compute — the
-  controller just calls them (`_classify_normal`), storing new `AppState.normal_vals`
-  (G3 reuses) / `abnormal_vals`; C2's dangling `pull_demographics` is now wired via
-  `Controller.set_demographics_provider`, filling `state.demographics`.
-  **Deviations (§4):** (a) the **Highlight checkbox is honored** — in MATLAB 1.8.1
-  `normal_values_ckbox` is a **dead control** (empty callback stub at
-  `braveheart_gui.m:5603-5609`; the `if` that once guarded the arrow block was deleted
-  upstream, leaving the orphaned comments at `update_gui_values.m:187`/`:218`), so MATLAB
-  always draws the arrows. The port makes the control do what its label says and
-  re-renders on toggle, no re-Calculate. Numeric oracle unaffected — arrows are
-  decoration. (b) Two cosmetic fixes: `svg_area_qrs_peak_angle_txt`'s caption was a
-  verbatim duplicate of `svg_qrs_angle_area_txt`'s ("Area SVG-**Area** QRS Ang:") when
-  the field is the Area-SVG vs **Peak**-QRS angle (`geh.py:219`) → "Area SVG-Peak QRS
-  Ang:"; and the morphology page's inert `"nan"` placeholder → `"0"` (MATLAB blanks it to
-  0 on every load, so `"nan"` is a start-up state the live app never shows again).
-  657 tests green (+59).
-  **Follow-up (user 2026-07-13):** Calculate was **wiping hand-entered demographics** —
-  C2's auto-fill listened to `state_changed`, which Calculate/removal now also emit, so
-  each Calculate re-applied the file's (all-`N/A`) demographics over the user's input;
-  the *second* Calculate then silently used the population means and the arrows moved on
-  their own. New **`Controller.file_loaded`** signal (Load/Reload/←→ only) now drives
-  `_refresh_demographics`, as MATLAB does (the fill is inside `reload_Callback`).
-  **Rule: file content → a *user-editable* widget must ride `file_loaded`;
-  `state_changed` is for read-only readouts.** 660 tests green (+3).
+- **D2 ✅ (2026-07-13)** — Beat list (`BeatEditor.refresh_beats`: fixed-width rows,
+  **1-based** samples, `**`/`#` flags, title `Annotated Beats (N)`) + PVC-triangle /
+  outlier-circle glyphs (`LeadPanel._mark_flagged` = `graph_outliers_pvcs.m`).
+  **It corrects D1's Calculate semantics** — the load-bearing rule, mirroring
+  `calculate_Callback`: (1) run `batch_calc` with removal **forced off** (MATLAB: *"to
+  avoid endless outlier and PVC deletion"*), (2) **flag** the full beat set via
+  `find_outliers` + `find_pvcs` — the sole origin of the `**`/`#` marks and the glyphs,
+  which never exist if `batch_calc` removes the beats itself — then (3) remove the flagged
+  beats *only* if the Section-9 **Auto** boxes (which *are* `aps.pvc_removal` /
+  `aps.outlier_removal`) are checked, PVCs first. Verified to converge exactly on
+  `batch_calc`'s own internal removal, so the §6 numeric oracle still holds. New
+  `Controller._apply_removal`/`_store_results`/`_widget_aps`; `remove_pvcs`/
+  `remove_outliers` wired to the Section-9 buttons — which shrinks **F4** to its
+  leftovers. Note `#` means "flagged for removal", **not** "is a PVC" (`aps.keep_pvc`
+  inverts the mask and MATLAB does not compensate).
+
+- **D3 ✅ (2026-07-13)** — The measurement readouts, ported **wholesale** from
+  `update_gui_values.m` (that one MATLAB function sets 89 values which in this port land
+  on *three* pages, so D3's scope widened past the literal "Section-6.2"): **76 readouts**
+  = calc page 6.2 + VCG Morphology 6.4 + VCG Speed 6.5 + `hr_txt`. **E3/E4 therefore add
+  only their *plots*.** New `gui/readouts.py` (spec tables + formatters +
+  `refresh_readouts`), driven by `MainWindow._refresh_calculations` — window-owned because
+  one MATLAB function spans three pages and its arrow pass is gated by a checkbox on a
+  fourth. ↑/↓ out-of-range arrows via `NormalVals`/`AbnormalVals`
+  (`Controller._classify_normal` → new `AppState.normal_vals` — **G3 reuses this** —
+  and `abnormal_vals`); C2's dangling `pull_demographics` is now wired.
+  **Two §3 compute-escapes, both golden-validated vs MATLAB R2026a:** new leaf
+  `metrics/intervals.py` `derived_intervals()` (JT + QTc-B/F — they exist **nowhere** in
+  the library, MATLAB computes them inline in the GUI; `VCGCalc.jt_interval` is a
+  *different*, Q-relative quantity), and a `decimals` arg on `math.matlab_round` that
+  **quantizes the shortest decimal repr** (naive scaling disagrees with MATLAB on
+  `round(1.005, 2)`); `decimals=0` is bit-for-bit unchanged, so no golden moved.
+  **§4 deviation:** the **Highlight checkbox is made live** — in MATLAB 1.8.1 it is a
+  **dead control** (empty callback; the `if` that once guarded the arrow block was deleted
+  upstream), so MATLAB always draws the arrows. Numeric oracle unaffected — arrows are
+  decoration.
+  **⚠ Invariant this establishes (applies to every later stage):** anything that pushes
+  **file content into a *user-editable* widget** must ride the `Controller.file_loaded`
+  signal (emitted by `load`/`reload`/`next_file`/`prev_file` **only**) — **never**
+  `state_changed`, which Calculate and the removal buttons also emit and which therefore
+  stomps the user's typed input. `state_changed` is for **read-only readouts**.
 
 ### Phase E — VCG 3D, morphology & speed
 
@@ -755,58 +689,23 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
-- **D3 — DONE (2026-07-13).** The Section-6 measurement readouts (= `update_gui_values.m`).
-  Ported **wholesale**: that one MATLAB function sets 89 values spanning three port pages,
-  so D3 fills **76** readouts (calc 6.2 + morphology 6.4 + speed 6.5 + `hr_txt`), not just
-  6.2 — E3/E4 keep only their plots. New `gui/readouts.py` (spec tables + `format_matlab`
-  / `format_ms` + `refresh_readouts`), driven by `MainWindow._refresh_calculations`.
-  **Two §3 compute-escapes:** `metrics/intervals.py` `derived_intervals()` (JT/QTc-B/F —
-  absent from the library; MATLAB computes them in the GUI) and a `decimals` arg on
-  `math.matlab_round` that quantizes the **shortest decimal repr**, since naive scaling
-  disagrees with MATLAB on `round(1.005, 2)`; `decimals=0` is bit-for-bit unchanged, so no
-  golden moves. Both validated against MATLAB R2026a. `Controller._classify_normal` wires
-  C2's dangling `pull_demographics` → `state.demographics` → new `state.normal_vals` (G3
-  reuses) / `state.abnormal_vals` → the arrows. **Deviations (§4):** the Highlight
-  checkbox is honored (it is a **dead control** in MATLAB — empty callback, guarding `if`
-  deleted upstream — so MATLAB always draws arrows; ours re-renders on toggle), plus two
-  cosmetic fixes (a duplicated caption on `svg_area_qrs_peak_angle_txt`; the morphology
-  page's `"nan"` placeholder → `"0"`, matching `clear_GEH_calculations_GUI`). Fixed a
-  latent bug found on the way: `_HasGEH`'s `__getattr__`-only Protocol matched *no*
-  dataclass, so every real `AbnormalVals.from_vals` call failed to type-check.
-  657 tests green (+59).
-  **Follow-up (user-reported 2026-07-13): Calculate wiped hand-entered demographics.**
-  C2 wired the demographics auto-fill to `state_changed`, which back then only Load
-  emitted; D1/D2/D3 made Calculate and the Remove buttons emit it too, so every
-  Calculate re-applied the *file's* demographics (all `N/A` on the de-identified
-  examples) over what the user had typed. Worse than cosmetic: the *first* Calculate
-  used the typed values but blanked the widgets, so a *second* Calculate silently fell
-  back to the population means and the arrows changed on their own. New
-  **`Controller.file_loaded`** signal — emitted by `load`/`reload`/`next_file`/
-  `prev_file` only, never by Calculate/removal — and `_refresh_demographics` now
-  listens to it, mirroring MATLAB (the fill lives inside `reload_Callback`,
-  `:3357-3387`, not `calculate_Callback`). **Rule this establishes: anything that pushes
-  file content back into a *user-editable* widget must use `file_loaded`;
-  `state_changed` is for read-only readouts.** 660 tests green (+3).
-- **D2 — DONE (2026-07-13).** Beat list (`BeatEditor.refresh_beats`, 1-based rows +
-  `**`/`#` flags + `Annotated Beats (N)`) + PVC-triangle/outlier-circle glyphs
-  (`LeadPanel._mark_flagged`). **Corrects D1:** `Controller.calculate` now mirrors
-  `calculate_Callback` — `batch_calc` with removal **forced off**, then `find_outliers` +
-  `find_pvcs` to *flag* the full beat set (the only source of the marks), then removal
-  *only* if the Section-9 Auto boxes (= `aps.pvc_removal`/`outlier_removal`) are checked.
-  Proven to converge on `batch_calc`'s own removal (example2 → the CLI's 7 beats exactly),
-  so the §6 oracle holds. New `_apply_removal`/`_store_results`/`_widget_aps`;
-  `remove_pvcs`/`remove_outliers` wired to the Section-9 buttons, which shrinks **F4** to
-  its leftovers. Quality panels needed no work (D1 already matched `update_gui_quality.m`).
-  598 tests green (+15).
-- **D1 — DONE (2026-07-13).** Calculate driver (`Controller.calculate` = CLI `_run_analyze`:
-  `batch_calc` + `module_output(ModuleFlags())`, real widget aps) + Section-4 median panel
-  (`plots/median_beats.py`, template = `LeadPanel`). `MedianPanel` canvas swap + X-Corr/
-  Prob-Counts readouts (`quality.prob_value`, green/red via `Qualparams().prob`); Section-3
-  stats table from `beat_stats`. New `AppState.beatsig_vcg`; `geh` annotation → `VCGCalc`.
-  Removal → F4; module-flag toggles → H3. **+Follow-up:** rhythm-strip per-beat dotted
-  Qon/Qoff/Toff overlay (= `show_fiducialpts_gui.m`, from D2) + `state.qrs` refresh on
-  Calculate; Load/Reload clears all Calculate results (`_clear_results` = `clear_GEH_*`).
-  583 tests green (+9).
+- **D3 — DONE (2026-07-13).** Measurement readouts = `update_gui_values.m` ported wholesale
+  (76 readouts over pages 6.2 / 6.4 / 6.5 + `hr_txt`, so E3/E4 add only plots);
+  `gui/readouts.py`; ↑/↓ arrows via `NormalVals`/`AbnormalVals` (`_classify_normal` →
+  `state.normal_vals`, G3 reuses). Two §3 compute-escapes, golden vs R2026a:
+  `metrics/intervals.py` `derived_intervals` (JT/QTc-B/F) + `math.matlab_round(decimals=)`.
+  §4: the Highlight checkbox — a dead control in MATLAB — is made live. **Establishes the
+  `file_loaded`-vs-`state_changed` rule** (file content → editable widget must ride
+  `file_loaded`, else Calculate stomps the user's typed demographics). 660 tests green.
+- **D2 — DONE (2026-07-13).** Beat list + PVC/outlier glyphs. **Corrects D1:** Calculate
+  now mirrors `calculate_Callback` — `batch_calc` with removal **forced off**, then
+  `find_outliers`/`find_pvcs` to *flag* the beats (the only source of the `**`/`#` marks),
+  then removal *only* if the Section-9 Auto boxes are checked. Converges exactly on
+  `batch_calc`'s own removal, so the §6 oracle holds. New `_apply_removal`/`_store_results`;
+  Section-9 buttons wired, shrinking **F4** to leftovers. 598 tests green (+15).
+- **D1 — DONE (2026-07-13).** Calculate driver (`Controller.calculate`) + Section-4 median
+  panel (`plots/median_beats.py`); X-Corr / Prob-Counts readouts; Section-3 stats table;
+  rhythm-strip fiducial overlays; `_clear_results` on Load/Reload. 583 tests green (+9).
 - **C2 — DONE (2026-07-13).** Wavelet + Auto-Width enable-coupling + presets + Reset +
   format-agnostic demographics loader (`io/demographics.py`, `registry.load_demographics`).
   `pull_demographics`→`state.demographics` deferred to D3; Import(.anno) reassigned to F2.
