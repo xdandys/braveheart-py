@@ -26,6 +26,10 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 GOLDENS_DIR = DATA_DIR / "goldens"
 MUSE_DIR = DATA_DIR / "ecg" / "muse"
 EDF_DIR = DATA_DIR / "ecg" / "edf"
+# Synthetic MUSE XML carrying a <PatientDemographics> block (the bundled MUSE
+# examples are de-identified). Kept out of MUSE_DIR so the corpus-iterating tests
+# still see exactly the four example{1..4}.xml files. See data/PROVENANCE.md.
+DEMO_DIR = DATA_DIR / "ecg" / "demographics"
 
 
 def load_golden(name: str) -> dict[str, Any]:

@@ -7,6 +7,7 @@ per-format loader functions.
 
 from __future__ import annotations
 
+from braveheart.io.demographics import MISSING, EcgDemographics
 from braveheart.io.loaders import (
     load_bidmc,
     load_braveheart_mat,
@@ -17,14 +18,17 @@ from braveheart.io.loaders import (
     load_physionet_csv,
     load_unformatted,
 )
-from braveheart.io.registry import REGISTRY, FormatSpec, load
+from braveheart.io.registry import REGISTRY, FormatSpec, load, load_demographics
 
 __all__ = [
+    "MISSING",
     "REGISTRY",
+    "EcgDemographics",
     "FormatSpec",
     "load",
     "load_bidmc",
     "load_braveheart_mat",
+    "load_demographics",
     "load_ecg",
     "load_edf",
     "load_generic_csv",

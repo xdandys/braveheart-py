@@ -25,6 +25,7 @@ from pathlib import Path
 from types import ModuleType
 
 from braveheart.core.ecg12 import ECG12
+from braveheart.io.demographics import EcgDemographics
 from braveheart.io.loaders import (
     bidmc,
     braveheart_mat,
@@ -38,12 +39,20 @@ from braveheart.io.loaders import (
 
 @dataclass(frozen=True)
 class FormatSpec:
-    """One registered file format."""
+    """One registered file format.
+
+    ``demographics`` is the format's optional patient-metadata reader — a loader
+    module opts in simply by defining a module-level ``load_demographics`` function
+    (discovered by :data:`REGISTRY` via ``getattr``). ``None`` means the format has
+    no demographics support, so :func:`load_demographics` returns the all-``N/A``
+    default for it (= ``xml_demographics.m``'s ``otherwise`` branch).
+    """
 
     format_id: str
     extensions: tuple[str, ...]
     default_hz: int
     loader: Callable[..., ECG12]
+    demographics: Callable[..., EcgDemographics] | None = None
 
 
 # Implemented loaders (Stage 7a/7b): (module, loader fn). Deferred formats live only
@@ -59,7 +68,15 @@ _LOADERS: tuple[tuple[ModuleType, Callable[..., ECG12]], ...] = (
 )
 
 REGISTRY: dict[str, FormatSpec] = {
-    mod.FORMAT_ID: FormatSpec(mod.FORMAT_ID, mod.EXTENSIONS, mod.DEFAULT_HZ, fn)
+    # A loader opts into demographics by defining a module-level `load_demographics`;
+    # formats without one contribute `None` and fall back to the all-N/A default.
+    mod.FORMAT_ID: FormatSpec(
+        mod.FORMAT_ID,
+        mod.EXTENSIONS,
+        mod.DEFAULT_HZ,
+        fn,
+        getattr(mod, "load_demographics", None),
+    )
     for mod, fn in _LOADERS
 }
 
@@ -103,3 +120,26 @@ def load(filename: str | Path, format: str | None = None) -> ECG12:
             f"{fmt} seems to be incorrect - could not find ECG data in file"
         )
     return ecg
+
+
+def load_demographics(
+    filename: str | Path, format: str | None = None
+) -> EcgDemographics:
+    """Read patient demographics for ``filename``, dispatching by ``format``.
+
+    The format-agnostic entry point (ported ``xml_demographics.m``): callers ask for
+    demographics without knowing the file format. ``format`` resolves exactly as in
+    :func:`load` (explicit id or extension autodetect). If the resolved format's
+    loader defines no ``load_demographics`` capability, returns the all-``N/A``
+    default (``xml_demographics.m``'s ``otherwise`` branch) rather than raising — a
+    file simply having no demographics is normal.
+    """
+    fmt = format if format is not None else _detect_format(filename)
+    spec = REGISTRY.get(fmt)
+    if spec is None:
+        raise ValueError(
+            f"unknown or unimplemented format {fmt!r}; implemented: {sorted(REGISTRY)}"
+        )
+    if spec.demographics is None:
+        return EcgDemographics()
+    return spec.demographics(filename)

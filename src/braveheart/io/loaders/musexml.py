@@ -19,6 +19,7 @@ import numpy as np
 import numpy.typing as npt
 
 from braveheart.core.ecg12 import ECG12
+from braveheart.io.demographics import MISSING, EcgDemographics
 
 # -- format registry metadata (assembled into a FormatSpec by io.registry) ---
 FORMAT_ID = "muse_xml"
@@ -116,4 +117,39 @@ def load_musexml(filename: str | Path, waveform: str = "rhythm") -> ECG12:
         leads["V4"],
         leads["V5"],
         leads["V6"],
+    )
+
+
+def _opt_text(elem: ET.Element, tag: str) -> str:
+    """Text of the first ``tag`` child, or ``MISSING`` if absent/empty.
+
+    The demographics analogue of :func:`_text` — MATLAB wraps each field read in a
+    ``try/catch`` that leaves the ``'N/A'`` default in place, so a missing element is
+    normal, not an error.
+    """
+    child = elem.find(tag)
+    if child is None or child.text is None or not child.text.strip():
+        return MISSING
+    return child.text.strip()
+
+
+def load_demographics(filename: str | Path) -> EcgDemographics:
+    """Read age / sex / race from a GE MUSE XML (``xml_demographics.m`` MUSE branch).
+
+    Pulls the ``<PatientDemographics>`` children ``<PatientAge>`` / ``<Gender>`` /
+    ``<Race>``; any missing field (or a file with no ``<PatientDemographics>`` block —
+    e.g. the de-identified examples) stays ``MISSING``. The registry
+    (:func:`braveheart.io.registry.load_demographics`) discovers this function by name,
+    so MUSE demographics flow through the same format-agnostic entry point as every
+    other loader capability.
+    """
+    root = ET.parse(filename).getroot()
+    # Descendant search (= MATLAB getElementsByTagName), not just direct children.
+    demo = root.find(".//PatientDemographics")
+    if demo is None:
+        return EcgDemographics()
+    return EcgDemographics(
+        age=_opt_text(demo, "PatientAge"),
+        sex=_opt_text(demo, "Gender"),
+        race=_opt_text(demo, "Race"),
     )

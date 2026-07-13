@@ -92,6 +92,26 @@ class AnnotationPanel(QGroupBox):
         right.addLayout(export_row)
         body.addLayout(right)
 
+        # Auto-Width enable-coupling (C2, = MATLAB autocl_checkbox_Callback): when
+        # Auto Width is on the QR/RS widths are computed, so their edits grey out and
+        # the "% Rpeak" edit is live; when off it is the reverse. Sync initial state.
+        self.auto_width_check.toggled.connect(self.refresh_autowidth_enable)
+        self.refresh_autowidth_enable()
+
+    # -- auto-width enable-coupling (C2) ---------------------------------------
+
+    def refresh_autowidth_enable(self) -> None:
+        """Grey QR/RS width vs the % edit per the Auto-Width checkbox.
+
+        Ports ``autocl_checkbox_Callback``: Auto on → QR/RS disabled, ``% Rpeak``
+        enabled; Auto off → the reverse. Public so Reset re-syncs after
+        ``params.from_annoparams``. Qt drops the ``toggled(bool)`` payload.
+        """
+        auto = self.auto_width_check.isChecked()
+        self.qr_width_edit.setEnabled(not auto)
+        self.rs_width_edit.setEnabled(not auto)
+        self.auto_width_edit.setEnabled(auto)
+
     # -- ECG Search Parameters -------------------------------------------------
 
     def _build_search_params(self) -> QGroupBox:

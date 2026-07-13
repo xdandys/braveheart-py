@@ -27,8 +27,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from braveheart.core import Annoparams
 from braveheart.gui import params, resources
 from braveheart.gui.controller import Controller
+from braveheart.gui.demographics import apply_demographics
 from braveheart.gui.panels import (
     AnnotationPanel,
     BeatEditor,
@@ -108,6 +110,14 @@ class MainWindow(QMainWindow):
             )
         )
 
+        # C2 cross-panel wiring (presets + Reset touch both the load and annotation
+        # panels, so they are wired here rather than inside a single panel).
+        self.annotation_panel.preset_combo.activated.connect(self._apply_preset)
+        self.annotation_panel.reset_button.clicked.connect(self._on_reset)
+        # Demographics auto-fill: push the file's age/sex/race onto the Utilities page
+        # whenever the loaded state changes (= MATLAB's per-load xml_demographics fill).
+        self.controller.state_changed.connect(self._refresh_demographics)
+
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()
         left.addLayout(self._build_header())
@@ -166,6 +176,46 @@ class MainWindow(QMainWindow):
         # Lock the window non-resizable at the fixed budget (min == max), matching
         # the MATLAB GUI (see _FIXED_WINDOW_SIZE).
         self.setFixedSize(_FIXED_WINDOW_SIZE)
+
+    # -- C2 parameter-panel interactions ---------------------------------------
+
+    def _apply_preset(self, index: int) -> None:
+        """Push a fiducial-search preset onto the load + annotation edits.
+
+        Ports ``preset_fidpts_Callback``: ``search_presets.csv`` row → the six QRS/T
+        detection edits (pkthresh + maxBPM live on the load panel, the four widths on
+        the annotation panel). Wired to ``activated`` (user selection only), so Reset's
+        programmatic index change does not re-apply a preset.
+        """
+        preset = resources.search_presets()[index]
+        self.load_panel.pkthresh_edit.setText(str(preset.pkthresh))
+        self.load_panel.maxbpm_edit.setText(str(preset.max_bpm))
+        self.annotation_panel.qr_width_edit.setText(str(preset.qr_width))
+        self.annotation_panel.rs_width_edit.setText(str(preset.rs_width))
+        self.annotation_panel.st_start_edit.setText(str(preset.st_start))
+        self.annotation_panel.st_end_edit.setText(str(preset.st_end))
+
+    def _on_reset(self) -> None:
+        """Restore every parameter widget to the ``Annoparams()`` defaults.
+
+        Ports ``reset_Callback``: push default params (= ``push_guiparams``), re-sync
+        the enable-couplings (``push_guiparams`` duplicates that logic), and reset the
+        preset dropdown to its first entry. MATLAB's extra force-``Enable``-``on`` block
+        is intentionally skipped — nothing in the port disables those controls (§4).
+        """
+        params.from_annoparams(
+            Annoparams(), self.load_panel, self.annotation_panel, self.removal_panel
+        )
+        self.load_panel.refresh_filter_enable()
+        self.annotation_panel.refresh_autowidth_enable()
+        # activated (not currentIndexChanged) → this does not re-apply a preset.
+        self.annotation_panel.preset_combo.setCurrentIndex(0)
+
+    def _refresh_demographics(self) -> None:
+        """Auto-fill the Utilities-page demographics from the loaded file (C2)."""
+        demo = self.controller.state.file_demographics
+        if demo is not None:
+            apply_demographics(self.info_stack.utilities_page, demo)
 
     # -- top-left logo / Help / About / theme cluster --------------------------
 

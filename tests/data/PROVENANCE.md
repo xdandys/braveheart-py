@@ -1,15 +1,16 @@
 # Test data provenance — `tests/data/`
 
 The single home for every on-disk artifact the test suite loads. All paths are
-resolved from `tests/golden.py` (`GOLDENS_DIR`, `MUSE_DIR`, `EDF_DIR`), so the
-suite is self-contained and cwd-independent.
+resolved from `tests/golden.py` (`GOLDENS_DIR`, `MUSE_DIR`, `EDF_DIR`, `DEMO_DIR`),
+so the suite is self-contained and cwd-independent.
 
 ```
 tests/data/
 ├── goldens/        # MATLAB golden .mat vectors — the regression oracle
 └── ecg/
-    ├── muse/       # GE MUSE example{1..4}.xml inputs
-    └── edf/        # 6 pathological 200 Hz EDF resilience fixtures
+    ├── muse/           # GE MUSE example{1..4}.xml inputs
+    ├── edf/            # 6 pathological 200 Hz EDF resilience fixtures
+    └── demographics/   # synthetic MUSE XML with a <PatientDemographics> block (C2)
 ```
 
 ## `goldens/` — MATLAB golden vectors
@@ -36,6 +37,19 @@ tests/data/
 - **Truth values:** `func_goldens_stage3.mat::raw_leads` (12×5000, mV) is the
   MATLAB-decoded lead matrix for `example1.xml`; the loader reproduces it at
   `max|Δ| = 0` (integer-exact decode). All four examples are 500 Hz, 5000 samples.
+
+## `ecg/demographics/` — synthetic MUSE XML with demographics
+
+- **Source:** `example_demographics.xml` is a copy of `ecg/muse/example1.xml` with a
+  `<PatientDemographics>` block injected after the `<RestingECG>` root
+  (`PatientAge=72`, `Gender=MALE`, `Race=Caucasian`, plus a synthetic `PatientID`).
+  The bundled MUSE examples are de-identified (no demographics), so this fixture
+  supplies the *populated* case for the C2 demographics extractor + GUI auto-fill.
+- **Why here, not `ecg/muse/`:** kept out of `MUSE_DIR` so the corpus-iterating tests
+  (`test_controller.py`'s `MUSE_DIR.iterdir()` file-list check) still see exactly the
+  four `example{1..4}.xml`. Resolved via `DEMO_DIR`.
+- **Usage:** `test_demographics.py` (io + gui). Signal content is identical to
+  `example1.xml`; only the demographics tags are added.
 
 ## `ecg/edf/` — real 200 Hz EDF resilience fixtures
 

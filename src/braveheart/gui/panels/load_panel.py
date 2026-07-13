@@ -122,6 +122,13 @@ class LoadPanel(QGroupBox):
         self.cwt_spike_check.toggled.connect(self._on_cwt_toggled)
         self.interpolate_check.toggled.connect(self._on_interpolate_toggled)
 
+        # Wavelet enable-coupling (C2, = MATLAB wavelet_filter_box_Callback /
+        # wavelet_filter_box_lf_Callback): each checkbox gates its own type+level
+        # dropdowns. Connect then sync the initial state.
+        self.wavelet_lp_check.toggled.connect(self.refresh_filter_enable)
+        self.wavelet_hp_check.toggled.connect(self.refresh_filter_enable)
+        self.refresh_filter_enable()
+
     # -- Load (B1) -------------------------------------------------------------
 
     def _current_fmt_key(self) -> str:
@@ -157,6 +164,23 @@ class LoadPanel(QGroupBox):
         """
         if checked:
             self.width_filter_check.setChecked(False)
+
+    # -- wavelet enable-coupling (C2) ------------------------------------------
+
+    def refresh_filter_enable(self) -> None:
+        """Grey each wavelet type+level dropdown when its checkbox is unchecked.
+
+        Ports ``wavelet_filter_box_Callback`` (low-pass) /
+        ``wavelet_filter_box_lf_Callback`` (high-pass). Public so Reset can re-sync
+        after ``params.from_annoparams`` (= ``push_guiparams`` duplicating the enable
+        logic). Takes no arguments — Qt drops the ``toggled(bool)`` payload.
+        """
+        lp = self.wavelet_lp_check.isChecked()
+        self.wavelet_lp_combo.setEnabled(lp)
+        self.wavelet_lp_level.setEnabled(lp)
+        hp = self.wavelet_hp_check.isChecked()
+        self.wavelet_hp_combo.setEnabled(hp)
+        self.wavelet_hp_level.setEnabled(hp)
 
     def _on_load_clicked(self) -> None:
         """Browse for an ECG file in the selected format and load it."""

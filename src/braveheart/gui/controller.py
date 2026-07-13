@@ -23,6 +23,7 @@ from PySide6.QtCore import QObject, Signal
 from braveheart.core import ECG12, VCG, Annoparams
 from braveheart.gui.state import AppState
 from braveheart.gui.theme import Theme
+from braveheart.io import load_demographics
 from braveheart.metrics import Qualparams
 from braveheart.pipeline import batch_calc
 
@@ -152,6 +153,9 @@ class Controller(QObject):
         state.aps = aps
         state.lead_ispaced = lead_ispaced
         state.hr = hr
+        # Demographics auto-fill (C2, = MATLAB xml_demographics per load). Read via the
+        # format-agnostic registry entry point; a file with none yields all-N/A.
+        state.file_demographics = load_demographics(path, fmt)
 
     @staticmethod
     def _sibling_files(path: str) -> list[str]:

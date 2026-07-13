@@ -486,22 +486,49 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
   panels. **Fixed an A2 default mismatch:** `width_filter_check` (`spike_removal`) now
   defaults **checked** to match `Annoparams.spike_removal == 1` (what `batch_calc`/B1/B2
   already compute) — required for `widgets == Annoparams()`. `from_annoparams`'s GUI
-  triggers (Reset/Import/Preset) are C2; C1 delivers + tests the write path but only wires
-  the read path into load. 530 tests green (+11 `tests/gui/test_params.py`: defaults +
+  triggers Reset/Preset are C2 (Import → F2, needs the `ovrbeats` path); C1 delivers +
+  tests the write path but only wires the read path into load. 530 tests green (+11 `tests/gui/test_params.py`: defaults +
   push/pull + loaded-`.anno` round-trips, per-quirk `# MATLAB-parity` units, controller
   numeric-oracle [edited widget → `state.aps`] + Safe-Mode-override).
   **Builds on:** A2, B2.
   **Eye-test (open, needs the app):** on launch every widget shows the `Annoparams()`
   default; edit a param then Reload and confirm the new value is used.
 
-- **C2 — Enable-coupling, presets, Reset, demographics.**
-  **Scope:** LP/HP checkboxes gate the wavelet dropdowns' enabled state; preset
-  dropdowns from CSV; Reset → defaults (`push_guiparams(Annoparams())`); XML
-  demographics auto-fill (age/sex/race/bmi via loader metadata →
-  `pull_gui_demographics` equivalent).
+- **C2 ✅ — Enable-coupling, presets, Reset, demographics. DONE (2026-07-13).**
+  **Wavelet enable-coupling** (`load_panel.refresh_filter_enable`, = MATLAB
+  `wavelet_filter_box_Callback`/`_lf_Callback`): each LP/HP checkbox `.toggled` greys
+  its own type+level dropdowns; synced at construction. **Auto-Width coupling** folded
+  in (`annotation_panel.refresh_autowidth_enable`, = `autocl_checkbox_Callback`):
+  Auto-Width on → QR/RS width edits grey, `% Rpeak` edit live; off → reverse.
+  **Presets** (`MainWindow._apply_preset`, = `preset_fidpts_Callback`): the
+  `preset_combo.activated[int]` pushes `resources.search_presets()[i]`'s six values
+  onto the two panels (`pkthresh`/`maxBPM` on load, the four widths on annot); wired to
+  `activated` (user-only) so Reset's programmatic index change doesn't re-apply.
+  **Reset** (`MainWindow._on_reset`, = `reset_Callback`): `from_annoparams(Annoparams())`
+  (C1's first live consumer) → re-sync both couplings → `preset_combo` index 0.
+  *Deliberate deviation (§4):* MATLAB's extra force-`Enable`-`on` block skipped — nothing
+  in the port disables those controls. **Demographics** wired as a **reusable, format-
+  agnostic loader capability** (per user request, not a caller-side format switch): new
+  leaf `io/demographics.py` (`EcgDemographics` age/sex/race, all default `"N/A"`);
+  `musexml.load_demographics` reads `<PatientDemographics>` `PatientAge`/`Gender`/`Race`;
+  `FormatSpec` gains an optional `demographics` callable discovered via
+  `getattr(mod, "load_demographics", None)`, and `registry.load_demographics(path, fmt)`
+  is the one entry point (loaders without the capability → all-`N/A` default, =
+  `xml_demographics.m`'s `otherwise`). `Controller._process` stores
+  `state.file_demographics` on every load; `MainWindow._refresh_demographics` pushes it
+  onto the Utilities widgets via `gui/demographics.apply_demographics` (string-matched
+  sex/race maps, BMI always `N/A`). `gui/demographics.pull_demographics`
+  (widgets→numeric `Demographics` flags, = `pull_gui_demographics.m`) implemented+tested
+  now; its `state.demographics` wiring is deferred to **D3** (its `NormalVals` consumer).
+  Synthetic MUSE fixture `tests/data/ecg/demographics/example_demographics.xml`
+  (= `example1.xml` + injected demographics), kept **outside** `MUSE_DIR` so the
+  corpus-iterating file-list test still sees exactly 4 files. 575 tests green (+42:
+  `tests/io/test_demographics.py`, `tests/gui/test_demographics.py`,
+  `tests/gui/test_param_interactions.py`).
   **Builds on:** C1, B1.
-  **Eye-test:** unchecking Wavelet Low Pass greys its dropdowns; Reset returns
-  every field to default; loading a MUSE XML fills the demographics fields.
+  **Eye-test (open, needs the app):** unchecking Wavelet Low Pass greys its dropdowns;
+  Reset returns every field to default; loading the synthetic MUSE XML fills the
+  demographics fields (a bundled de-identified example → all N/A).
 
 ### Phase D — Calculate & results
 
@@ -586,7 +613,12 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
   Update (`Beats.change`); each → `find_outliers`/`find_pvcs` → full
   `batch_calc(ovrbeats=beats)` + `module_output` → redraw (= `delete_beat_GUI.m`,
   `add_beat_GUI.m`, `update_select_beat_GUI.m` + their wrappers). Reproduce the
-  stale-selection guard after batch delete.
+  stale-selection guard after batch delete. **Also: Import (.anno)** — the Section-3
+  `import_button` (= `import_fidpts_button_Callback`): file dialog → `Annoparams.from_file`
+  (returns aps + optional beats) → `from_annoparams` push; if the file carries beats,
+  `batch_calc(ovrbeats=beats)` + `module_output` (the same path as Add), else params-only.
+  Disable outlier/PVC removal + uncheck All-Auto (`braveheart_gui.m:2644-2647`). Lands here
+  because it reuses this stage's `ovrbeats` machinery.
   **Builds on:** F1, D1.
   **Eye-test:** delete removes a beat and metrics update; add/update via textbox
   insert/replace and re-sort; deleting the last beat doesn't crash. **Auto:**
@@ -724,7 +756,7 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode ✅ | B1 | eye + auto |
 | B3 | Load/Reload runs full `batch_calc` wholesale (PVC/outlier removal off), = MATLAB Load ✅ | B2,C1 | eye + auto |
 | C1 | Annoparams ↔ widgets round-trip ✅ | A2 | **auto** |
-| C2 | enable-coupling, presets, Reset, demographics | C1,B1 | eye |
+| C2 | enable-coupling, presets, Reset, demographics ✅ | C1,B1 | eye |
 | D1 | Calculate driver + median panel | B1,C1 | eye + auto |
 | D2 | beat list + fiducial overlays + quality panels | D1 | eye + auto |
 | D3 | VCG Calculations table (~90 values + arrows) | D1,C2 | **auto** |
@@ -733,7 +765,7 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 | E3 | speed graph | D1 | eye |
 | E4 | VCG morphology plane | E1 | eye |
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
-| F2 | delete/add/update beat + recompute | F1,D1 | eye + auto |
+| F2 | delete/add/update beat + Import(.anno) + recompute | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) | F2 | eye + auto |
 | F4 | remove outliers / PVCs (+ auto) | F2 | eye |
 | F5 | draggable fiducial lines | F1,F2 | eye |
@@ -758,6 +790,26 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **C2 — DONE (2026-07-13).** Enable-coupling + presets + Reset + demographics. Wavelet
+  LP/HP checkboxes gate their type+level dropdowns (`load_panel.refresh_filter_enable`);
+  Auto-Width gates QR/RS vs the `%` edit (`annotation_panel.refresh_autowidth_enable`).
+  `preset_combo.activated` pushes a `search_presets.csv` row across both panels
+  (`MainWindow._apply_preset`); Reset (`_on_reset`) pushes `Annoparams()` via C1's
+  `from_annoparams`, re-syncs the couplings, resets the preset index (MATLAB's extra
+  force-enables skipped — §4, nothing disables them here). **Demographics as a
+  format-agnostic loader capability** (user-requested architecture): new leaf
+  `io/demographics.py` (`EcgDemographics`), `musexml.load_demographics`
+  (`<PatientDemographics>` age/sex/race), `FormatSpec.demographics` via `getattr` +
+  `registry.load_demographics(path, fmt)` dispatch (no-capability → all-`N/A` default),
+  re-exported from `io/__init__`. `Controller._process` stores `state.file_demographics`;
+  `MainWindow._refresh_demographics` → `gui/demographics.apply_demographics` fills the
+  Utilities widgets (BMI always N/A). `pull_demographics` (widgets→flags) built+tested,
+  its `state.demographics` consumer deferred to D3. Synthetic fixture under
+  `tests/data/ecg/demographics/` (outside `MUSE_DIR`). No new compute golden (the MUSE
+  tag read is trivial IO; oracle = authored fixture + de-identified examples → N/A).
+  575 tests green (+42). **Import (.anno) is NOT in C2** — reassigned to F2 (it needs the
+  `ovrbeats` batch_calc path); the `import_button` stays inert until then. Human eye-test
+  (greying / Reset / demographics fill vs MATLAB) still open.
 - **B3 — DONE (2026-07-13).** Load/Reload now runs the full `batch_calc` wholesale. `_process` split:
   Safe Mode keeps the B1/B2 lightweight `filter → VCG → peaks` path (`:3516`); normal path calls
   `batch_calc(ecg_raw, calc_aps, Qualparams())` and displays `filtered_ecg`/`filtered_vcg`/
@@ -793,7 +845,7 @@ Terse ledger — one entry per stage. Load-bearing decisions live in the plan bo
   keys on `aps.cwt_spike_removal`. `MainWindow` registers one provider lambda. Fixed an A2
   default: `width_filter_check` now defaults checked (`spike_removal == 1`, matching
   `batch_calc`/B1/B2) so `widgets == Annoparams()`. C2 wires `from_annoparams`'s
-  Reset/Import/Preset triggers. 530 tests green (+11 `test_params.py`: round-trips [defaults
+  Reset/Preset triggers (Import → F2). 530 tests green (+11 `test_params.py`: round-trips [defaults
   / push-pull / loaded `.anno`], per-quirk `# MATLAB-parity` units, controller numeric
   oracle + Safe-Mode override). Human param eye-test still open.
   **Follow-up (2026-07-12):** ported the pacing-method **mutual exclusion** the user hit —

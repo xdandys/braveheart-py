@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
     from braveheart.annotate.median import CorrelationTest
     from braveheart.core import ECG12, VCG, Annoparams, Beats
+    from braveheart.io import EcgDemographics
     from braveheart.metrics import (
         BeatStats,
         GEHResult,
@@ -68,6 +69,10 @@ class AppState:
     lead_ispaced: dict[str, int] | None = None
     #: Loader key of the last load, so ``reload()`` can reprocess headlessly.
     ecg_format: str | None = None
+    #: Age/sex/race read from the loaded file (``io.load_demographics``); ``None``
+    #: before any load. Auto-fills the Utilities-page demographics widgets (C2). The
+    #: numeric ``demographics`` covariates below are a separate widgets→flags pull (D3).
+    file_demographics: EcgDemographics | None = None
     #: First-pass heart rate (``batchout.hr_orig``) computed at Load. Stored for
     #: later phases only; MATLAB's ``hr_txt`` is a hidden ``.fig`` control the live
     #: app never renders, so there is no visible HR readout (B3).
