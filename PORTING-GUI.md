@@ -16,9 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phase A (the whole static shell) is complete.** Its stages are collapsed to
-> one-line pointers in §7; the *how-it-was-built* detail lives in the code, its
-> comments, and git — intentionally not repeated here. Live work resumes at **B1**.
+> **Phases A, B, and C are complete.** Their stages are collapsed to one-line
+> pointers in §7 (+ a terse §9 ledger); the *how-it-was-built* detail lives in the
+> code, its comments, and git — intentionally not repeated here. Live work resumes
+> at **D1** (Phase D — Calculate & results).
 
 ---
 
@@ -343,192 +344,55 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 
 ### Phase B — Load & display (first "it works")
 
-- **B1 ✅ — File load + signal info + rhythm strip. DONE (2026-07-10).**
-  New `plots/` package: `MplCanvas` base (themed OO-matplotlib, `plot_palette`/`_apply_bg`/
-  `refresh`/`retheme` hooks; no toolbar/Save/Pop-Out yet → §3 contract deferred to D1/G1) +
-  `LeadPanel` (one figure, 4 stacked axes, zero baseline, ±10% autoscale, magenta `*`
-  R-peaks). `Controller.load` wired: `ECG12.from_file` → `filter(nan, aps)` →
-  `VCG.from_ecg` → `vcg.peaks`, storing `qrs` on `AppState` (new field) so the panel
-  never recomputes; `Annoparams()` defaults (widget marshalling = C1). `LoadPanel`
-  Load → `QFileDialog` → refreshes freq/#samples/dur/1-samp + path + counter.
-  `MainWindow._apply_theme` reties the canvas. `conftest.py` pins `QT_API=pyside6`.
-  **Display polish (eye-test round, 2026-07-11):** thin traces (lw 0.6); theme-aware axis
-  chrome (spines/ticks/numbers = `vert_lines`, white in dark); per-chart sample-number
-  x-ticks (independent axes, `nbins=10` → every 500, like MATLAB's 4 separate axes);
-  **fractional-DPI edge-gap fix** — `MplCanvas.paintEvent` overpaints the outer
-  `_EDGE_COVER_PX`=2 px with `fig_bg` after the figure draws, hiding the stale multicolor
-  strip matplotlib leaves at the canvas's last device column on scaled displays (can't
-  repro headless: offscreen forces dpr=1; proved the paint path via a forced wide cover).
-  Tests: numeric-oracle load (example1.xml = 500 Hz/5000/10 s/2 ms), artist-count +
-  pixel-color + per-axis-tick + chrome-color + edge-cover checks; 502 green. Human eye-test
-  = confirm Section-2 traces/stars vs MATLAB + edge strip gone on a scaled display (open).
-  → **B2** wires Reload/Load-Dir/pacing; **D1** swaps `vcg.peaks` for `beats_final`.
+**✅ Phase B is DONE** (three stages, collapsed to pointers). Detail: code +
+comments + git + the §9 log. Human eye-tests vs MATLAB references for B1/B2/B3
+(Section-2 traces/stars, folder cycle, paced-yellow indicator, baseline/CWT
+traces) remain **open** — capture while the R2026a trial lasts (§6 P0).
 
-- **B2 ✅ — Load-Dir browsing, Reload, pacing indicator, Safe Mode. DONE (2026-07-12).**
-  `Controller` refactored around a shared no-emit `_process(path, fmt, *, cwt)` (the B1
-  lightweight path + detection-only pacing) with each public intent emitting `state_changed`
-  once: `load(..., load_dir, cwt)` builds the same-extension alphabetized `file_list` +
-  `file_index` (`_sibling_files`); `reload(path, fmt, cwt)` reprocesses the (editable) path box
-  in place (no-op on empty, no `batch_calc`); `next_file`/`prev_file` bounds-guarded neighbor
-  reprocess; `set_safe_mode` (no emit). New `AppState` fields `lead_ispaced`/`ecg_format`/
-  `file_list`/`file_index`/`safe_mode`. **Pacing indicator = compute-at-load:** when CWT Spike
-  Filter is on (and not Safe Mode) `_process` runs the golden-tested
-  `find_and_interpolate_pacing_spikes_12L` standalone (detection only — interpolation/re-filter
-  stays in D1), and `LoadPanel._refresh_pacing` renders the 3-state `⌁` glyph (yellow≥threshold /
-  grey 0<sum<thr / blank) + lead count from `state.lead_ispaced` vs `aps.pacer_spike_num`.
-  **Safe Mode** = the Utilities-page `safemode_check` (its one cross-stage reach:
-  `toggled → controller.set_safe_mode`) forces `pkthresh=10` + disables interpolate/spike/CWT and
-  skips pacing detection. `LoadPanel` wires Reload/←/→/`path_edit.returnPressed` (all via a shared
-  `_guarded` error dialog) and drives the `# n / N` counter + arrow enable-state from the state.
-  Indicator colors are view-layer literals (`#FFFF00`/`#aaaaaa`), **not** `Palette` (which is
-  RGB floats for canvas content only). Verified fixtures: `example4.xml` → sum 11 ≥ 2 (yellow),
-  `example1.xml` → sum 0 (blank). No compute-escape / new golden needed (pacing fn already golden
-  in `tests/signal/test_pacing.py`, reused as the GUI numeric oracle). 519 tests green (18 new).
-  → **C1** marshals the filtering/pacing edit widgets; **D1** swaps `_process` for `batch_calc` +
-  authoritative `lead_ispaced`. Human eye-test (folder cycle + paced yellow vs MATLAB) still open.
-  **Builds on:** B1.
-  **Eye-test:** point at a folder, cycle files with arrows (each redraws);
-  pacing indicator matches MATLAB on a paced ECG; Safe Mode loads + draws without
-  computing.
-
-- **B3 ✅ — Load/Reload runs the full `batch_calc` (parity with MATLAB Load). DONE (2026-07-13).**
-  `Controller._process` split into two branches: **Safe Mode** keeps the B1/B2 lightweight
-  `filter → VCG → peaks` path (MATLAB stops before `batch_calc`, `:3516`); the **normal path** now
-  calls `batch_calc(ecg_raw, calc_aps, Qualparams())` wholesale and displays straight off the
-  batchout — `filtered_ecg` (→ `state.ecg`), `filtered_vcg` (→ `state.vcg`, already
-  baseline-corrected + CWT/width-spike-handled), `beats_final.QRS` as intp (→ `state.qrs`, R-peak
-  stars), `lead_ispaced` (→ pacing indicator, collapsing B2's standalone detector), and `hr_orig`
-  (→ new `AppState.hr`, **stored only** — no visible widget; MATLAB's `hr_txt` is a hidden `.fig`
-  control the live app never renders, so there was never an HR readout to port). Outlier/PVC removal
-  + debug disabled (`:3429-3431`) on a `dataclasses.replace` **copy**, so `state.aps` keeps the true
-  widget values (C1 round-trip invariant intact). Fixes the default-case gap: `baseline_correct_flag`
-  defaults on, so Load now draws the baseline-shifted trace. **No `load_panel.py` change** —
-  `_refresh_pacing` already blanks the width-filter all-`-1` sentinel (negative sum, = MATLAB's
-  `sum >= 0` guard `:3556`). No new golden (`batch_calc`/`baseline_shift` already golden; reused as
-  the GUI oracle). 533 tests green (+2 controller: `state.vcg == batch_calc().filtered_vcg` numeric
-  oracle + baseline-toggle diff; reworked `test_pacing_skipped_when_cwt_off` →
-  `test_cwt_off_uses_width_filter_pacing` for the now-live width-filter sentinel path). Human eye-test
-  (baseline toggle / CWT traces / folder cycle vs MATLAB) still open. → **D1** reuses this exact
-  machinery, adding `module_output` + the median/beat/metric panels on top.
-  **Original decision (2026-07-13, user-confirmed):** the port's Load/Reload will **call the full
-  `batch_calc(ecg_raw, aps, qps)` wholesale**, exactly as MATLAB's `reload_Callback`
-  (`braveheart_gui.m:3528`) — *not* a piecemeal replication of individual pipeline steps in the
-  controller. This is the faithful, zero-replication, fully-golden-covered port, and it inherently
-  closes every current Load-display gap at once (baseline correction, CWT/width spike handling,
-  R-peak source, HR, pacing).
-  **Scope:** replace the guts of the **non-Safe-Mode** branch of `Controller._process` (the B1/B2
-  lightweight `filter → VCG → peaks` path) with a `batch_calc` call, mirroring MATLAB Load:
-  - **Disable outlier + PVC removal for this call** (`aps.outlier_removal = 0`,
-    `aps.pvc_removal = 0`, also `aps.debug = 0`) — MATLAB `:3429-3431`. Load never cleans beats;
-    artifact removal (and its auto/loop-guard machinery) stays a Calculate concern (D1 / F4).
-  - **Display straight off the batchout:** traces = `batchout.filtered_vcg` (`:3532`; already
-    baseline-shifted when `baseline_correct_flag` is on — the default), R-peak stars =
-    `batchout.beats_final.QRS` (`:3652`), HR = `batchout.hr_orig`, pacing = `batchout.lead_ispaced`.
-  - **Collapse the B2 standalone pacing detector** — the `find_and_interpolate_pacing_spikes_12L`
-    call currently inside `_process` becomes redundant; read `lead_ispaced` (which also carries the
-    width-filter all-`-1` sentinel) directly off the batchout.
-  - **Keep the metric tail undisplayed:** the state gate is unchanged — Load stores only what it
-    draws; Sections 4 / 6.x / 8 and the metric tables stay empty until Calculate (D1).
-  - **Safe Mode keeps its lightweight filter-only branch** — MATLAB explicitly stops *before*
-    `batch_calc` in Safe Mode (`:3516-3518`) so a broken ECG can still be visualized.
-  **Accepted tradeoff:** this faithfully reproduces MATLAB's *redundant* heavy compute —
-  `batch_calc` runs annotation + median + NNetV2 + quality on **every Load and every ←/→ file
-  step**, discarding all but the display outputs (MATLAB's own comment, `:3525-3526`, admits Load
-  runs it "only to calculate the HR"). Chosen for full compatibility + zero replication over a
-  lighter display-only path. If directory browsing feels sluggish in the eye-test, §4 permits a
-  later efficiency pass (a lighter compute entry point) — but ship faithful first.
-  **Why it matters even by default:** `baseline_correct_flag` defaults to **1**, so B1/B2's Load
-  currently draws the *un*-baseline-shifted VM trace on every file; wholesale `batch_calc` fixes
-  this inherently.
-  **No new compute:** `batch_calc` (full-pipeline goldens, `tests/pipeline/test_stage11.py`) and
-  `baseline_shift` (`tests/core/test_vcg.py`) are already golden — B3 is pure controller rewiring.
-  **Builds on:** B2, C1 (needs the real param boxes so the widgets drive `aps`).
-  **→ D1** reuses this exact machinery, adding `module_output` + the median / beat-list / metric
-  panels on top of the batchout Load already produces.
-  **Eye-test:** toggle **Baseline Correct** off + Reload → the VM trace shifts vs the default like
-  MATLAB; a CWT-on Load shows spike-removed/interpolated traces immediately (no Calculate).
-  **Auto:** `state.vcg` equals `batch_calc(ecg_raw, aps, qps).filtered_vcg` (removal flags off) for
-  the file + params — a direct controller assertion.
-
-> **⏳ B3 detail — decided 2026-07-13 (supersedes the 2026-07-12 "piecemeal minimal-fix" framing).**
-> The root gap: MATLAB's Load (`reload_Callback`, `braveheart_gui.m:3247`) runs the **full
-> `batch_calc`** (`:3528`) and displays `batchout.filtered_vcg` (`:3532`) + `beats_final.QRS`
-> (`:3652`), whereas the port's Load/Reload uses the deliberately lightweight `Controller._process`
-> (`from_file → filter → VCG.from_ecg → peaks`, B1/B2) and skips every post-filter step — so any
-> widget whose effect lives inside `batch_calc` is inert at Load in the port. **Resolution:** call
-> `batch_calc` wholesale (scope above), with outlier/PVC removal disabled (`:3429-3431`), not
-> per-flag patches. *Citation fix:* the earlier note cited `:858`, which is inside
-> `calculate_Callback`, **not** Load — the authoritative Load references are
-> `:3247`/`:3528`/`:3532`/`:3652` (+ removal-disable `:3429-3431`, Safe-Mode stop `:3516`).
+- **B1 ✅ (2026-07-10)** — File load + signal info + rhythm strip (= `display_leads.m`).
+  New `plots/` package: `MplCanvas` base + `LeadPanel` (4 stacked axes, zero baseline,
+  ±10% autoscale, magenta `*` R-peaks); `Controller.load` (`from_file → filter → VCG →
+  peaks`, no `batch_calc`); new `AppState.qrs` so the panel never recomputes.
+- **B2 ✅ (2026-07-12)** — Load-Dir + ←/→ + `# n/N` + Reload + 3-state `⌁` pacing indicator
+  + Safe Mode. `Controller` refactored around a shared no-emit `_process(path, fmt, *, cwt)`;
+  new `AppState` `file_list`/`file_index`/`lead_ispaced`/`ecg_format`/`safe_mode`. (B2's
+  standalone pacing detector was later collapsed into `batchout.lead_ispaced` by B3.)
+- **B3 ✅ (2026-07-13)** — Load/Reload runs the full `batch_calc` wholesale (= MATLAB
+  `reload_Callback`), with PVC/outlier/debug disabled on a `dataclasses.replace` **copy** so
+  `state.aps` keeps the true widget values (C1 invariant). Displays straight off the batchout
+  (`filtered_ecg`/`filtered_vcg`/`beats_final.QRS`→`qrs`/`lead_ispaced`); new `AppState.hr`
+  **stored-only** (MATLAB's `hr_txt` is a hidden `.fig` control — no HR readout to port). Safe
+  Mode keeps the lightweight `filter → VCG → peaks` path (MATLAB stops before `batch_calc`).
+  Fixes the default gap: `baseline_correct_flag` defaults on, so Load now draws the
+  baseline-shifted trace. No new golden (`batch_calc`/`baseline_shift` already golden).
+  **→ D1 reuses this exact machinery, adding `module_output` + the median / beat-list /
+  metric panels on top of the batchout Load already produces.**
 
 ### Phase C — Parameters marshalling
 
-- **C1 ✅ — `Annoparams` ↔ widgets round-trip. DONE (2026-07-12).**
-  New `gui/params.py` = the port of `pull_guiparams.m` / `push_guiparams.m`:
-  `to_annoparams(load, annot, removal, *, base=None)` (copies `base` via
-  `dataclasses.replace`, then overrides every widget-backed field — non-widget fields
-  [`MF_width`/`pacer_mf`/`cov_mf`/`cov_thresh`/`shiftq`/`shiftt`/`gpu_setting`/
-  `blanking_window_q,t`] carried through, exactly like `pull_guiparams` rebuilds from a
-  fresh `Annoparams`) + `from_annoparams(aps, …)`. Covers **all 38 widget-backed fields**
-  across Sections 1/3 **and 9** (the removal panel holds `pvcthresh`/`rmse_pvcthresh`/
-  `modz_cutoff`/`keep_pvc`/`outlier_removal`/`pvc_removal`). Load-bearing encodings
-  preserved: `pvcthresh = %/100`; `baseline_flag`/`origin_flag` display→enum maps (built
-  from the panel constants + MATLAB value order); `pacer_zpk` dual type (number-or-str,
-  `# type: ignore[assignment]`); Kors/Dower, Tend, align, wavelet-name verbatim.
-  **Two deliberate deviations from MATLAB (§4):** (1) `wavelet_level_highpass` is the
-  combo's **direct value 6–14**, not MATLAB's `index+5` — identical library semantics,
-  simpler; (2) the median-annotation dropdown is **NNetV2/Std only** — "NNet" (V1/FSST)
-  is not ported, so it's removed from `MEDIAN_ANNO` (and its A2 panel test).
-  **Wiring:** `Controller` gains `set_params_provider(fn)`; `_build_aps` sources its base
-  from the provider when set (else `Annoparams()`, so bare/headless Controllers still
-  work), Safe Mode still overriding on top; the `_process` pacing gate now keys on
-  `aps.cwt_spike_removal`. `MainWindow` registers one provider lambda over its three
-  panels. **Fixed an A2 default mismatch:** `width_filter_check` (`spike_removal`) now
-  defaults **checked** to match `Annoparams.spike_removal == 1` (what `batch_calc`/B1/B2
-  already compute) — required for `widgets == Annoparams()`. `from_annoparams`'s GUI
-  triggers Reset/Preset are C2 (Import → F2, needs the `ovrbeats` path); C1 delivers +
-  tests the write path but only wires the read path into load. 530 tests green (+11 `tests/gui/test_params.py`: defaults +
-  push/pull + loaded-`.anno` round-trips, per-quirk `# MATLAB-parity` units, controller
-  numeric-oracle [edited widget → `state.aps`] + Safe-Mode-override).
-  **Builds on:** A2, B2.
-  **Eye-test (open, needs the app):** on launch every widget shows the `Annoparams()`
-  default; edit a param then Reload and confirm the new value is used.
+**✅ Phase C is DONE** (two stages, collapsed to pointers). Detail: code +
+comments + git + the §9 log. Human eye-tests (widget defaults + edit→Reload;
+wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 
-- **C2 ✅ — Enable-coupling, presets, Reset, demographics. DONE (2026-07-13).**
-  **Wavelet enable-coupling** (`load_panel.refresh_filter_enable`, = MATLAB
-  `wavelet_filter_box_Callback`/`_lf_Callback`): each LP/HP checkbox `.toggled` greys
-  its own type+level dropdowns; synced at construction. **Auto-Width coupling** folded
-  in (`annotation_panel.refresh_autowidth_enable`, = `autocl_checkbox_Callback`):
-  Auto-Width on → QR/RS width edits grey, `% Rpeak` edit live; off → reverse.
-  **Presets** (`MainWindow._apply_preset`, = `preset_fidpts_Callback`): the
-  `preset_combo.activated[int]` pushes `resources.search_presets()[i]`'s six values
-  onto the two panels (`pkthresh`/`maxBPM` on load, the four widths on annot); wired to
-  `activated` (user-only) so Reset's programmatic index change doesn't re-apply.
-  **Reset** (`MainWindow._on_reset`, = `reset_Callback`): `from_annoparams(Annoparams())`
-  (C1's first live consumer) → re-sync both couplings → `preset_combo` index 0.
-  *Deliberate deviation (§4):* MATLAB's extra force-`Enable`-`on` block skipped — nothing
-  in the port disables those controls. **Demographics** wired as a **reusable, format-
-  agnostic loader capability** (per user request, not a caller-side format switch): new
-  leaf `io/demographics.py` (`EcgDemographics` age/sex/race, all default `"N/A"`);
-  `musexml.load_demographics` reads `<PatientDemographics>` `PatientAge`/`Gender`/`Race`;
-  `FormatSpec` gains an optional `demographics` callable discovered via
-  `getattr(mod, "load_demographics", None)`, and `registry.load_demographics(path, fmt)`
-  is the one entry point (loaders without the capability → all-`N/A` default, =
-  `xml_demographics.m`'s `otherwise`). `Controller._process` stores
-  `state.file_demographics` on every load; `MainWindow._refresh_demographics` pushes it
-  onto the Utilities widgets via `gui/demographics.apply_demographics` (string-matched
-  sex/race maps, BMI always `N/A`). `gui/demographics.pull_demographics`
-  (widgets→numeric `Demographics` flags, = `pull_gui_demographics.m`) implemented+tested
-  now; its `state.demographics` wiring is deferred to **D3** (its `NormalVals` consumer).
-  Synthetic MUSE fixture `tests/data/ecg/demographics/example_demographics.xml`
-  (= `example1.xml` + injected demographics), kept **outside** `MUSE_DIR` so the
-  corpus-iterating file-list test still sees exactly 4 files. 575 tests green (+42:
-  `tests/io/test_demographics.py`, `tests/gui/test_demographics.py`,
-  `tests/gui/test_param_interactions.py`).
-  **Builds on:** C1, B1.
-  **Eye-test (open, needs the app):** unchecking Wavelet Low Pass greys its dropdowns;
-  Reset returns every field to default; loading the synthetic MUSE XML fills the
-  demographics fields (a bundled de-identified example → all N/A).
+- **C1 ✅ (2026-07-12)** — `Annoparams` ↔ widgets round-trip (`gui/params.py` =
+  `pull_guiparams.m` / `push_guiparams.m`): `to_annoparams`/`from_annoparams` cover **all
+  38 widget-backed fields** across Sections 1/3 **and 9** (removal panel); non-widget fields
+  carried through from `base` (default `Annoparams()`). Encodings: `pvcthresh = %/100`,
+  `baseline_flag`/`origin_flag` display→enum maps, `pacer_zpk` dual type. **Two deviations
+  (§4):** HP wavelet level = the combo's **direct value 6–14** (not MATLAB's `index+5`);
+  median dropdown **NNetV2/Std only** ("NNet"/V1 dropped). `Controller.set_params_provider`
+  + `_build_aps` (base from provider, Safe Mode overriding). Also ported the pacing-method
+  **mutual exclusion** (Width Filter vs the CWT/Interpolate group).
+- **C2 ✅ (2026-07-13)** — Wavelet + Auto-Width **enable-coupling**; **presets**
+  (`preset_combo.activated` → six values across both panels); **Reset**
+  (`from_annoparams(Annoparams())` + re-sync couplings). **Demographics as a reusable,
+  format-agnostic loader capability** (per user request): new leaf `io/demographics.py`
+  (`EcgDemographics`), `musexml.load_demographics`, `FormatSpec.demographics` via `getattr`,
+  and `registry.load_demographics(path, fmt)` as the one entry point (no-capability → all
+  `N/A`). `Controller._process` stores `state.file_demographics`; `apply_demographics` fills
+  the Utilities widgets. Synthetic fixture under `tests/data/ecg/demographics/` (outside
+  `MUSE_DIR`). **→ `pull_demographics` → `state.demographics` wiring deferred to D3; Import
+  (.anno) still inert (→ F2).**
 
 ### Phase D — Calculate & results
 
@@ -790,135 +654,29 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
-- **C2 — DONE (2026-07-13).** Enable-coupling + presets + Reset + demographics. Wavelet
-  LP/HP checkboxes gate their type+level dropdowns (`load_panel.refresh_filter_enable`);
-  Auto-Width gates QR/RS vs the `%` edit (`annotation_panel.refresh_autowidth_enable`).
-  `preset_combo.activated` pushes a `search_presets.csv` row across both panels
-  (`MainWindow._apply_preset`); Reset (`_on_reset`) pushes `Annoparams()` via C1's
-  `from_annoparams`, re-syncs the couplings, resets the preset index (MATLAB's extra
-  force-enables skipped — §4, nothing disables them here). **Demographics as a
-  format-agnostic loader capability** (user-requested architecture): new leaf
-  `io/demographics.py` (`EcgDemographics`), `musexml.load_demographics`
-  (`<PatientDemographics>` age/sex/race), `FormatSpec.demographics` via `getattr` +
-  `registry.load_demographics(path, fmt)` dispatch (no-capability → all-`N/A` default),
-  re-exported from `io/__init__`. `Controller._process` stores `state.file_demographics`;
-  `MainWindow._refresh_demographics` → `gui/demographics.apply_demographics` fills the
-  Utilities widgets (BMI always N/A). `pull_demographics` (widgets→flags) built+tested,
-  its `state.demographics` consumer deferred to D3. Synthetic fixture under
-  `tests/data/ecg/demographics/` (outside `MUSE_DIR`). No new compute golden (the MUSE
-  tag read is trivial IO; oracle = authored fixture + de-identified examples → N/A).
-  575 tests green (+42). **Import (.anno) is NOT in C2** — reassigned to F2 (it needs the
-  `ovrbeats` batch_calc path); the `import_button` stays inert until then. Human eye-test
-  (greying / Reset / demographics fill vs MATLAB) still open.
-- **B3 — DONE (2026-07-13).** Load/Reload now runs the full `batch_calc` wholesale. `_process` split:
-  Safe Mode keeps the B1/B2 lightweight `filter → VCG → peaks` path (`:3516`); normal path calls
-  `batch_calc(ecg_raw, calc_aps, Qualparams())` and displays `filtered_ecg`/`filtered_vcg`/
-  `beats_final.QRS`(→intp)/`lead_ispaced`/`hr_orig` off the batchout. Outlier/PVC/debug disabled on a
-  `dataclasses.replace` copy (`:3429-3431`) so `state.aps` keeps widget values (C1 invariant). New
-  `AppState.hr` (stored only — MATLAB `hr_txt` is a hidden `.fig` control the live app never renders,
-  confirmed by user; no visible readout ported). B2's standalone pacing detector collapsed into
-  `batchout.lead_ispaced`; `_refresh_pacing` needed no change (already blanks the width-filter all-`-1`
-  sentinel via the negative-sum branch, = MATLAB `:3556`). Fixes the default gap: `baseline_correct_flag`
-  defaults on, so Load now draws the baseline-shifted trace. No new golden. 533 tests green (+2 new
-  controller tests; reworked one pacing test for the now-live width sentinel). D1 reuses this machinery.
-- **B3 — SCOPED (2026-07-13, planning; superseded by the DONE entry above).** Settled the Load/Reload approach after
-  a code audit: call the **full `batch_calc` wholesale** with outlier/PVC removal disabled
-  (`braveheart_gui.m:3429-3431`), mirroring MATLAB `reload_Callback:3528` — display
-  `filtered_vcg`/`beats_final.QRS`/`hr_orig`/`lead_ispaced` off the batchout; the B2 standalone
-  pacing detector collapses into `batchout.lead_ispaced`; Safe Mode keeps its lightweight
-  filter-only branch (`:3516`). Chosen over a lighter display-only path for **full compatibility +
-  zero replication** (accepts MATLAB's redundant per-load NNetV2/quality compute — its own comment
-  `:3525-3526` admits Load runs `batch_calc` "only to calculate the HR"; §4 allows a later
-  efficiency pass if browsing lags). Verified this fixes a **default-case** gap: `baseline_correct_flag`
-  defaults on, so B1/B2's Load currently draws the un-baseline-shifted VM trace on every file.
-  Corrected the prior note's wrong `:858` citation (that line is `calculate_Callback`, not Load).
-  No new compute — `batch_calc`/`baseline_shift` already golden. D1 reuses the same machinery.
-- **C1 — DONE (2026-07-12).** `Annoparams` ↔ widgets round-trip. New `gui/params.py`
-  (`to_annoparams`/`from_annoparams` = `pull_guiparams.m`/`push_guiparams.m`) marshals all
-  38 widget-backed fields across Sections 1/3/**9**; non-widget fields carried through from
-  `base` (default `Annoparams()`, exact `pull_guiparams` parity). Encodings: `pvcthresh
-  %/100`, `baseline_flag`/`origin_flag` display→enum maps, `pacer_zpk` dual type. **Two §4
-  deviations:** HP wavelet level = combo's direct value 6–14 (no MATLAB `index+5`); median
-  dropdown NNetV2/Std only ("NNet"/V1 dropped from `MEDIAN_ANNO`). `Controller` gains
-  `set_params_provider`; `_build_aps` bases off the provider (else `Annoparams()`, keeping
-  headless Controllers working), Safe Mode still overriding; `_process` pacing gate now
-  keys on `aps.cwt_spike_removal`. `MainWindow` registers one provider lambda. Fixed an A2
-  default: `width_filter_check` now defaults checked (`spike_removal == 1`, matching
-  `batch_calc`/B1/B2) so `widgets == Annoparams()`. C2 wires `from_annoparams`'s
-  Reset/Preset triggers (Import → F2). 530 tests green (+11 `test_params.py`: round-trips [defaults
-  / push-pull / loaded `.anno`], per-quirk `# MATLAB-parity` units, controller numeric
-  oracle + Safe-Mode override). Human param eye-test still open.
-  **Follow-up (2026-07-12):** ported the pacing-method **mutual exclusion** the user hit —
-  Width Filter (`spike_removal`) vs the CWT group (`cwt_spike_removal` + `interpolate`) are
-  exclusive (= MATLAB `spike_removal_old`/`cwt_pacing_remove`/`interpolate` callbacks):
-  checking Width clears the CWT group; checking CWT/Interpolate clears Width; turning CWT
-  off clears Interpolate. Handlers in `LoadPanel` only ever *uncheck* siblings, so the
-  cascade terminates without a re-entrancy guard and can't corrupt the C1 round-trip.
-  MATLAB's empty `interpolate` callback is extended so Interpolate also excludes Width (§4).
-  (The enable/disable *graying* of the width vs CWT param edits remains C2.)
-- **B2 — DONE (2026-07-12).** Load-Dir / Reload / pacing indicator / Safe Mode. Controller
-  refactored around a shared no-emit `_process(path, fmt, *, cwt)` (B1 lightweight path +
-  detection-only pacing); public intents (`load`/`reload`/`next_file`/`prev_file`) each emit
-  `state_changed` once (preserves B1's single-emit invariant). New `AppState`:
-  `lead_ispaced`/`ecg_format`/`file_list`/`file_index`/`safe_mode`. **Compute-at-load pacing:**
-  CWT-on load runs golden `find_and_interpolate_pacing_spikes_12L` standalone (detection only;
-  interpolation → D1) → 3-state `⌁` indicator (yellow/grey/blank) in `LoadPanel._refresh_pacing`.
-  **Safe Mode** on Utilities page (`safemode_check.toggled → set_safe_mode`, its one cross-stage
-  reach) forces safe params + skips detection. `LoadPanel` wires Reload/←/→/returnPressed via a
-  shared `_guarded` dialog, drives `# n / N` + arrow enable-state. Indicator colors are view
-  literals, not `Palette`. Real paced fixture `example4.xml` (sum 11 ≥ 2) confirmed vs unpaced
-  `example1.xml` (sum 0). No new golden (pacing fn already golden; reused as the GUI oracle).
-  519 tests green (18 new). Updated `test_later_phase_methods_are_stubs` → `test_calculate_is_a_stub`
-  (reload is now live). Human folder-cycle + paced-yellow eye-test vs MATLAB still open.
-- **B1 — DONE (2026-07-10).** First live stage (Phase B). New `gui/plots/` package:
-  `MplCanvas` (themed OO-matplotlib base; §3 Save/Pop-Out/pan-zoom deferred to D1/G1) +
-  `LeadPanel` (4 stacked axes = `display_leads.m`: zero baseline, ±10% autoscale, magenta
-  `*` R-peaks). `Controller.load` = `ECG12.from_file → filter(NaN, aps) → VCG.from_ecg →
-  vcg.peaks` (no `batch_calc`; that's D1), `Annoparams()` defaults (C1 marshals widgets).
-  New `AppState.qrs` field so the panel reads peaks instead of recomputing (no-compute-in-gui).
-  `LoadPanel` Load→`QFileDialog`→readout refresh; `MainWindow` reties the canvas;
-  `conftest.py` `QT_API=pyside6`. Numeric-oracle + pixel-color tests; 499 green.
-  **Eye-test refinements (2026-07-11):** thin traces, theme-aware axis chrome (readable in
-  dark), per-chart sample-number x-ticks, and a `paintEvent` fractional-DPI edge-gap cover
-  (`_EDGE_COVER_PX`=2 px `fig_bg` overpaint) → 502 green.
-  Human Section-2 eye-test vs MATLAB still open (capture ref while the R2026a trial lasts).
-- **Phase-A cleanup pass — DONE (2026-07-10).** `gui/` code-quality sweep,
-  **pixel-identical** (offscreen `grab()` hash gate, all 5 pages × both themes). Added
-  shared **`ReadoutPage`** base (`panels/_readout_page.py`) inherited by the four readout
-  pages. Not touched (rendering-risk): the hand-rolled caption/value grids in
-  `annotation`/`load`/`utilities` (reinvent `value_grid`, but alignment/margins differ)
-  and `theme.py`'s Qt-6.8 `hasattr` guards. 493 tests green.
-- **A3b-3 — DONE (2026-07-09).** Utilities page `utilities_page.py` (9 sub-panels), inert
-  except the live **Dark-Mode** button (→ `controller.toggle_theme`, view-layer per §3,
-  duplicates the top-left toggle). Dropped (dead / no port path): the GPU Settings box (no
-  GPU in the ONNX-CPU port; Multiple Cores kept), the two `?` help buttons, the tab4 Normal
-  Values button. **Deferred to H3:** the angle converter's `azel2xyz` + spatial angle
-  (`atan2(‖v1×v2‖, v1·v2)`) is a compute-escape (§3) — extract to `math/` + golden test
-  before wiring `Calculate Angle`.
-- **A3b-2 — DONE (2026-07-08).** VCG Calculations page `vcg_calc_page.py` — 51 values / 11
-  measurement panels + Data Export, on the shared `value_grid`. Corrected the brief's
-  over-count (~90 → 51; rest live on `tab3`/`tab5`). Added 2 `Palette` fields `metric_svg`
-  (green) + `metric_sai` (magenta); per-family label colors = QRS `blue_text` / T `metric_t`
-  / SVG green / SAI magenta / 3D-QRST `metric_qrst` orange. Added shared `value_grid`
-  upgrades (`_MULTI_COL_GAP`, per-cell colors). 487 tests green.
-- **A3b-1 — DONE (2026-07-08).** Section-5 selector + Section-6 5-page stack + 3 plot-shell
-  pages (`display_selector`/`info_stack`/`vcg_page`/`speed_page`/`morphology_page`). Scope
-  drops: per-canvas Save/Pop-Out (§3 chart contract), `face_axis` inset → H4, the dead
-  Septal-Activation box. New `_widgets.labeled_value`. 481 tests green.
-- **Chart-interaction contract added (2026-07-08, planning).** §3 codifies uniform
-  per-canvas Save-.png / Pop-Out / pan-zoom (+ 3D drag-rotate), replacing MATLAB's
-  Save/Pop-Out buttons + the Section-10 toolbar. No code change.
-- **A3a — DONE (2026-07-07).** Sections 7–9 inert (`figure_bar`/`beat_editor`/
-  `removal_panel`). Corrections folded into §3/§5: no §7 Save-.png buttons; Section 10
-  dropped. `theme.py` gained `fiducial_rpk`/`fiducial_toff` (for D2). Confirmed the HARD
-  limits `_FIXED_WINDOW_SIZE` 1648×1011 + `_LEFT_COLUMN_MIN_WIDTH` 640. 474 tests green.
-- **A3 split into A3a + A3b (2026-07-07, planning).** Split by region (A3a right column
-  first, to pin the width budget where Section 8 is tightest); H3 depends on A3b's 6.6 shell.
-- **A2 — DONE (2026-07-06).** Sections 1–4 inert; `panels/` package + `_widgets.py`
-  factories; 3-column `main_window`. Defaults = `Annoparams()` startup state. Two forward
-  hooks: the dropdown option-list constants in `load_`/`annotation_panel` that **C1's
-  `params.py` reuses**, and `theme.apply_compact_chrome(app)` as the single density lever.
-  464 tests green.
-- **A1 — DONE (2026-07-06).** GUI skeleton (`app`/`main_window`/`theme`/`resources`/
-  `state`/`controller`). Hybrid native-Qt-first theme: chrome = Fusion `QPalette` swap
-  (`darkmode.m` not ported), only plot-signifier RGB in `Palette`. 454 tests green.
+- **C2 — DONE (2026-07-13).** Wavelet + Auto-Width enable-coupling + presets + Reset +
+  format-agnostic demographics loader (`io/demographics.py`, `registry.load_demographics`).
+  `pull_demographics`→`state.demographics` deferred to D3; Import(.anno) reassigned to F2.
+- **B3 — DONE (2026-07-13).** Load/Reload runs the full `batch_calc` wholesale (PVC/outlier/
+  debug off on a `replace` copy so `state.aps` keeps widget values); Safe Mode keeps the
+  lightweight `filter→VCG→peaks` path; `AppState.hr` stored-only. D1 reuses this machinery.
+- **C1 — DONE (2026-07-12).** `Annoparams`↔widgets round-trip (`gui/params.py`, 38 fields,
+  Sections 1/3/9). §4 deviations: HP wavelet level = direct value 6–14; median dropdown
+  NNetV2/Std only. `Controller.set_params_provider`/`_build_aps`. + pacing-method mutual exclusion.
+- **B2 — DONE (2026-07-12).** Load-Dir / ←→ / Reload / 3-state pacing indicator / Safe Mode;
+  shared no-emit `_process`; new `AppState` file_list/file_index/lead_ispaced/ecg_format/safe_mode.
+- **B1 — DONE (2026-07-10).** File load + signal info + rhythm strip; `plots/` `MplCanvas`+
+  `LeadPanel` (= `display_leads.m`); `Controller.load` (no `batch_calc`); new `AppState.qrs`.
+- **Phase-A cleanup pass — DONE (2026-07-10).** `gui/` code-quality sweep, pixel-identical;
+  shared `ReadoutPage` base (`panels/_readout_page.py`).
+- **A3b-3 — DONE (2026-07-09).** Utilities page (9 sub-panels), inert except live Dark-Mode.
+  Angle converter `azel2xyz` + spatial angle deferred to H3 as a compute-escape (§3).
+- **A3b-2 — DONE (2026-07-08).** VCG Calculations page (51 values / 11 panels + Data Export)
+  on the shared `value_grid`; 2 new `Palette` fields `metric_svg`/`metric_sai`.
+- **A3b-1 — DONE (2026-07-08).** Section-5 selector + Section-6 5-page stack + 3 plot-shell pages.
+- **A3a — DONE (2026-07-07).** Sections 7–9 inert; confirmed HARD limits `_FIXED_WINDOW_SIZE`
+  1648×1011 + `_LEFT_COLUMN_MIN_WIDTH` 640. Chart-interaction contract added to §3 (planning).
+- **A2 — DONE (2026-07-06).** Sections 1–4 inert; `panels/` + `_widgets.py`; dropdown option-list
+  constants reused by C1's `params.py`.
+- **A1 — DONE (2026-07-06).** GUI skeleton; hybrid native-Qt Fusion `QPalette` theme
+  (`darkmode.m` not ported), only plot-signifier RGB in `Palette`.
