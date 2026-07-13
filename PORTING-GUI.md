@@ -391,45 +391,75 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
   pacing indicator matches MATLAB on a paced ECG; Safe Mode loads + draws without
   computing.
 
-- **B3 — Load/Reload fuller-pipeline parity.**
-  **Scope:** close the gap where the port's lightweight Load/Reload display path
-  (`Controller._process`) diverges from MATLAB's Load (which runs the full `batch_calc`
-  and displays `batchout.filtered_vcg`). **Do a checklist pass:** systematically walk every
-  Load/Reload-triggered widget/effect against `batch_calc` and run the fuller pipeline where
-  MATLAB does — *not* one-flag-at-a-time patches. Known first entries (audit for more, don't
-  assume these are all): **Baseline Correct** (`baseline_correct_flag` → `baseline_shift`) and
-  **CWT cleaned R-peaks** (spike-removed traces + peaks re-detected on the interpolated signal).
-  Detail + code pointers in the note directly below. All library-side (no new compute;
-  `baseline_shift` + the pacing branch are already golden).
-  **Builds on:** B2, C1 (needs the real param boxes so the widgets actually drive `aps`).
-  **Eye-test:** toggle **Baseline Correct** + Reload shifts the VM trace like MATLAB; a CWT-on
-  Load shows spike-removed traces immediately (no Calculate). **Auto:** the stored `state.vcg`
-  equals `batch_calc(...).filtered_vcg` for the file + params (a direct controller assertion).
+- **B3 ✅ — Load/Reload runs the full `batch_calc` (parity with MATLAB Load). DONE (2026-07-13).**
+  `Controller._process` split into two branches: **Safe Mode** keeps the B1/B2 lightweight
+  `filter → VCG → peaks` path (MATLAB stops before `batch_calc`, `:3516`); the **normal path** now
+  calls `batch_calc(ecg_raw, calc_aps, Qualparams())` wholesale and displays straight off the
+  batchout — `filtered_ecg` (→ `state.ecg`), `filtered_vcg` (→ `state.vcg`, already
+  baseline-corrected + CWT/width-spike-handled), `beats_final.QRS` as intp (→ `state.qrs`, R-peak
+  stars), `lead_ispaced` (→ pacing indicator, collapsing B2's standalone detector), and `hr_orig`
+  (→ new `AppState.hr`, **stored only** — no visible widget; MATLAB's `hr_txt` is a hidden `.fig`
+  control the live app never renders, so there was never an HR readout to port). Outlier/PVC removal
+  + debug disabled (`:3429-3431`) on a `dataclasses.replace` **copy**, so `state.aps` keeps the true
+  widget values (C1 round-trip invariant intact). Fixes the default-case gap: `baseline_correct_flag`
+  defaults on, so Load now draws the baseline-shifted trace. **No `load_panel.py` change** —
+  `_refresh_pacing` already blanks the width-filter all-`-1` sentinel (negative sum, = MATLAB's
+  `sum >= 0` guard `:3556`). No new golden (`batch_calc`/`baseline_shift` already golden; reused as
+  the GUI oracle). 533 tests green (+2 controller: `state.vcg == batch_calc().filtered_vcg` numeric
+  oracle + baseline-toggle diff; reworked `test_pacing_skipped_when_cwt_off` →
+  `test_cwt_off_uses_width_filter_pacing` for the now-live width-filter sentinel path). Human eye-test
+  (baseline toggle / CWT traces / folder cycle vs MATLAB) still open. → **D1** reuses this exact
+  machinery, adding `module_output` + the median/beat/metric panels on top.
+  **Original decision (2026-07-13, user-confirmed):** the port's Load/Reload will **call the full
+  `batch_calc(ecg_raw, aps, qps)` wholesale**, exactly as MATLAB's `reload_Callback`
+  (`braveheart_gui.m:3528`) — *not* a piecemeal replication of individual pipeline steps in the
+  controller. This is the faithful, zero-replication, fully-golden-covered port, and it inherently
+  closes every current Load-display gap at once (baseline correction, CWT/width spike handling,
+  R-peak source, HR, pacing).
+  **Scope:** replace the guts of the **non-Safe-Mode** branch of `Controller._process` (the B1/B2
+  lightweight `filter → VCG → peaks` path) with a `batch_calc` call, mirroring MATLAB Load:
+  - **Disable outlier + PVC removal for this call** (`aps.outlier_removal = 0`,
+    `aps.pvc_removal = 0`, also `aps.debug = 0`) — MATLAB `:3429-3431`. Load never cleans beats;
+    artifact removal (and its auto/loop-guard machinery) stays a Calculate concern (D1 / F4).
+  - **Display straight off the batchout:** traces = `batchout.filtered_vcg` (`:3532`; already
+    baseline-shifted when `baseline_correct_flag` is on — the default), R-peak stars =
+    `batchout.beats_final.QRS` (`:3652`), HR = `batchout.hr_orig`, pacing = `batchout.lead_ispaced`.
+  - **Collapse the B2 standalone pacing detector** — the `find_and_interpolate_pacing_spikes_12L`
+    call currently inside `_process` becomes redundant; read `lead_ispaced` (which also carries the
+    width-filter all-`-1` sentinel) directly off the batchout.
+  - **Keep the metric tail undisplayed:** the state gate is unchanged — Load stores only what it
+    draws; Sections 4 / 6.x / 8 and the metric tables stay empty until Calculate (D1).
+  - **Safe Mode keeps its lightweight filter-only branch** — MATLAB explicitly stops *before*
+    `batch_calc` in Safe Mode (`:3516-3518`) so a broken ECG can still be visualized.
+  **Accepted tradeoff:** this faithfully reproduces MATLAB's *redundant* heavy compute —
+  `batch_calc` runs annotation + median + NNetV2 + quality on **every Load and every ←/→ file
+  step**, discarding all but the display outputs (MATLAB's own comment, `:3525-3526`, admits Load
+  runs it "only to calculate the HR"). Chosen for full compatibility + zero replication over a
+  lighter display-only path. If directory browsing feels sluggish in the eye-test, §4 permits a
+  later efficiency pass (a lighter compute entry point) — but ship faithful first.
+  **Why it matters even by default:** `baseline_correct_flag` defaults to **1**, so B1/B2's Load
+  currently draws the *un*-baseline-shifted VM trace on every file; wholesale `batch_calc` fixes
+  this inherently.
+  **No new compute:** `batch_calc` (full-pipeline goldens, `tests/pipeline/test_stage11.py`) and
+  `baseline_shift` (`tests/core/test_vcg.py`) are already golden — B3 is pure controller rewiring.
+  **Builds on:** B2, C1 (needs the real param boxes so the widgets drive `aps`).
+  **→ D1** reuses this exact machinery, adding `module_output` + the median / beat-list / metric
+  panels on top of the batchout Load already produces.
+  **Eye-test:** toggle **Baseline Correct** off + Reload → the VM trace shifts vs the default like
+  MATLAB; a CWT-on Load shows spike-removed/interpolated traces immediately (no Calculate).
+  **Auto:** `state.vcg` equals `batch_calc(ecg_raw, aps, qps).filtered_vcg` (removal flags off) for
+  the file + params — a direct controller assertion.
 
-> **⏳ B3 detail — "Load/Reload must run the fuller pipeline" (NOT B2;
-> user-confirmed 2026-07-12, broadened + staged as B3 2026-07-12).** The root gap: **MATLAB's Load runs the
-> full `batch_calc`** and displays `batchout.filtered_vcg` (`braveheart_gui.m:858`,
-> `batch_calc.m:302`), whereas the port's Load/Reload uses the deliberately **lightweight
-> `Controller._process`** (`from_file → filter → VCG.from_ecg → peaks`, B1/B2) and skips every
-> post-filter processing step. So any widget whose effect lives *inside* `batch_calc` shows
-> **no change at Load in the port** even though `to_annoparams` marshals it correctly. Known
-> symptoms (audit for more when this lands — do NOT assume these are the only two):
-> - **Baseline Correct** (`baseline_correct_flag`) — `batch_calc.py:156` applies
->   `filtered_vcg.baseline_shift(aps)` (small but visible VM shift in MATLAB); `_process` never
->   calls it, so the checkbox is inert at Load. Minimal fix = `if aps.baseline_correct_flag:
->   vcg = vcg.baseline_shift(aps)` in `_process` **after** computing `qrs` (keep peaks on the
->   unshifted VCG, matching `batch_calc`'s `qrs2`).
-> - **CWT cleaned R-peaks** — with CWT on, Load should show spike-removed traces + peaks
->   re-detected on the interpolated signal (B2 is detection-only). *How:* when CWT on &
->   `sum(lead_ispaced) >= pacer_spike_num`, reuse `batch_calc.py:120-148` (build `spikeless` ECG →
->   re-filter → re-VCG → re-peaks, honour `interpolate==0`) and store that vcg/qrs.
->
-> *Direction when implementing:* **systematically walk every Load/Reload-triggered widget/effect**
-> against `batch_calc` and run the fuller pipeline where MATLAB does, rather than patching one flag
-> at a time — a checklist pass, not spot fixes. All library-side (no new compute; `baseline_shift`
-> and the pacing branch are already golden). **Stage = B3** (this is its own Phase-B follow-up,
-> since it's a Load/Reload display concern independent of D1's Calculate/metrics work; D1 may reuse
-> the same machinery). Needs C1's real param boxes (done).
+> **⏳ B3 detail — decided 2026-07-13 (supersedes the 2026-07-12 "piecemeal minimal-fix" framing).**
+> The root gap: MATLAB's Load (`reload_Callback`, `braveheart_gui.m:3247`) runs the **full
+> `batch_calc`** (`:3528`) and displays `batchout.filtered_vcg` (`:3532`) + `beats_final.QRS`
+> (`:3652`), whereas the port's Load/Reload uses the deliberately lightweight `Controller._process`
+> (`from_file → filter → VCG.from_ecg → peaks`, B1/B2) and skips every post-filter step — so any
+> widget whose effect lives inside `batch_calc` is inert at Load in the port. **Resolution:** call
+> `batch_calc` wholesale (scope above), with outlier/PVC removal disabled (`:3429-3431`), not
+> per-flag patches. *Citation fix:* the earlier note cited `:858`, which is inside
+> `calculate_Callback`, **not** Load — the authoritative Load references are
+> `:3247`/`:3528`/`:3532`/`:3652` (+ removal-disable `:3429-3431`, Safe-Mode stop `:3516`).
 
 ### Phase C — Parameters marshalling
 
@@ -692,7 +722,7 @@ reconciled against the live app. Detail: code + comments + git + the §9 log.
 | A3b-3 | static layout: Utilities page (6.6, inert; Dark Mode live) ✅ | A3b-1 | eye |
 | B1 | load + signal info + rhythm strip ✅ | A2 | eye + auto |
 | B2 | Load-Dir, Reload, pacing indicator, Safe Mode ✅ | B1 | eye + auto |
-| B3 | Load/Reload fuller-pipeline parity (baseline correct, CWT cleaned peaks, …) | B2,C1 | eye + auto |
+| B3 | Load/Reload runs full `batch_calc` wholesale (PVC/outlier removal off), = MATLAB Load ✅ | B2,C1 | eye + auto |
 | C1 | Annoparams ↔ widgets round-trip ✅ | A2 | **auto** |
 | C2 | enable-coupling, presets, Reset, demographics | C1,B1 | eye |
 | D1 | Calculate driver + median panel | B1,C1 | eye + auto |
@@ -728,6 +758,29 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **B3 — DONE (2026-07-13).** Load/Reload now runs the full `batch_calc` wholesale. `_process` split:
+  Safe Mode keeps the B1/B2 lightweight `filter → VCG → peaks` path (`:3516`); normal path calls
+  `batch_calc(ecg_raw, calc_aps, Qualparams())` and displays `filtered_ecg`/`filtered_vcg`/
+  `beats_final.QRS`(→intp)/`lead_ispaced`/`hr_orig` off the batchout. Outlier/PVC/debug disabled on a
+  `dataclasses.replace` copy (`:3429-3431`) so `state.aps` keeps widget values (C1 invariant). New
+  `AppState.hr` (stored only — MATLAB `hr_txt` is a hidden `.fig` control the live app never renders,
+  confirmed by user; no visible readout ported). B2's standalone pacing detector collapsed into
+  `batchout.lead_ispaced`; `_refresh_pacing` needed no change (already blanks the width-filter all-`-1`
+  sentinel via the negative-sum branch, = MATLAB `:3556`). Fixes the default gap: `baseline_correct_flag`
+  defaults on, so Load now draws the baseline-shifted trace. No new golden. 533 tests green (+2 new
+  controller tests; reworked one pacing test for the now-live width sentinel). D1 reuses this machinery.
+- **B3 — SCOPED (2026-07-13, planning; superseded by the DONE entry above).** Settled the Load/Reload approach after
+  a code audit: call the **full `batch_calc` wholesale** with outlier/PVC removal disabled
+  (`braveheart_gui.m:3429-3431`), mirroring MATLAB `reload_Callback:3528` — display
+  `filtered_vcg`/`beats_final.QRS`/`hr_orig`/`lead_ispaced` off the batchout; the B2 standalone
+  pacing detector collapses into `batchout.lead_ispaced`; Safe Mode keeps its lightweight
+  filter-only branch (`:3516`). Chosen over a lighter display-only path for **full compatibility +
+  zero replication** (accepts MATLAB's redundant per-load NNetV2/quality compute — its own comment
+  `:3525-3526` admits Load runs `batch_calc` "only to calculate the HR"; §4 allows a later
+  efficiency pass if browsing lags). Verified this fixes a **default-case** gap: `baseline_correct_flag`
+  defaults on, so B1/B2's Load currently draws the un-baseline-shifted VM trace on every file.
+  Corrected the prior note's wrong `:858` citation (that line is `calculate_Callback`, not Load).
+  No new compute — `batch_calc`/`baseline_shift` already golden. D1 reuses the same machinery.
 - **C1 — DONE (2026-07-12).** `Annoparams` ↔ widgets round-trip. New `gui/params.py`
   (`to_annoparams`/`from_annoparams` = `pull_guiparams.m`/`push_guiparams.m`) marshals all
   38 widget-backed fields across Sections 1/3/**9**; non-widget fields carried through from

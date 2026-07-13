@@ -13,19 +13,18 @@ phases (B/D/F) implement.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
 
+import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from braveheart.core import ECG12, VCG, Annoparams
 from braveheart.gui.state import AppState
 from braveheart.gui.theme import Theme
-from braveheart.signal.pacing import find_and_interpolate_pacing_spikes_12L
-
-if TYPE_CHECKING:
-    import numpy.typing as npt
+from braveheart.metrics import Qualparams
+from braveheart.pipeline import batch_calc
 
 
 class Controller(QObject):
@@ -101,38 +100,49 @@ class Controller(QObject):
         return aps
 
     def _process(self, path: str, fmt: str | None, *, cwt: bool) -> None:
-        """Read + filter + build the VCG + detect R-peaks (no signal emitted).
+        """Load the file into the display state (no signal emitted).
 
-        Mirrors the *display* half of MATLAB's Load callback (``display_leads.m``),
-        not the full Calculate pipeline: no ``batch_calc`` runs here (that is Phase
-        D1). ``maxRR_hr`` is passed as ``NaN`` exactly as ``batch_calc`` does.
+        Ports MATLAB's Load (``reload_Callback``, ``braveheart_gui.m:3247``):
 
-        When the CWT Spike Filter is on (and not Safe Mode) it additionally runs the
-        golden-tested pacing detector to populate ``lead_ispaced`` for the Section-1
-        indicator. This is **detection only** — the interpolated / re-filtered signal
-        that ``batch_calc`` produces from paced ECGs stays in D1; the displayed trace
-        is unchanged. ``lead_ispaced`` is recomputed (or cleared to ``None``) on every
-        call, so a CWT-off reload clears a stale paced state.
+        - **Normal path** runs the full ``batch_calc`` wholesale (``:3528``) and
+          displays straight off the batchout — ``filtered_ecg``/``filtered_vcg``
+          (already baseline-corrected + CWT-spike-handled), ``beats_final.QRS`` as
+          the R-peaks (``:3652``), ``lead_ispaced`` for the pacing indicator, and
+          ``hr_orig`` (stored only). Outlier/PVC removal + debug are disabled for
+          this pass (``:3429-3431``) — Load never cleans beats; that stays a
+          Calculate concern (D1/F4). The removal-off flags are applied to a *copy*
+          so ``state.aps`` keeps the true widget values (C1 round-trip invariant).
+        - **Safe Mode** stops before ``batch_calc`` (``:3516``) and keeps the
+          lightweight ``filter → VCG → peaks`` path so a broken ECG still draws.
+
+        The state gate is unchanged: only the drawn fields are stored; the metric
+        tail (Sections 4 / 6.x / 8) stays empty until Calculate (D1).
 
         Raises whatever the loader raises (bad path/format/parse); callers surface it.
         """
         aps = self._build_aps(cwt=cwt)
         ecg_raw = ECG12.from_file(path, format=fmt)
-        filtered, _highpass_lvl = ecg_raw.filter(float("nan"), aps)
-        vcg = VCG.from_ecg(filtered, aps)
-        qrs = vcg.peaks(aps)
-
-        lead_ispaced: dict[str, int] | None = None
-        if aps.cwt_spike_removal and not self._state.safe_mode:
-            *_, lead_ispaced = find_and_interpolate_pacing_spikes_12L(
-                cast("dict[str, npt.ArrayLike]", ecg_raw.leads),
-                ecg_raw.hz,
-                aps.pacer_zcut,
-                aps.pacer_zpk,
-                aps.pacer_maxscale,
-            )
-
         state = self._state
+
+        lead_ispaced: dict[str, int] | None
+        hr: float | None
+        if state.safe_mode:
+            filtered, _highpass_lvl = ecg_raw.filter(float("nan"), aps)
+            vcg = VCG.from_ecg(filtered, aps)
+            qrs = vcg.peaks(aps)
+            lead_ispaced = None
+            hr = None
+        else:
+            calc_aps = dataclasses.replace(
+                aps, outlier_removal=0, pvc_removal=0, debug=0
+            )
+            batchout = batch_calc(ecg_raw, calc_aps, Qualparams())
+            filtered = batchout.filtered_ecg
+            vcg = batchout.filtered_vcg
+            qrs = np.asarray(batchout.beats_final.QRS, dtype=np.intp)
+            lead_ispaced = batchout.lead_ispaced
+            hr = batchout.hr_orig
+
         state.filename = str(Path(path))
         state.ecg_format = fmt
         state.ecg_raw = ecg_raw
@@ -141,6 +151,7 @@ class Controller(QObject):
         state.qrs = qrs
         state.aps = aps
         state.lead_ispaced = lead_ispaced
+        state.hr = hr
 
     @staticmethod
     def _sibling_files(path: str) -> list[str]:

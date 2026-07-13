@@ -196,12 +196,22 @@ def test_pacing_absent_example1(qapp: object) -> None:
     assert sum(st.lead_ispaced.values()) == 0
 
 
-def test_pacing_skipped_when_cwt_off(qapp: object) -> None:
+def test_cwt_off_uses_width_filter_pacing(qapp: object) -> None:
+    """CWT detection is skipped, but Load's ``batch_calc`` still runs the default
+    Width Filter (``spike_removal``): a paced file yields the all-``-1`` sentinel
+    (which ``_refresh_pacing`` blanks); an unpaced file yields ``None``."""
     c = Controller()
     c.load(str(MUSE_DIR / "example4.xml"), "muse_xml", cwt=False)
     st = c.state
-    assert st.lead_ispaced is None
     assert st.aps.cwt_spike_removal == 0
+    # Width filter flagged the paced ECG -> sentinel dict of all -1 (not a CWT 0/1
+    # detection dict); its negative sum makes the indicator blank.
+    assert st.lead_ispaced is not None
+    assert set(st.lead_ispaced.values()) == {-1}
+    assert sum(st.lead_ispaced.values()) < 0
+
+    c.load(str(MUSE_DIR / "example1.xml"), "muse_xml", cwt=False)
+    assert c.state.lead_ispaced is None  # unpaced -> width filter doesn't flag
 
 
 def test_safe_mode_forces_params_and_skips_pacing(qapp: object) -> None:
@@ -225,3 +235,59 @@ def test_set_safe_mode_flips_without_emit(qapp: object) -> None:
     assert fired == []
     c.set_safe_mode(False)
     assert c.state.safe_mode is False
+
+
+# -- B3: Load runs the full batch_calc wholesale -------------------------------
+
+
+def test_load_matches_batch_calc(qapp: object) -> None:
+    """Numeric oracle: the non-Safe-Mode load displays straight off ``batch_calc``
+    (removal flags off), exactly like MATLAB's Load."""
+    import dataclasses
+
+    import numpy as np
+
+    from braveheart.core import Annoparams
+    from braveheart.metrics import Qualparams
+    from braveheart.pipeline import batch_calc
+
+    path = MUSE_DIR / "example1.xml"
+    ecg_raw = ECG12.from_file(path)
+    aps = dataclasses.replace(Annoparams(), outlier_removal=0, pvc_removal=0, debug=0)
+    batchout = batch_calc(ecg_raw, aps, Qualparams())
+
+    c = Controller()
+    c.load(str(path), "muse_xml")
+    st = c.state
+    assert st.vcg is not None and st.ecg is not None and st.qrs is not None
+    for lead in ("X", "Y", "Z", "VM"):
+        np.testing.assert_array_equal(
+            getattr(st.vcg, lead), getattr(batchout.filtered_vcg, lead)
+        )
+    np.testing.assert_array_equal(
+        st.qrs, np.asarray(batchout.beats_final.QRS, dtype=np.intp)
+    )
+    assert st.hr == batchout.hr_orig
+
+
+def test_baseline_correct_toggle_shifts_trace(qapp: object) -> None:
+    """Toggling Baseline Correct off changes the displayed VM trace (the
+    automatable core of the B3 eye-test) — proof Load respects the flag now."""
+    import dataclasses
+
+    import numpy as np
+
+    from braveheart.core import Annoparams
+
+    path = MUSE_DIR / "example1.xml"
+    c = Controller()
+    c.load(str(path), "muse_xml")  # default: baseline_correct_flag on
+    assert c.state.vcg is not None
+    vm_on = c.state.vcg.VM.copy()
+
+    c.set_params_provider(
+        lambda: dataclasses.replace(Annoparams(), baseline_correct_flag=0)
+    )
+    c.reload()
+    vm_off = c.state.vcg.VM.copy()
+    assert not np.array_equal(vm_on, vm_off)

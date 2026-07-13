@@ -68,6 +68,10 @@ class AppState:
     lead_ispaced: dict[str, int] | None = None
     #: Loader key of the last load, so ``reload()`` can reprocess headlessly.
     ecg_format: str | None = None
+    #: First-pass heart rate (``batchout.hr_orig``) computed at Load. Stored for
+    #: later phases only; MATLAB's ``hr_txt`` is a hidden ``.fig`` control the live
+    #: app never renders, so there is no visible HR readout (B3).
+    hr: float | None = None
 
     # -- directory browsing (Load-Dir / arrows) --------------------------------
     file_list: list[str] = field(default_factory=list)
