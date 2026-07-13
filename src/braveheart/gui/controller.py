@@ -24,7 +24,7 @@ from braveheart.core import ECG12, VCG, Annoparams
 from braveheart.gui.state import AppState
 from braveheart.gui.theme import Theme
 from braveheart.io import load_demographics
-from braveheart.metrics import Qualparams
+from braveheart.metrics import ModuleFlags, Qualparams, module_output
 from braveheart.pipeline import batch_calc
 
 
@@ -156,6 +156,32 @@ class Controller(QObject):
         # Demographics auto-fill (C2, = MATLAB xml_demographics per load). Read via the
         # format-agnostic registry entry point; a file with none yields all-N/A.
         state.file_demographics = load_demographics(path, fmt)
+        self._clear_results()
+
+    def _clear_results(self) -> None:
+        """Drop every Calculate result so a fresh load/reload starts uncalculated.
+
+        Ports MATLAB's ``reload_Callback`` → ``clear_GEH_calculations_GUI`` /
+        ``clear_beat_listbox_GUI`` (``braveheart_gui.m:3392-3393``): a newly loaded or
+        reloaded file must show no stale median beats, metrics, beat list, or
+        fiducial overlays until Calculate runs again. Panels reading these fields
+        (median canvas, rhythm-strip fiducials, readouts, stats table) blank/reset on
+        the ``None`` state; ``is_calculated`` returns to ``False``.
+        """
+        state = self._state
+        state.beats = None
+        state.medianbeat = None
+        state.median_vcg = None
+        state.beatsig_vcg = None
+        state.geh = None
+        state.lead_morph = None
+        state.vcg_morph = None
+        state.beat_stats = None
+        state.quality = None
+        state.correlation_test = None
+        state.qps = None
+        state.module_flags = None
+        state.selection = None
 
     @staticmethod
     def _sibling_files(path: str) -> list[str]:
@@ -240,8 +266,50 @@ class Controller(QObject):
         self._state.safe_mode = bool(on)
 
     def calculate(self) -> None:
-        """Run ``batch_calc`` on the loaded ECG (implemented in Phase D1)."""
-        raise NotImplementedError("wired in Phase D1")
+        """Run the full analysis on the loaded ECG — MATLAB ``calculate_Callback``.
+
+        Mirrors the CLI's ``_run_analyze`` (``cli.py``) so every number the GUI shows
+        equals ``braveheart analyze`` for the same file + params (the numeric oracle):
+        run ``batch_calc`` with the **true** widget ``Annoparams`` — *not* the
+        removal-off copy Load uses — then ``module_output`` for the three metric
+        modules, and store the results in ``AppState``. A no-op with no signal if no
+        ECG is loaded (matching the button being meaningless before Load).
+
+        The interactive / auto outlier-PVC removal (``All Auto``, the Remove buttons)
+        stays deferred to F4; D1 shows the median beats + quality/correlation readouts.
+        """
+        state = self._state
+        if state.ecg_raw is None:
+            return
+        aps = (
+            self._params_provider()
+            if self._params_provider is not None
+            else Annoparams()
+        )
+        qps = Qualparams()
+        flags = ModuleFlags()  # all modules on = CLI default; Utilities toggles → H3
+        batchout = batch_calc(state.ecg_raw, aps, qps)
+        geh, lead_morph, vcg_morph = module_output(
+            batchout.median_12L, batchout.medianvcg1, batchout.medianbeat, aps, flags
+        )
+
+        state.beats = batchout.beats_final
+        # Refresh the R-peaks from the calculated beats so the rhythm-strip stars +
+        # fiducial overlays track any outlier/PVC removal (Load's were pre-removal).
+        state.qrs = np.asarray(batchout.beats_final.QRS, dtype=np.intp)
+        state.medianbeat = batchout.medianbeat
+        state.median_vcg = batchout.medianvcg1
+        state.beatsig_vcg = batchout.beatsig_vcg
+        state.correlation_test = batchout.correlation_test
+        state.beat_stats = batchout.beat_stats
+        state.quality = batchout.quality
+        state.geh = geh
+        state.lead_morph = lead_morph
+        state.vcg_morph = vcg_morph
+        state.aps = aps
+        state.qps = qps
+        state.module_flags = flags
+        self.state_changed.emit()
 
 
 __all__ = ["Controller"]

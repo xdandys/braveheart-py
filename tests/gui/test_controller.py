@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from braveheart.core import ECG12
 from braveheart.gui.controller import Controller
 from braveheart.gui.theme import Theme
@@ -43,11 +41,14 @@ def test_set_theme_same_is_noop(qapp: object) -> None:
     assert fired == []
 
 
-def test_calculate_is_a_stub(qapp: object) -> None:
-    """reload() is live as of B2; only Calculate (D1) remains a stub."""
+def test_calculate_noop_when_unloaded(qapp: object) -> None:
+    """Calculate before any Load is a silent no-op (D1) — no signal, no results."""
     c = Controller()
-    with pytest.raises(NotImplementedError):
-        c.calculate()  # Phase D1
+    fired: list[int] = []
+    c.state_changed.connect(lambda: fired.append(1))
+    c.calculate()
+    assert fired == []
+    assert not c.state.is_calculated
 
 
 def test_load_populates_state(qapp: object) -> None:

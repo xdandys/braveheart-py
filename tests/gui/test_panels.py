@@ -344,7 +344,8 @@ def test_rhythm_panel_structure(qapp: object) -> None:
 def test_median_panel_structure(qapp: object) -> None:
     panel = MedianPanel(Controller())
     assert panel.title() == "Median Beats"
-    assert len(panel.plot_areas) == 4
+    # The four lead rows are drawn by one spanning canvas (D1) with four axes.
+    assert len(panel.median_canvas._figure.axes) == 4
     # X/Y/Z carry X-Corr readouts; VM does not.
     assert set(panel.xcorr_values) == {"X", "Y", "Z"}
     assert all(lbl.text() == "0.000" for lbl in panel.xcorr_values.values())

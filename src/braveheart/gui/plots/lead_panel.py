@@ -40,6 +40,11 @@ _Y_PAD = 0.1
 _TRACE_LW = 0.6
 _BASELINE_LW = 0.5
 _STAR_SIZE = 25
+#: Per-beat fiducial verticals (Qon/Qoff/Toff) shown after Calculate
+#: (show_fiducialpts_gui.m): dotted `:` (vs the median panel's dashed `--` — the
+#: "thinner" style), linewidth 1.2, in the theme foreground.
+_FIDUCIAL_LW = 1.2
+_FIDUCIAL_STYLE = ":"
 #: Tick-label font size for the amplitude / sample-number ticks.
 _TICK_FONT = 7
 #: Max x-tick intervals — denser than the ~5-tick default (sample-number axis).
@@ -69,6 +74,8 @@ class LeadPanel(MplCanvas):
     def refresh(self) -> None:
         vcg = self.controller.state.vcg
         qrs = self.controller.state.qrs
+        # Present only after Calculate; None on load/reload → no fiducial overlay.
+        beats = self.controller.state.beats
         palette = self.plot_palette
         # `vert_lines` is the theme foreground (black light / white dark): the zero
         # baseline *and* the axis chrome so spines/ticks/numbers stay readable in dark.
@@ -95,6 +102,19 @@ class LeadPanel(MplCanvas):
             self._set_padded_ylim(ax, trace)
             ax.set_xlim(0, max(n - 1, 1))
             ax.locator_params(axis="x", nbins=_X_TICK_BINS)
+            # Per-beat Qon/Qoff/Toff verticals over the trace (after Calculate); the
+            # R-peak is the magenta star, not a line (show_fiducialpts_gui.m).
+            if beats is not None:
+                for fiducials in (beats.Q, beats.S, beats.Tend):
+                    for pos in np.asarray(fiducials, dtype=float):
+                        if not np.isnan(pos):
+                            ax.axvline(
+                                pos,
+                                color=fg,
+                                linestyle=_FIDUCIAL_STYLE,
+                                linewidth=_FIDUCIAL_LW,
+                                zorder=3,
+                            )
             if qrs is not None and qrs.size:
                 ax.scatter(
                     qrs,
@@ -102,7 +122,7 @@ class LeadPanel(MplCanvas):
                     marker="*",
                     color=palette.rpeak_marker,
                     s=_STAR_SIZE,
-                    zorder=3,
+                    zorder=4,
                 )
 
         # Full synchronous repaint (not draw_idle): a coalesced/blitted redraw leaves

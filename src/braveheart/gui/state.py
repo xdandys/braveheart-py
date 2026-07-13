@@ -27,9 +27,9 @@ if TYPE_CHECKING:
     from braveheart.io import EcgDemographics
     from braveheart.metrics import (
         BeatStats,
-        GEHResult,
         LeadMorphology,
         Quality,
+        VCGCalc,
         VCGMorphology,
     )
     from braveheart.metrics.module_output import ModuleFlags
@@ -86,7 +86,11 @@ class AppState:
     beats: Beats | None = None
     medianbeat: Beats | None = None
     median_vcg: VCG | None = None
-    geh: GEHResult | None = None
+    #: Constituent-beat stacks (N beats × M samples per lead) that the median was
+    #: averaged from; drawn dotted behind each median and used for its y-scale
+    #: (display_medianbeats.m). ``None`` until Calculate.
+    beatsig_vcg: VCG | None = None
+    geh: VCGCalc | None = None
     lead_morph: LeadMorphology | None = None
     vcg_morph: VCGMorphology | None = None
     beat_stats: BeatStats | None = None

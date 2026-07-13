@@ -1,14 +1,17 @@
 """Section 4 — "Median Beats" (the per-lead median waveforms + quality readouts).
 
-Four stacked lead rows (``X``/``Y``/``Z`` carry an ``X-Corr: 0.000`` readout under
-the ``mV`` label; ``VM`` does not), the per-lead ``X Stats`` / ``Y Stats`` /
-``Z Stats`` and ``Quality`` buttons, the green ``Prob (%)`` / ``Counts`` panels, and
-the ``Export`` button. The real median traces + numbers land in Stage D1
-(``display_medianbeats.m``).
+Four stacked lead rows (``X``/``Y``/``Z`` carry an ``X-Corr`` readout under the ``mV``
+label; ``VM`` does not) beside the real
+:class:`~braveheart.gui.plots.median_beats.MedianBeats` canvas, the per-lead
+``X Stats`` / ``Y Stats`` / ``Z Stats`` and ``Quality`` buttons, the ``Prob (%)`` /
+``Counts`` panels (green/red per quality), and the ``Export`` button. D1 fills the
+traces (``display_medianbeats.m``) and the readouts (``update_gui_values.m`` X-Corr +
+``update_gui_quality.m`` Prob/Counts).
 """
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
@@ -26,18 +29,28 @@ from braveheart.gui.panels._widgets import (
     LEAD_SIDE_COL_WIDTH,
     css_rgb,
     lead_label,
-    plot_placeholder,
     set_bold,
     tiny,
 )
+from braveheart.gui.plots import MedianBeats
 from braveheart.gui.theme import Theme, palette_for
+from braveheart.metrics import Qualparams
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-# The quality panels are green in MATLAB regardless of theme (update_gui_quality.m),
-# so this signifier is theme-invariant; take it from the (identical) light palette.
+# The quality panels are green/red in MATLAB regardless of theme (update_gui_quality.m),
+# so these signifiers are theme-invariant; take them from the (identical) light palette.
 _QUALITY_GREEN = css_rgb(palette_for(Theme.LIGHT).quality_good)
+_QUALITY_RED = css_rgb(palette_for(Theme.LIGHT).quality_bad)
+#: Good-quality probability cut-offs (``Qualparams().prob``); prob outside → red panel.
+_PROB_CUTOFFS = Qualparams().prob
+
+
+def _set_quality_color(value: QLabel, *, ok: bool) -> None:
+    """Paint a quality-panel value green (in range) or red (out of range / NaN)."""
+    bg = _QUALITY_GREEN if ok else _QUALITY_RED
+    value.setStyleSheet(f"background-color: {bg}; color: black;")
 
 
 def _quality_cell(caption: str) -> tuple[QWidget, QLabel]:
@@ -68,7 +81,6 @@ class MedianPanel(QGroupBox):
         super().__init__("Median Beats", parent)
         self.controller = controller
 
-        self.plot_areas: list[QWidget] = []
         self.xcorr_values: dict[str, QLabel] = {}
 
         grid = QGridLayout(self)
@@ -81,10 +93,12 @@ class MedianPanel(QGroupBox):
             if xcorr is not None:
                 self.xcorr_values[name] = xcorr
             grid.addWidget(block, row, 0)
-            area = plot_placeholder()
-            self.plot_areas.append(area)
-            grid.addWidget(area, row, 1)
             grid.setRowStretch(row, 1)
+
+        # One canvas spanning the four label rows; its axes line up with the labels
+        # (same layout as RhythmPanel). Replaces the four inert plot placeholders.
+        self.median_canvas = MedianBeats(controller)
+        grid.addWidget(self.median_canvas, 0, 1, len(LEAD_ROWS), 1)
 
         # Right column: one Stats button per XYZ row, centered on its chart.
         self.x_stats_button = QPushButton("X Stats")
@@ -135,6 +149,58 @@ class MedianPanel(QGroupBox):
         grid.setColumnStretch(1, 1)
         # Match the rhythm panel's right-column width so both chart columns align.
         grid.setColumnMinimumWidth(2, LEAD_SIDE_COL_WIDTH)
+
+        # Fill the X-Corr + Prob/Counts readouts whenever a Calculate lands (the canvas
+        # subscribes to state_changed itself). Guarded so a pre-Calculate Load is inert.
+        controller.state_changed.connect(self._refresh_readouts)
+
+    def _refresh_readouts(self) -> None:
+        """Sync X-Corr / Prob (%) / Counts to the current state.
+
+        After Calculate: X-Corr = ``update_gui_values.m`` (correlation X/Y/Z, 3 dp — the
+        library already rounds to 3, and MATLAB drops the trailing zero);
+        Prob/Counts = ``update_gui_quality.m`` (green when in range / zero flags, red
+        otherwise). When results clear (Load/Reload = ``clear_GEH_calculations``) each
+        readout resets to its inert placeholder (X-Corr ``0.000``, Prob/Counts green
+        ``NaN``).
+        """
+        state = self.controller.state
+        corr = state.correlation_test
+        for name in ("X", "Y", "Z"):
+            label = self.xcorr_values.get(name)
+            if label is None:
+                continue
+            if corr is None:
+                label.setText("0.000")
+            else:
+                value = getattr(corr, name.lower())
+                label.setText("NaN" if math.isnan(value) else f"{value:.3f}")
+
+        quality = state.quality
+        if quality is None:
+            self.prob_value.setText("NaN")
+            self.counts_value.setText("NaN")
+            _set_quality_color(self.prob_value, ok=True)
+            _set_quality_color(self.counts_value, ok=True)
+            return
+        prob = quality.prob_value
+        prob_ok = (not math.isnan(prob)) and (
+            _PROB_CUTOFFS[0] <= prob <= _PROB_CUTOFFS[1]
+        )
+        self.prob_value.setText("NaN" if math.isnan(prob) else f"{100 * prob:.1f}")
+        _set_quality_color(self.prob_value, ok=prob_ok)
+
+        count = quality.counter()
+        self.counts_value.setText(str(int(count)))
+        _set_quality_color(self.counts_value, ok=count == 0)
+
+    def retheme(self) -> None:
+        """Recolor the embedded canvas for the active theme (called by MainWindow).
+
+        The Prob/Counts panels are theme-invariant (green/red hardcoded in MATLAB), so
+        only the trace canvas needs recoloring here.
+        """
+        self.median_canvas.retheme()
 
 
 __all__ = ["MedianPanel"]

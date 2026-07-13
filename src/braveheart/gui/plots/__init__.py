@@ -9,6 +9,7 @@ and the Section-2 :class:`LeadPanel`; later phases add the median/VCG/speed canv
 from __future__ import annotations
 
 from braveheart.gui.plots.lead_panel import LeadPanel
+from braveheart.gui.plots.median_beats import MedianBeats
 from braveheart.gui.plots.mpl_canvas import MplCanvas
 
-__all__ = ["LeadPanel", "MplCanvas"]
+__all__ = ["LeadPanel", "MedianBeats", "MplCanvas"]

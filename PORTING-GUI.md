@@ -396,14 +396,37 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 
 ### Phase D — Calculate & results
 
-- **D1 — Calculate driver + median-beat panel.**
+- **D1 ✅ (2026-07-13) — Calculate driver + median-beat panel.**
   **Scope:** Calculate → `batch_calc(ecg_raw, aps, qps)` → `module_output` (gated
   by the three module flags) → store in `AppState`; draw Section-4 median panel
   (= `display_medianbeats.m`): X/Y/Z blue + VM red medians, constituent beats
   dotted, dashed Q/S/Tend, blue `*` at T-peak; X-Corr + Prob readouts.
   **Builds on:** B1, C1.
-  **Eye-test:** Calculate → median panel matches MATLAB Section 4. **Auto:**
+  **Eye-test (open):** Calculate → median panel matches MATLAB Section 4. **Auto:**
   X-Corr, Prob, and the median fiducials equal the CLI output for the file.
+  **Done:** `Controller.calculate` mirrors the CLI `_run_analyze` (batch_calc +
+  `module_output(ModuleFlags())`, real widget aps — *not* Load's removal-off copy),
+  storing `beats`/`medianbeat`/`median_vcg`/`beatsig_vcg`/`geh`/`lead_morph`/
+  `vcg_morph`/`beat_stats`/`quality`/`correlation_test`. New `plots/median_beats.py`
+  `MedianBeats(MplCanvas)` (template = `LeadPanel`); `MedianPanel` swaps its four
+  placeholders for the one spanning canvas + wires X-Corr / Prob-Counts (green/red via
+  `Qualparams().prob`, uses `quality.prob_value` **not** the `prob` flag) + `retheme`.
+  Section-3 stats table filled from `beat_stats` in `main_window`. New `AppState`
+  field `beatsig_vcg`; `geh` annotation corrected `GEHResult`→`VCGCalc`. Interactive/
+  auto removal → F4; Utilities module-flag toggles → H3.
+  **Follow-up (user 2026-07-13):** (1) the **rhythm strip (`LeadPanel`) now overlays
+  per-beat dotted Qon/Qoff/Toff verticals** after Calculate (= `show_fiducialpts_gui.m`;
+  dotted `:` lw1.2 vs the median panel's dashed `--` — the "thinner" style), pulled
+  forward from D2's scope; Calculate also refreshes `state.qrs` from the calculated beats
+  so R-stars track removal. (2) **Load/Reload/←→ now clears every Calculate result**
+  (`Controller._clear_results` = MATLAB `reload_Callback` → `clear_GEH_calculations_GUI` /
+  `clear_beat_listbox_GUI`): the median canvas blanks and X-Corr/Prob/Counts + stats
+  reset to placeholders until Calculate re-runs (`is_calculated`→False). 583 tests green (+9).
+  **+Cosmetic (user 2026-07-13):** X-Corr now 3 dp not 4 (`.3f` — the library rounds to 3;
+  MATLAB drops the trailing zero); median constituent-beat linewidth 0.4→0.7 so the
+  high-contrast dotted traces read prominently (darker in light / lighter in dark); the
+  Section-3 stat table rounds via `math.matlab_round` (half away from zero, = MATLAB
+  `round()`) so IQR 8.5→9 not Python's banker's 8.
 
 - **D2 — Beat list + fiducial overlays + quality panels.**
   **Scope:** populate Annotated-Beats list (Qon/R/Qoff/Toff, `#`/`**` markers);
@@ -621,7 +644,7 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 | B3 | Load/Reload runs full `batch_calc` wholesale (PVC/outlier removal off), = MATLAB Load ✅ | B2,C1 | eye + auto |
 | C1 | Annoparams ↔ widgets round-trip ✅ | A2 | **auto** |
 | C2 | enable-coupling, presets, Reset, demographics ✅ | C1,B1 | eye |
-| D1 | Calculate driver + median panel | B1,C1 | eye + auto |
+| D1 | Calculate driver + median panel ✅ | B1,C1 | eye + auto |
 | D2 | beat list + fiducial overlays + quality panels | D1 | eye + auto |
 | D3 | VCG Calculations table (~90 values + arrows) | D1,C2 | **auto** |
 | E1 | static 3D VCG loop | D1 | eye |
@@ -654,6 +677,15 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **D1 — DONE (2026-07-13).** Calculate driver (`Controller.calculate` = CLI `_run_analyze`:
+  `batch_calc` + `module_output(ModuleFlags())`, real widget aps) + Section-4 median panel
+  (`plots/median_beats.py`, template = `LeadPanel`). `MedianPanel` canvas swap + X-Corr/
+  Prob-Counts readouts (`quality.prob_value`, green/red via `Qualparams().prob`); Section-3
+  stats table from `beat_stats`. New `AppState.beatsig_vcg`; `geh` annotation → `VCGCalc`.
+  Removal → F4; module-flag toggles → H3. **+Follow-up:** rhythm-strip per-beat dotted
+  Qon/Qoff/Toff overlay (= `show_fiducialpts_gui.m`, from D2) + `state.qrs` refresh on
+  Calculate; Load/Reload clears all Calculate results (`_clear_results` = `clear_GEH_*`).
+  583 tests green (+9).
 - **C2 — DONE (2026-07-13).** Wavelet + Auto-Width enable-coupling + presets + Reset +
   format-agnostic demographics loader (`io/demographics.py`, `registry.load_demographics`).
   `pull_demographics`→`state.demographics` deferred to D3; Import(.anno) reassigned to F2.

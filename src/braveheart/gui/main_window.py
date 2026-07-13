@@ -43,6 +43,7 @@ from braveheart.gui.panels import (
     RhythmPanel,
 )
 from braveheart.gui.theme import Theme, apply_compact_chrome, apply_theme
+from braveheart.math import matlab_round
 
 # Fixed, non-resizable client size — mirrors the non-resizable MATLAB GUI, sized
 # to fit a FullHD screen. HARD LIMIT: this must not grow. It is also a dev-time
@@ -64,6 +65,15 @@ _COLUMN_STRETCH = (25, 46, 14)
 # the wordmark, on the subtitle's baseline in the bottom band of the pixmap.
 _VERSION_SUBTITLE_FRAC = 0.90
 _VERSION_RIGHT_MARGIN = 2
+
+# Map the Section-3 fiducial-statistics table's (row, col) labels onto BeatStats
+# field names — ``<prefix>_<suffix>`` (e.g. ("QRS Duration (ms)", "Med") → qrs_median).
+_STAT_ROW_PREFIX = {
+    "QRS Duration (ms)": "qrs",
+    "JT Interval (ms)": "jt",
+    "QT Interval (ms)": "qt",
+}
+_STAT_COL_SUFFIX = {"Med": "median", "Min": "min", "Max": "max", "IQR": "iqr"}
 
 
 def _qapp() -> QApplication | None:
@@ -117,6 +127,12 @@ class MainWindow(QMainWindow):
         # Demographics auto-fill: push the file's age/sex/race onto the Utilities page
         # whenever the loaded state changes (= MATLAB's per-load xml_demographics fill).
         self.controller.state_changed.connect(self._refresh_demographics)
+        # D1: Calculate runs the full analysis; the annotation panel's fiducial-point
+        # statistics table fills from the resulting beat_stats (= update_gui_values.m).
+        self.annotation_panel.calculate_button.clicked.connect(
+            self.controller.calculate
+        )
+        self.controller.state_changed.connect(self._refresh_statistics)
 
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()
@@ -217,6 +233,22 @@ class MainWindow(QMainWindow):
         if demo is not None:
             apply_demographics(self.info_stack.utilities_page, demo)
 
+    def _refresh_statistics(self) -> None:
+        """Sync the Section-3 QRS/JT/QT × Med/Min/Max/IQR table to beat_stats (D1).
+
+        The ``stat_labels`` dict is keyed by ``(row_name, col_name)``; each maps onto a
+        ``BeatStats`` field ``<prefix>_<suffix>`` (e.g. ``qrs_median``). When results
+        clear (Load/Reload = ``clear_GEH_calculations``) the table resets to ``0``.
+        """
+        stats = self.controller.state.beat_stats
+        for (row_name, col_name), label in self.annotation_panel.stat_labels.items():
+            if stats is None:
+                label.setText("0")
+                continue
+            field = f"{_STAT_ROW_PREFIX[row_name]}_{_STAT_COL_SUFFIX[col_name]}"
+            value = getattr(stats, field)  # MATLAB round() = update_gui_values.m
+            label.setText("NaN" if value != value else str(int(matlab_round(value))))
+
     # -- top-left logo / Help / About / theme cluster --------------------------
 
     def _build_header(self) -> QHBoxLayout:
@@ -262,6 +294,7 @@ class MainWindow(QMainWindow):
         self.beat_editor.retheme()  # recolor theme-variant fiducial buttons
         self.info_stack.retheme()  # recolor center-page metric labels (blue readouts)
         self.rhythm_panel.retheme()  # recolor the embedded lead traces/stars/bg
+        self.median_panel.retheme()  # recolor the embedded median traces/bg
         pixmap = resources.logo_pixmap(theme)
         self._logo.setPixmap(pixmap)
         # Size the label exactly to the pixmap so its child version label positions
