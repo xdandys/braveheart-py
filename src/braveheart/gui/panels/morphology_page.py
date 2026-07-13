@@ -108,10 +108,12 @@ class MorphologyPage(ReadoutPage):
     def _build_readout_box(
         self, title: str, rows: list[tuple[str, str, str | None]]
     ) -> QGroupBox:
-        # Title stays regular weight; the values carry the bold.
+        # Title stays regular weight; the values carry the bold. The inert value is "0",
+        # not the .fig's "nan": MATLAB's clear_GEH_calculations_GUI blanks these to 0 on
+        # every load, so "nan" is a start-up state the live app never shows again.
         return self.grid_box(
             title,
-            [[(tag, caption, "nan")] for tag, caption, _ in rows],
+            [[(tag, caption, "0")] for tag, caption, _ in rows],
             colors=[field for *_, field in rows],
             spacing=1,
         )

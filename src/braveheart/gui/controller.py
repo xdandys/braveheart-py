@@ -21,10 +21,17 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from braveheart.core import ECG12, VCG, Annoparams, Beats
-from braveheart.gui.state import AppState
+from braveheart.gui.state import AppState, Demographics
 from braveheart.gui.theme import Theme
 from braveheart.io import load_demographics
-from braveheart.metrics import ModuleFlags, Qualparams, module_output
+from braveheart.metrics import (
+    AbnormalVals,
+    ModuleFlags,
+    NormalVals,
+    Qualparams,
+    VCGCalc,
+    module_output,
+)
 from braveheart.pipeline import BatchOutput, batch_calc
 
 
@@ -35,6 +42,13 @@ class Controller(QObject):
     theme_changed = Signal()
     #: Emitted after any data change that panels should redraw from.
     state_changed = Signal()
+    #: Emitted only when a *new file* has been processed (Load / Reload / the arrows) —
+    #: never by Calculate or a removal. Listeners that push file content back into
+    #: user-editable widgets must use this, not ``state_changed``: the demographics
+    #: auto-fill (= MATLAB's, which lives inside ``reload_Callback``,
+    #: ``braveheart_gui.m:3357-3387``) would otherwise overwrite what the user typed
+    #: every time they pressed Calculate. Always emitted *before* ``state_changed``.
+    file_loaded = Signal()
 
     def __init__(
         self, parent: QObject | None = None, theme: Theme = Theme.LIGHT
@@ -45,6 +59,10 @@ class Controller(QObject):
         #: MainWindow via params.to_annoparams). None → the controller uses defaults,
         #: which keeps a bare, widget-less Controller (the headless tests) working.
         self._params_provider: Callable[[], Annoparams] | None = None
+        #: The same hook for the Utilities-page demographics (D3, set by MainWindow via
+        #: demographics.pull_demographics). None → all-missing, so the normal-range
+        #: regression falls back to its population means.
+        self._demographics_provider: Callable[[], Demographics] | None = None
 
     @property
     def state(self) -> AppState:
@@ -53,6 +71,12 @@ class Controller(QObject):
     def set_params_provider(self, provider: Callable[[], Annoparams] | None) -> None:
         """Register the widget→Annoparams marshaller (C1); see :meth:`_build_aps`."""
         self._params_provider = provider
+
+    def set_demographics_provider(
+        self, provider: Callable[[], Demographics] | None
+    ) -> None:
+        """Register the widget→Demographics pull (D3); see :meth:`_classify_normal`."""
+        self._demographics_provider = provider
 
     # -- theme -----------------------------------------------------------------
 
@@ -179,6 +203,9 @@ class Controller(QObject):
         state.beat_stats = None
         state.quality = None
         state.correlation_test = None
+        state.normal_vals = None
+        state.abnormal_vals = None
+        state.demographics = Demographics()
         state.qps = None
         state.module_flags = None
         state.selection = None
@@ -219,6 +246,7 @@ class Controller(QObject):
         else:
             state.file_list = [normalized]
             state.file_index = 0
+        self.file_loaded.emit()
         self.state_changed.emit()
 
     def reload(
@@ -238,6 +266,7 @@ class Controller(QObject):
             fmt if fmt is not None else self._state.ecg_format,
             cwt=cwt,
         )
+        self.file_loaded.emit()
         self.state_changed.emit()
 
     def next_file(self, *, fmt: str | None = None, cwt: bool = False) -> None:
@@ -259,6 +288,7 @@ class Controller(QObject):
             fmt if fmt is not None else state.ecg_format,
             cwt=cwt,
         )
+        self.file_loaded.emit()
         self.state_changed.emit()
 
     def set_safe_mode(self, on: bool) -> None:  # noqa: FBT001
@@ -348,6 +378,38 @@ class Controller(QObject):
         state.aps = aps
         state.qps = qps
         state.module_flags = flags
+        self._classify_normal(geh)
+
+    def _classify_normal(self, geh: VCGCalc | None) -> None:
+        """Compare the GEH metrics against this patient's normal ranges (D3).
+
+        Ports the head of ``update_gui_values.m``'s arrow pass (``:189-192``): pull the
+        demographics off the Utilities widgets, build the per-patient ``NormalVals``,
+        and classify ``geh`` against it. ``hr`` is the Load-time ``batchout.hr_orig``
+        (MATLAB's ``handles.hr``, ``braveheart_gui.m:3530``) — deliberately *not*
+        recomputed here, matching :meth:`_store_results`. Any missing covariate (an
+        empty age box, an "N/A" sex, Safe Mode's absent HR) is passed through as
+        ``None``, which ``NormalVals`` replaces with its population mean.
+
+        Lives here rather than in the view because it calls the library — the arrows
+        themselves are then a pure lookup on ``state.abnormal_vals``.
+        """
+        state = self._state
+        state.demographics = (
+            self._demographics_provider()
+            if self._demographics_provider is not None
+            else Demographics()
+        )
+        if geh is None:  # the GEH module is off (H3) — nothing to compare
+            state.normal_vals = None
+            state.abnormal_vals = None
+            return
+        demo = state.demographics
+        nml = NormalVals.from_demographics(
+            age=demo.age, male=demo.male, white=demo.white, bmi=demo.bmi, hr=state.hr
+        )
+        state.normal_vals = nml
+        state.abnormal_vals = AbnormalVals.from_vals(geh, nml)
 
     def calculate(self) -> None:
         """Run the full analysis on the loaded ECG — MATLAB ``calculate_Callback``.

@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, and C are complete.** Their stages are collapsed to one-line
+> **Phases A, B, C, and D are complete.** Their stages are collapsed to one-line
 > pointers in §7 (+ a terse §9 ledger); the *how-it-was-built* detail lives in the
 > code, its comments, and git — intentionally not repeated here. Live work resumes
-> at **D3** (Phase D — Calculate & results); D1 and D2 are done.
+> at **E1** (Phase E — VCG 3D, morphology & speed).
 
 ---
 
@@ -467,14 +467,57 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
   inverts the mask and MATLAB does not compensate. Quality panels needed no work (D1
   already matched `update_gui_quality.m`). 598 tests green (+15).
 
-- **D3 — VCG Calculations table (all ~90 values + arrows).**
+- **D3 ✅ (2026-07-13) — VCG Calculations table (all ~90 values + arrows).**
   **Scope:** fill Section-6.2 from `geh`/`beat_stats`/`vcg_morph`/`correlation`
   (= `update_gui_values.m`), computing JT + QTc(B/F); append ↑/↓ out-of-range
   arrows via `NormalVals`/`AbnormalVals`, gated by the Highlight checkbox.
   **Builds on:** D1, C2 (demographics).
-  **Eye-test:** every metric matches, and arrows appear when Highlight is on.
+  **Eye-test (open):** every metric matches, and arrows appear when Highlight is on.
   **Auto (primary):** the whole table equals the CLI `analyze` CSV row — a direct,
   precise check for ~90 numbers.
+  **Done.** `update_gui_values.m` is *one* function setting **89** values, which in this
+  port land on **three** pages — so D3 ports it **wholesale** (scope widened past the
+  literal "Section-6.2"): **76 readouts** = calc page 6.2 (50) + VCG Morphology 6.4 (16)
+  + VCG Speed 6.5 (9) + `hr_txt`; beat stats (12) and X-Corr (3) were already D1's. E3/E4
+  now add only their *plots*. New `gui/readouts.py` holds the spec tables + the two
+  formatters + `refresh_readouts`, called from `MainWindow._refresh_calculations`
+  (window-owned: one MATLAB function spans three pages and its arrow pass is gated by a
+  checkbox on a fourth). `hr_txt` is filled at **Load**, not Calculate, and survives
+  `_clear_results` — MATLAB sets it at `:3595` and its line in
+  `clear_GEH_calculations_GUI.m:95` is commented out. Everything else blanks to `"0"`
+  (`"0 ms"` for the three speed times), matching that clear function.
+  **Compute-escapes (§3), both golden-validated against MATLAB R2026a:** (1) new leaf
+  `metrics/intervals.py` `derived_intervals()` — JT/QTc(B/F) exist **nowhere** in the
+  library (MATLAB computes them inline in the GUI), and `VCGCalc.jt_interval` is a
+  *different*, Q-relative quantity. `nthroot(rr,3)` is spelled `copysign(abs(rr)**(1/3))`
+  — `math.cbrt` is 1 ulp off MATLAB. (2) `math.matlab_round` gained MATLAB's `decimals`
+  arg; it **quantizes the shortest decimal repr** (`Decimal(repr(v))`, ROUND_HALF_UP),
+  because a naive `floor(x*10ⁿ + 0.5)` disagrees with MATLAB on `round(1.005,2)` (1.00 vs
+  1.01), `0.145`, `-0.145`, `1.115`. `decimals=0` keeps the original branch bit-for-bit,
+  so every golden is untouched. `NormalVals`/`AbnormalVals` needed no new compute — the
+  controller just calls them (`_classify_normal`), storing new `AppState.normal_vals`
+  (G3 reuses) / `abnormal_vals`; C2's dangling `pull_demographics` is now wired via
+  `Controller.set_demographics_provider`, filling `state.demographics`.
+  **Deviations (§4):** (a) the **Highlight checkbox is honored** — in MATLAB 1.8.1
+  `normal_values_ckbox` is a **dead control** (empty callback stub at
+  `braveheart_gui.m:5603-5609`; the `if` that once guarded the arrow block was deleted
+  upstream, leaving the orphaned comments at `update_gui_values.m:187`/`:218`), so MATLAB
+  always draws the arrows. The port makes the control do what its label says and
+  re-renders on toggle, no re-Calculate. Numeric oracle unaffected — arrows are
+  decoration. (b) Two cosmetic fixes: `svg_area_qrs_peak_angle_txt`'s caption was a
+  verbatim duplicate of `svg_qrs_angle_area_txt`'s ("Area SVG-**Area** QRS Ang:") when
+  the field is the Area-SVG vs **Peak**-QRS angle (`geh.py:219`) → "Area SVG-Peak QRS
+  Ang:"; and the morphology page's inert `"nan"` placeholder → `"0"` (MATLAB blanks it to
+  0 on every load, so `"nan"` is a start-up state the live app never shows again).
+  657 tests green (+59).
+  **Follow-up (user 2026-07-13):** Calculate was **wiping hand-entered demographics** —
+  C2's auto-fill listened to `state_changed`, which Calculate/removal now also emit, so
+  each Calculate re-applied the file's (all-`N/A`) demographics over the user's input;
+  the *second* Calculate then silently used the population means and the arrows moved on
+  their own. New **`Controller.file_loaded`** signal (Load/Reload/←→ only) now drives
+  `_refresh_demographics`, as MATLAB does (the fill is inside `reload_Callback`).
+  **Rule: file content → a *user-editable* widget must ride `file_loaded`;
+  `state_changed` is for read-only readouts.** 660 tests green (+3).
 
 ### Phase E — VCG 3D, morphology & speed
 
@@ -500,6 +543,7 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
   (right, red), color-coded Q/S/Tend verticals (Qon=0 ms), fastest-segment
   diamonds (QRS black / T green), dV/dt acceleration overlay + orange/purple
   markers, gray blanking bands, 50 ms ticks. (Pop-Out + Save via the §3 contract.)
+  The page's 9 speed **readouts are already filled** (D3) — E3 adds only the graph.
   **Builds on:** D1.
   **Eye-test:** matches MATLAB Speed figure; dV/dt toggle adds acceleration;
   editing blanking textboxes shifts the gray bands.
@@ -508,7 +552,8 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
   **Scope:** `vcg_morph_gl.py` (= `vcg_loop_fig_GUI.m`): green translucent
   best-fit plane (`plane_svd`), black primary loop / gray secondary / red
   projected loop, optional RGB basis vectors, View-QRS-Loop / View-T-Loop
-  buttons, Legend/Square-Axes/Show-Basis checkboxes. (Metrics already shown in D3.)
+  buttons, Legend/Square-Axes/Show-Basis checkboxes. (The page's 16 loop-metric
+  readouts are already filled — D3 — so E4 adds only the plane figure.)
   **Builds on:** E1.
   **Eye-test:** matches the MATLAB VCG-Morphology QRS/T figures.
 
@@ -679,7 +724,7 @@ wavelet greying / Reset / demographics fill vs MATLAB) remain **open**.
 | C2 | enable-coupling, presets, Reset, demographics ✅ | C1,B1 | eye |
 | D1 | Calculate driver + median panel ✅ | B1,C1 | eye + auto |
 | D2 | beat list + PVC/outlier flags & glyphs; Calculate flags-then-removes (fixes D1) ✅ | D1 | eye + auto |
-| D3 | VCG Calculations table (~90 values + arrows) | D1,C2 | **auto** |
+| D3 | VCG Calculations table (~90 values + arrows); fills 6.2 + 6.4 + 6.5 readouts ✅ | D1,C2 | **auto** |
 | E1 | static 3D VCG loop | D1 | eye |
 | E2 | loop overlay options | E1 | eye |
 | E3 | speed graph | D1 | eye |
@@ -710,6 +755,38 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **D3 — DONE (2026-07-13).** The Section-6 measurement readouts (= `update_gui_values.m`).
+  Ported **wholesale**: that one MATLAB function sets 89 values spanning three port pages,
+  so D3 fills **76** readouts (calc 6.2 + morphology 6.4 + speed 6.5 + `hr_txt`), not just
+  6.2 — E3/E4 keep only their plots. New `gui/readouts.py` (spec tables + `format_matlab`
+  / `format_ms` + `refresh_readouts`), driven by `MainWindow._refresh_calculations`.
+  **Two §3 compute-escapes:** `metrics/intervals.py` `derived_intervals()` (JT/QTc-B/F —
+  absent from the library; MATLAB computes them in the GUI) and a `decimals` arg on
+  `math.matlab_round` that quantizes the **shortest decimal repr**, since naive scaling
+  disagrees with MATLAB on `round(1.005, 2)`; `decimals=0` is bit-for-bit unchanged, so no
+  golden moves. Both validated against MATLAB R2026a. `Controller._classify_normal` wires
+  C2's dangling `pull_demographics` → `state.demographics` → new `state.normal_vals` (G3
+  reuses) / `state.abnormal_vals` → the arrows. **Deviations (§4):** the Highlight
+  checkbox is honored (it is a **dead control** in MATLAB — empty callback, guarding `if`
+  deleted upstream — so MATLAB always draws arrows; ours re-renders on toggle), plus two
+  cosmetic fixes (a duplicated caption on `svg_area_qrs_peak_angle_txt`; the morphology
+  page's `"nan"` placeholder → `"0"`, matching `clear_GEH_calculations_GUI`). Fixed a
+  latent bug found on the way: `_HasGEH`'s `__getattr__`-only Protocol matched *no*
+  dataclass, so every real `AbnormalVals.from_vals` call failed to type-check.
+  657 tests green (+59).
+  **Follow-up (user-reported 2026-07-13): Calculate wiped hand-entered demographics.**
+  C2 wired the demographics auto-fill to `state_changed`, which back then only Load
+  emitted; D1/D2/D3 made Calculate and the Remove buttons emit it too, so every
+  Calculate re-applied the *file's* demographics (all `N/A` on the de-identified
+  examples) over what the user had typed. Worse than cosmetic: the *first* Calculate
+  used the typed values but blanked the widgets, so a *second* Calculate silently fell
+  back to the population means and the arrows changed on their own. New
+  **`Controller.file_loaded`** signal — emitted by `load`/`reload`/`next_file`/
+  `prev_file` only, never by Calculate/removal — and `_refresh_demographics` now
+  listens to it, mirroring MATLAB (the fill lives inside `reload_Callback`,
+  `:3357-3387`, not `calculate_Callback`). **Rule this establishes: anything that pushes
+  file content back into a *user-editable* widget must use `file_loaded`;
+  `state_changed` is for read-only readouts.** 660 tests green (+3).
 - **D2 — DONE (2026-07-13).** Beat list (`BeatEditor.refresh_beats`, 1-based rows +
   `**`/`#` flags + `Annotated Beats (N)`) + PVC-triangle/outlier-circle glyphs
   (`LeadPanel._mark_flagged`). **Corrects D1:** `Controller.calculate` now mirrors

@@ -464,9 +464,13 @@ def test_speed_page_controls(qapp: object) -> None:
     assert page.graph_button.text() == "Graph"
     assert page.accel_check.text() == "dV/dt"
     assert page.legend_check.text() == "Legend"
-    # Three loop-speed boxes x (max + @time + median) = 9 readouts, all zeroed.
+    # Three loop-speed boxes x (max + @time + median) = 9 readouts, all zeroed. The
+    # times carry their unit (MATLAB blanks them to sprintf("%.0f ms", 0)); D3 fills in.
     assert len(page.readouts) == 9
-    assert all(lbl.text() == "0" for lbl in page.readouts.values())
+    assert all(
+        lbl.text() == ("0 ms" if tag.endswith("_time_txt") else "0")
+        for tag, lbl in page.readouts.items()
+    )
     for tag in ("max_qrs_speed_txt", "med_t_speed_txt", "max_qrst_speed_time_txt"):
         assert tag in page.readouts
     # Dropped: Pop-Out button + Save checkbox (§3) and the dead Septal box.
@@ -479,9 +483,9 @@ def test_speed_page_controls(qapp: object) -> None:
 
 def test_morphology_page_controls(qapp: object) -> None:
     page = MorphologyPage(Controller())
-    # 16 metric readouts across the four boxes, all "nan" until computed.
+    # 16 metric readouts across the four boxes, all zeroed until D3 computes them.
     assert len(page.readouts) == 16
-    assert all(lbl.text() == "nan" for lbl in page.readouts.values())
+    assert all(lbl.text() == "0" for lbl in page.readouts.values())
     for tag in ("qrsloop_rmse_txt", "TMD_txt", "TCRT_angle_txt", "tloop_perimeter_txt"):
         assert tag in page.readouts
     assert set(page.option_checks) == set(MORPH_OPTIONS)

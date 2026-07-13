@@ -119,7 +119,10 @@ COLUMN_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
             ("svg_qrs_angle_area_txt", "Area SVG-Area QRS Ang:", None),
             ("svg_t_angle_area_txt", "Area SVG-Area T Ang:", None),
             ("svg_svg_angle_txt", "Area SVG-Area SVG Ang:", None),
-            ("svg_area_qrs_peak_angle_txt", "Area SVG-Area QRS Ang:", None),
+            # The .fig captions this "Area SVG-Area QRS Ang:", a verbatim duplicate of
+            # svg_qrs_angle_area's caption above. The field is the angle between the
+            # *area* SVG vector and the *peak* QRS vector (geh.py:219) — fixed per §4.1.
+            ("svg_area_qrs_peak_angle_txt", "Area SVG-Peak QRS Ang:", None),
         ],
     ),
     (

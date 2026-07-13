@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from braveheart.core import Annoparams
 from braveheart.gui import params, resources
 from braveheart.gui.controller import Controller
-from braveheart.gui.demographics import apply_demographics
+from braveheart.gui.demographics import apply_demographics, pull_demographics
 from braveheart.gui.panels import (
     AnnotationPanel,
     BeatEditor,
@@ -42,6 +42,7 @@ from braveheart.gui.panels import (
     RemovalPanel,
     RhythmPanel,
 )
+from braveheart.gui.readouts import refresh_readouts
 from braveheart.gui.theme import Theme, apply_compact_chrome, apply_theme
 from braveheart.math import matlab_round
 
@@ -124,15 +125,29 @@ class MainWindow(QMainWindow):
         # panels, so they are wired here rather than inside a single panel).
         self.annotation_panel.preset_combo.activated.connect(self._apply_preset)
         self.annotation_panel.reset_button.clicked.connect(self._on_reset)
-        # Demographics auto-fill: push the file's age/sex/race onto the Utilities page
-        # whenever the loaded state changes (= MATLAB's per-load xml_demographics fill).
-        self.controller.state_changed.connect(self._refresh_demographics)
+        # Demographics auto-fill: push the file's age/sex/race onto the Utilities page.
+        # On `file_loaded`, NOT `state_changed` — these are user-editable inputs, and
+        # Calculate/removal also emit state_changed, which would overwrite whatever the
+        # user typed. MATLAB fills them inside the load path only (:3357-3387).
+        self.controller.file_loaded.connect(self._refresh_demographics)
         # D1: Calculate runs the full analysis; the annotation panel's fiducial-point
         # statistics table fills from the resulting beat_stats (= update_gui_values.m).
         self.annotation_panel.calculate_button.clicked.connect(
             self.controller.calculate
         )
         self.controller.state_changed.connect(self._refresh_statistics)
+        # D3: the Section-6 measurement pages (= update_gui_values.m). The pull provider
+        # closes C2's dangling loop — Calculate now reads the demographics widgets to
+        # build this patient's normal ranges (= pull_gui_demographics.m).
+        self.controller.set_demographics_provider(
+            lambda: pull_demographics(self.info_stack.utilities_page)
+        )
+        self.controller.state_changed.connect(self._refresh_calculations)
+        # Unlike MATLAB, the Highlight checkbox is live (readouts._mark_out_of_range):
+        # toggling it re-renders the arrows without re-running Calculate.
+        self.info_stack.utilities_page.highlight_check.toggled.connect(
+            self._refresh_calculations
+        )
         # D2: the Section-9 Remove buttons drop the beats Calculate flagged. Inert while
         # the matching "Auto" box is checked — Calculate already removed them by then.
         self.removal_panel.remove_pvcs_button.clicked.connect(
@@ -256,6 +271,21 @@ class MainWindow(QMainWindow):
             field = f"{_STAT_ROW_PREFIX[row_name]}_{_STAT_COL_SUFFIX[col_name]}"
             value = getattr(stats, field)  # MATLAB round() = update_gui_values.m
             label.setText("NaN" if value != value else str(int(matlab_round(value))))
+
+    def _refresh_calculations(self) -> None:
+        """Sync the three Section-6 measurement pages to the results (D3).
+
+        Owned by the window rather than a panel because one MATLAB function
+        (``update_gui_values.m``) spans three pages and its arrow pass is gated by a
+        checkbox on a fourth.
+        """
+        refresh_readouts(
+            self.controller.state,
+            self.info_stack.calc_page,
+            self.info_stack.speed_page,
+            self.info_stack.morphology_page,
+            highlight=self.info_stack.utilities_page.highlight_check.isChecked(),
+        )
 
     # -- top-left logo / Help / About / theme cluster --------------------------
 

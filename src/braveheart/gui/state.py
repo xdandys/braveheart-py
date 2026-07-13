@@ -26,8 +26,10 @@ if TYPE_CHECKING:
     from braveheart.core import ECG12, VCG, Annoparams, Beats
     from braveheart.io import EcgDemographics
     from braveheart.metrics import (
+        AbnormalVals,
         BeatStats,
         LeadMorphology,
+        NormalVals,
         Quality,
         VCGCalc,
         VCGMorphology,
@@ -96,11 +98,20 @@ class AppState:
     beat_stats: BeatStats | None = None
     quality: Quality | None = None
     correlation_test: CorrelationTest | None = None
+    #: Per-patient normal ranges for the 10 comparable GEH metrics, built at Calculate
+    #: from ``demographics`` + ``hr``. Reused by the normal-ranges figure (G3).
+    normal_vals: NormalVals | None = None
+    #: The same 10 metrics classified against ``normal_vals``: 0 in range, +1 above the
+    #: ULN, -1 below the LLN. Drives the VCG-Calculations page's ↑/↓ arrows (D3).
+    abnormal_vals: AbnormalVals | None = None
 
     # -- parameters ------------------------------------------------------------
     aps: Annoparams | None = None
     qps: Qualparams | None = None
     module_flags: ModuleFlags | None = None
+    #: The numeric covariates pulled off the Utilities widgets at Calculate (D3, =
+    #: ``pull_gui_demographics.m``) and fed to ``normal_vals``. Distinct from
+    #: ``file_demographics``, which is the raw strings the *file* carried.
     demographics: Demographics = field(default_factory=Demographics)
 
     # -- interaction -----------------------------------------------------------

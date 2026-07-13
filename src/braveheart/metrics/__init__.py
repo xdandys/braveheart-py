@@ -2,6 +2,7 @@
 
 from braveheart.metrics.beat_stats import BeatStats, HRVCalc
 from braveheart.metrics.geh import GEHResult, geh_calculations
+from braveheart.metrics.intervals import DerivedIntervals, derived_intervals
 from braveheart.metrics.lead_morphology import (
     LeadMorphology,
     rs_values,
@@ -30,6 +31,7 @@ from braveheart.metrics.vcg_morphology import (
 __all__ = [
     "AbnormalVals",
     "BeatStats",
+    "DerivedIntervals",
     "GEHResult",
     "HRVCalc",
     "LeadMorphology",
@@ -41,6 +43,7 @@ __all__ = [
     "Quality",
     "VCGCalc",
     "VCGMorphology",
+    "derived_intervals",
     "geh_calculations",
     "module_output",
     "normal_ranges",

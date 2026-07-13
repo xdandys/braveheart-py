@@ -133,3 +133,70 @@ def test_load_deidentified_shows_na(qapp: object) -> None:
     assert up.gender_combo.currentText() == "N/A"
     assert up.race_combo.currentText() == "N/A"
     assert up.inputs["age_txt"].text() == "N/A"
+
+
+def _type_demographics(win: MainWindow) -> None:
+    up = win.info_stack.utilities_page
+    up.inputs["age_txt"].setText("25")
+    up.inputs["bmi_txt"].setText("20")
+    up.gender_combo.setCurrentText("F")
+    up.race_combo.setCurrentText("White")
+
+
+def _widget_demographics(win: MainWindow) -> tuple[str, str, str, str]:
+    up = win.info_stack.utilities_page
+    return (
+        up.inputs["age_txt"].text(),
+        up.gender_combo.currentText(),
+        up.race_combo.currentText(),
+        up.inputs["bmi_txt"].text(),
+    )
+
+
+def test_calculate_does_not_clobber_typed_demographics(qapp: object) -> None:
+    """Regression: Calculate used to wipe hand-entered demographics back to N/A.
+
+    The auto-fill was wired to ``state_changed``, which Calculate/removal also emit —
+    so every Calculate re-applied the *file's* demographics (all N/A on the
+    de-identified examples) over whatever the user had typed. It now listens to
+    ``file_loaded``, as MATLAB does (the fill lives inside ``reload_Callback``).
+    """
+    win = MainWindow()
+    win.controller.load(str(MUSE_DIR / "example2.xml"), "muse_xml")
+    _type_demographics(win)
+
+    win.controller.calculate()
+    assert _widget_demographics(win) == ("25", "F", "White", "20")
+    assert win.controller.state.demographics.age == 25.0
+
+    # ...and a second Calculate must reuse them, not silently fall back to the
+    # population means (the sharper edge of the same bug: the arrows would change).
+    win.controller.calculate()
+    assert _widget_demographics(win) == ("25", "F", "White", "20")
+    demo = win.controller.state.demographics
+    assert (demo.age, demo.male, demo.white, demo.bmi) == (25.0, 0.0, 1.0, 20.0)
+
+
+def test_load_still_overwrites_typed_demographics(qapp: object) -> None:
+    """A *new file* must reset them — the fix must not turn the fill off entirely."""
+    win = MainWindow()
+    win.controller.load(str(MUSE_DIR / "example2.xml"), "muse_xml")
+    _type_demographics(win)
+    win.controller.load(str(_SYNTH), "muse_xml")
+    assert _widget_demographics(win) == ("72", "M", "White", "N/A")
+
+
+def test_file_loaded_fires_only_for_files(qapp: object) -> None:
+    """`file_loaded` tracks Load/Reload only; Calculate must not raise it."""
+    c = Controller()
+    fired: list[int] = []
+    c.file_loaded.connect(lambda: fired.append(1))
+
+    c.load(str(MUSE_DIR / "example2.xml"), "muse_xml")
+    assert fired == [1]
+    c.reload()
+    assert fired == [1, 1]
+    c.calculate()
+    assert fired == [1, 1]  # unchanged — Calculate is not a file event
+    c.remove_outliers()
+    assert fired == [1, 1]

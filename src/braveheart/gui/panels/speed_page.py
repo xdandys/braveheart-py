@@ -133,10 +133,12 @@ class SpeedPage(ReadoutPage):
         max_tag, max_time_tag, median_tag = tags
         # Title stays regular weight; the values carry the bold. Pack the two-column
         # top row left; value columns still align.
+        # "0 ms" (not "0") for the time: MATLAB bakes the unit into the string, and
+        # clear_GEH_calculations_GUI blanks it to sprintf("%.0f ms", 0).
         return self.grid_box(
             title,
             [
-                [(max_tag, max_caption, "0"), (max_time_tag, "@ Time:", "0")],
+                [(max_tag, max_caption, "0"), (max_time_tag, "@ Time:", "0 ms")],
                 [(median_tag, median_caption, "0")],
             ],
             colors=color_field,
