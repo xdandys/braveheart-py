@@ -1,15 +1,33 @@
 """Embedded, themed plot canvases.
 
-Reusable matplotlib canvases drawn *inside* the Qt widgets. Chrome comes from the
-Qt palette; the signal/marker colors come from :class:`braveheart.gui.theme.Palette`
-(Qt's palette can't reach matplotlib content). B1 adds the base :class:`MplCanvas`
-and the Section-2 :class:`LeadPanel`; later phases add the median/VCG/speed canvases.
+Reusable canvases drawn *inside* the Qt widgets. Chrome comes from the Qt palette; the
+signal/marker colors come from :class:`braveheart.gui.theme.Palette` (Qt's palette can't
+reach plot content). B1 adds the base :class:`MplCanvas` and the Section-2
+:class:`LeadPanel`, D1 the :class:`MedianBeats` median panel, E1 the 3D
+:class:`VcgLoopView`.
+
+The 3D views are pyqtgraph/OpenGL, not matplotlib. Nothing exported here may import
+``pyqtgraph.opengl`` at module scope — see the note in ``gl_support`` on why (the center
+pages are all built eagerly, so it would reach every test process); the GL modules are
+imported lazily, behind :func:`~braveheart.gui.plots.gl_support.gl_available`.
 """
 
 from __future__ import annotations
 
+from braveheart.gui.plots.gl_support import gl_available
 from braveheart.gui.plots.lead_panel import LeadPanel
 from braveheart.gui.plots.median_beats import MedianBeats
 from braveheart.gui.plots.mpl_canvas import MplCanvas
+from braveheart.gui.plots.vcg_loop_gl import FullVcgWindow, VcgLoopView
+from braveheart.gui.plots.vcg_scene import LoopScene, build_loop_scene
 
-__all__ = ["LeadPanel", "MedianBeats", "MplCanvas"]
+__all__ = [
+    "FullVcgWindow",
+    "LeadPanel",
+    "LoopScene",
+    "MedianBeats",
+    "MplCanvas",
+    "VcgLoopView",
+    "build_loop_scene",
+    "gl_available",
+]

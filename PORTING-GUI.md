@@ -455,22 +455,41 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
 
 ### Phase E — VCG 3D, morphology & speed
 
-- **E1 — Static 3D VCG loop.**
-  **Scope:** `vcg_loop_gl.py` (pyqtgraph GL): blue QRS loop (Q:S) + red T loop
-  (S+1:end), yellow QRS-End dot, origin dot, X/Y/Z labels, default `view(23,-45)`,
-  Square-Axes toggle, mouse rotate (= `plot_vcg_gui.m` `plot_loops` branch only).
-  **Builds on:** D1.
-  **Eye-test:** loop shape + orientation match the MATLAB Vectorcardiogram
-  screenshot; rotates smoothly.
+- **E1 🚧 WIP (2026-07-13)** — Static 3D VCG loop; **the first OpenGL in the repo**, so it
+  also lays the GL foundations E2/E4/H4 inherit. Functionally complete and green, but
+  **not signed off — resume here in a fresh session.** Detail: code + comments + git + §9.
+  **Known to still need refinement (nothing here is a correctness bug; all cosmetic/UX):**
+  - the **gridded back-walls** read as sparse/skewed from some angles — the flipping works,
+    but the walls extend past the box and only ~2 of 3 read clearly. The `far_faces()`
+    escape hatch (return a constant → static box) is still in place if the dynamic version
+    proves not worth it.
+  - **tick labels crowd the origin** and can overlap each other and the rulers; the diagonal
+    `_LABEL_OFFSET` nudge helps but is not MATLAB's layout.
+  - the loop's **sample markers** are plain dots — MATLAB draws *open circles*.
+  - the **L-Sagital roll sign** and the pad's ↶/↷ direction are only eyeballed, not pinned.
+  - dark theme and `Square Axes` off are rendered but **not yet compared to MATLAB**.
+  - the human **eye-test against `port_feasibility/gui_reference/` is not signed off** (I
+    compared the four view presets myself and they match; the rest is unreviewed).
+  Geometry is split out into a **Qt-free** `plots/vcg_scene.py` (`build_loop_scene` =
+  the `plot_loops` branch) precisely because **GL cannot initialize under the `offscreen`
+  platform the suite runs on** — so the loop's correctness is pinned there, headlessly,
+  against `shift_xyz`; `plots/gl_support.py` `gl_available()` gates the renderer and falls
+  back to a placeholder. `plots/gl_axes.py` `GLAxesBox` (gridded back-walls that flip with
+  the camera + origin rulers + mV ticks + bold X/Y/Z) is **loop-agnostic — E4 reuses it**.
+  Also lands the §3 chart contract's **GL half** (`chart_menu.py` + `save_png.py`); **G1
+  owes the matplotlib half.** Scope grew past the original line by user decision: the three
+  Views presets, Full VCG, and right-click Save/Pop-Out all ship here.
+  → **E2 adds only the overlays**; its Speed overlay needs `speed_3d`/`accel_3d`, a §3
+  compute-escape E3 extracts, **so E2 should depend on E3.**
 
 - **E2 — VCG loop overlay options.**
   **Scope:** the checkbox-driven overlays — Propagation (green/yellow start dots),
   Vectors (peak solid + area dotted, QRS blue / T red / SVG green), Speed
-  (jet-colored segments + colorbar), Legend, Axes-at-Origin. (Pop-Out + Save .png
-  come from the §3 chart-interaction contract, not per-view buttons.)
-  **Builds on:** E1.
-  **Eye-test:** each checkbox adds the correct overlay matching MATLAB; right-click
-  → Save writes a 600-DPI PNG.
+  (jet-colored segments + colorbar), Legend, Axes-at-Origin (the *capability* is in
+  `GLAxesBox` already — E1 ships MATLAB's default, rulers-at-origin; E2 wires the
+  checkbox that moves them out to the box edge). Save/Pop-Out already exist (E1).
+  **Builds on:** E1, **and E3** (the Speed overlay's `speed_3d`/`accel_3d`).
+  **Eye-test:** each checkbox adds the correct overlay matching MATLAB.
 
 - **E3 — VCG Speed graph.**
   **Scope:** `speed_graph.py` dual-axis (= `speed_graph_gui.m`): VM (left) + speed
@@ -659,8 +678,8 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
 | D1 | Calculate driver + median panel ✅ | B1,C1 | eye + auto |
 | D2 | beat list + PVC/outlier flags & glyphs; Calculate flags-then-removes (fixes D1) ✅ | D1 | eye + auto |
 | D3 | VCG Calculations table (~90 values + arrows); fills 6.2 + 6.4 + 6.5 readouts ✅ | D1,C2 | **auto** |
-| E1 | static 3D VCG loop | D1 | eye |
-| E2 | loop overlay options | E1 | eye |
+| E1 | static 3D VCG loop (+ Views, Full VCG, chart contract's GL half) 🚧 WIP | D1 | eye + auto |
+| E2 | loop overlay options | E1,E3 | eye |
 | E3 | speed graph | D1 | eye |
 | E4 | VCG morphology plane | E1 | eye |
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
@@ -689,6 +708,42 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **E1 — 🚧 WIP (2026-07-13), not signed off.** Green and functionally complete; a polish
+  pass on the axes box / markers / eye-test remains (see the E1 entry in §7 for the list).
+  Static 3D VCG loop + the GL foundations. New `plots/`:
+  `vcg_scene.py` (Qt-free geometry), `gl_support.py` (`gl_available` + placeholder),
+  `gl_view.py` (`CameraGLView`), `gl_axes.py` (`GLAxesBox`, **E4 reuses**), `vcg_loop_gl.py`
+  (`VcgLoopView` + `FullVcgWindow`), `chart_menu.py` + `save_png.py` (§3 contract, GL half —
+  **G1 owes the matplotlib half**). `PyOpenGL` added to the `gui` extra (pyqtgraph does not
+  depend on it). No compute-escape: the builder calls the golden `shift_xyz` and only slices.
+  **724 tests green (+64)**, plus one that only runs on a real display.
+  **The GL facts that cost the most to find — do not re-derive them in E2/E4/H4:**
+  1. **OpenGL cannot initialize under `QT_QPA_PLATFORM=offscreen`**, which is what the whole
+     GUI suite runs on (`.grab()` survives and renders blank; `show()` raises). Hence the
+     geometry/rendering split: **all 3D correctness is pinned in the Qt-free scene builder**,
+     and `gl_available()` swaps in a placeholder. Never import `pyqtgraph.opengl` at
+     `plots/` package scope — `InfoStack` builds every center page eagerly.
+  2. **GL items default to `glOptions='additive'`**, which is invisible on the light theme's
+     white background. Everything must pass `glOptions='translucent'`.
+  3. **`GLScatterPlotItem` has no edge color**, so MATLAB's yellow-face/black-edge dots are
+     two stacked scatters — and the face one needs the **depth test off**, else it ties with
+     the edge dot at equal depth and never draws.
+  4. **pyqtgraph 0.14's quaternion camera is broken against PySide6**:
+     `setCameraPosition(azimuth=, elevation=)` calls `QQuaternion.fromEulerAngles(vec3)`, an
+     unbound overload → `TypeError`. `CameraGLView.set_pose` builds the rotation itself.
+  5. **Two camera conventions that fail _silently_** (the loop still draws, just mirrored or
+     upside down): the rotation's local **+Z points out of the screen**, not along the view;
+     and pyqtgraph reads the rotation's **rows**, not columns, as the screen basis (hence
+     `.conjugated()`). Corollary: **`GLViewWidget.cameraPosition()` reports the wrong side**
+     of the scene, so `GLAxesBox` uses `CameraGLView.camera_position()` instead or it draws
+     its back-walls in front. All four view presets are regression-pinned against the MATLAB
+     reference screenshots in `test_vcg_loop.py` — that test caught two of these.
+  **§4.1 deviations:** the **Move-Camera pad now orbits the loop** (MATLAB aims it at the
+  face inset, deferred to H4 — six dead buttons beside a 3D view was the worse option); the
+  **camera survives a redraw** (MATLAB re-applies `view(23,-45)` on *every* redraw, so a
+  checkbox threw your rotation away — Refresh keeps that job); the **origin dot follows the
+  theme** (MATLAB hardcodes black, invisible in dark mode). Full VCG negates Y to reproduce
+  MATLAB's `set(gca,'Ydir','reverse')`.
 - **D3 — DONE (2026-07-13).** Measurement readouts = `update_gui_values.m` ported wholesale
   (76 readouts over pages 6.2 / 6.4 / 6.5 + `hr_txt`, so E3/E4 add only plots);
   `gui/readouts.py`; ↑/↓ arrows via `NormalVals`/`AbnormalVals` (`_classify_normal` →

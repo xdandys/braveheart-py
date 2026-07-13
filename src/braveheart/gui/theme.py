@@ -71,6 +71,11 @@ class Palette:
     quality_bad: RGB  # red quality panel
     loop_qrs: RGB  # blue QRS loop (main VCG view)
     loop_t: RGB  # red T loop
+    # The two dots the VCG loop always draws (plot_vcg_gui.m:81-82). MATLAB gives them
+    # opposite face/edge colors, so each is the other's inverse: QRS-End is a yellow dot
+    # with a black rim, Origin a black dot with a yellow rim.
+    loop_qrs_end: RGB  # yellow face of the QRS-End dot (its edge = loop_origin)
+    loop_origin: RGB  # black face of the origin dot (its edge = loop_qrs_end)
     loop_main: RGB  # black primary loop (morphology figure)
     loop_secondary: RGB  # gray secondary loop
     loop_projected: RGB  # red projected loop
@@ -100,6 +105,8 @@ _SHARED = dict(
     quality_bad=(1.0, 0.0, 0.0),
     loop_qrs=(0.0, 0.0, 1.0),
     loop_t=(1.0, 0.0, 0.0),
+    loop_qrs_end=(1.0, 1.0, 0.0),  # 'y'
+    loop_origin=(0.0, 0.0, 0.0),  # 'k'
     loop_main=(0.0, 0.0, 0.0),  # 'k'
     loop_secondary=(0.6, 0.6, 0.6),
     loop_projected=(1.0, 0.0, 0.0),  # 'r'

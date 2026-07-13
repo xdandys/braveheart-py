@@ -1,0 +1,374 @@
+"""``VcgLoopView`` — the Section-6.1 3D VCG loop (= ``plot_vcg_gui.m``, ``plot_loops``).
+
+The rendering half of E1; all the geometry lives in
+:mod:`~braveheart.gui.plots.vcg_scene`, and this only pushes a :class:`LoopScene` into
+pyqtgraph. That split is what makes the loop testable: OpenGL cannot initialize under
+the
+``offscreen`` Qt platform the test suite runs on, so when
+:func:`~braveheart.gui.plots.gl_support.gl_available` says no, the view swaps its 3D
+canvas for a :class:`~braveheart.gui.plots.gl_support.GLPlaceholder` — but still builds
+its scene, so the geometry stays under test.
+
+Hence a plain ``QWidget`` *containing* a GL view, rather than a ``GLViewWidget``
+subclass: the widget has to exist either way. ``pyqtgraph.opengl`` is imported inside
+:meth:`_build_gl`, never at module scope — ``InfoStack`` builds this page eagerly at
+startup, and a top-level GL import would reach every test process.
+
+Camera, deviating from MATLAB (``PORTING-GUI.md`` §4.1): MATLAB re-applies
+``view(23,-45)`` on *every* redraw, so ticking a checkbox throws away whatever rotation
+you had. Here the camera is preserved across redraws and reset only on new data or on
+**Refresh** — which makes Refresh double as "reset view".
+"""
+
+from __future__ import annotations
+
+import math
+from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+from braveheart.gui.plots.chart_menu import ChartMenuMixin
+from braveheart.gui.plots.gl_support import GLPlaceholder, gl_available
+from braveheart.gui.plots.vcg_scene import (
+    DEFAULT_VIEW,
+    LoopScene,
+    LoopView,
+    Marker,
+    Polyline,
+    build_full_vcg_scene,
+    build_loop_scene,
+)
+from braveheart.gui.theme import palette_for
+
+if TYPE_CHECKING:
+    from PySide6.QtGui import QImage
+
+    from braveheart.gui.controller import Controller
+    from braveheart.gui.theme import Palette
+
+#: Shown in place of the 3D canvas when OpenGL is unavailable.
+_NO_GL_MESSAGE = "3D view unavailable — OpenGL could not be initialized."
+
+#: Slack around the fitted bounding sphere — room for the axis names outside the box.
+_CAMERA_MARGIN = 1.25
+#: Oversampling for the right-click PNG export (a ~600-DPI equivalent of the view).
+_EXPORT_SCALE = 4
+#: The face dot's size as a fraction of the edge dot behind it — this makes the rim.
+_MARKER_FACE_FRACTION = 0.65
+
+
+@lru_cache(maxsize=1)
+def _overlay_gl_options() -> dict[Any, Any]:
+    """``translucent``, but with the depth test off — for co-located items on top.
+
+    Cached because the dict is keyed by OpenGL enums, which are only importable once GL
+    is around.
+    """
+    from OpenGL.GL import GL_DEPTH_TEST
+    from pyqtgraph.opengl.GLGraphicsItem import GLOptions
+
+    options = dict(GLOptions["translucent"])
+    options[GL_DEPTH_TEST] = False
+    return options
+
+
+class VcgLoopView(ChartMenuMixin, QWidget):
+    """The median VCG loop in 3D, with the chart-interaction contract on right-click."""
+
+    def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self._scene: LoopScene | None = None
+        self._square_axes = True
+        self._view: LoopView = DEFAULT_VIEW
+        self._had_data = False
+        self._gl: Any | None = None
+        self._axes: Any | None = None
+        self._scene_items: list[
+            Any
+        ] = []  # only these get cleared; the box owns its own
+        self._popped: QWidget | None = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._build_canvas())
+
+        # Same contract as MplCanvas: new data repaints, a theme toggle recolors.
+        controller.state_changed.connect(self.refresh)
+        controller.theme_changed.connect(self.retheme)
+        self.refresh()
+
+    def _build_canvas(self) -> QWidget:
+        if gl_available():
+            try:
+                return self._build_gl()
+            except Exception:  # noqa: BLE001
+                # MATLAB wraps its whole plot in try/catch — a broken driver must not
+                # take the app down with it, it just costs you the picture.
+                self._gl = self._axes = None
+        return GLPlaceholder(self.controller, _NO_GL_MESSAGE)
+
+    def _build_gl(self) -> QWidget:
+        from braveheart.gui.plots.gl_axes import GLAxesBox  # lazy: needs OpenGL
+        from braveheart.gui.plots.gl_view import CameraGLView
+
+        self._gl = CameraGLView()
+        self._axes = GLAxesBox(self._gl)
+        return self._gl
+
+    # -- state ------------------------------------------------------------------------
+
+    @property
+    def scene(self) -> LoopScene | None:
+        """The scene currently drawn — the geometry the tests assert on."""
+        return self._scene
+
+    @property
+    def plot_palette(self) -> Palette:
+        """Plot-signifier colors for the active theme (as on ``MplCanvas``)."""
+        return palette_for(self.controller.state.theme)
+
+    def _build_scene(self) -> LoopScene | None:
+        state = self.controller.state
+        return build_loop_scene(
+            state.median_vcg,
+            state.medianbeat,
+            state.aps,
+            self.plot_palette,
+            square_axes=self._square_axes,
+        )
+
+    def refresh(self) -> None:
+        """Rebuild from ``controller.state``; blank until Calculate has run."""
+        self._scene = self._build_scene()
+        # Only *new* data re-frames the camera; a checkbox or a theme toggle must not.
+        fresh = self._scene is not None and not self._had_data
+        self._had_data = self._scene is not None
+        self._draw()
+        if fresh:
+            self.reset_view()
+
+    def retheme(self) -> None:
+        """Recolor for the active theme, keeping the camera where the user left it."""
+        self._scene = self._build_scene()
+        self._draw()
+
+    def set_square_axes(self, enabled: bool) -> None:
+        """MATLAB's ``daspect([1 1 1])`` vs ``daspect('auto')`` (see ``vcg_scene``)."""
+        self._square_axes = enabled
+        self.refresh()
+
+    # -- rendering --------------------------------------------------------------------
+
+    def _draw(self) -> None:
+        if self._gl is None or self._axes is None:
+            return
+        for item in self._scene_items:
+            self._gl.removeItem(item)
+        self._scene_items = []
+
+        scene = self._scene
+        if scene is None:
+            self._gl.setBackgroundColor(QColor.fromRgbF(*self.plot_palette.fig_bg))
+            self._axes.clear()
+            return
+
+        self._gl.setBackgroundColor(QColor.fromRgbF(*scene.bg))
+        for line in scene.polylines:
+            self._add_polyline(line)
+        for marker in scene.markers:
+            self._add_marker(marker)
+        self._axes.set_bounds(scene.data_bounds, scene.scale, scene.axis_color)
+
+    def _add(self, item: Any) -> None:
+        assert self._gl is not None
+        self._gl.addItem(item)
+        self._scene_items.append(item)
+
+    def _add_polyline(self, line: Polyline) -> None:
+        from pyqtgraph.opengl import GLLinePlotItem, GLScatterPlotItem
+
+        points = np.ascontiguousarray(line.points, dtype=np.float32)
+        color = (*line.color, 1.0)
+        # MATLAB draws each loop twice: a scatter of its samples plus a connecting line.
+        # `translucent`, not pyqtgraph's default `additive` — additive blending would
+        # wash the loop out to nothing against the light theme's white background.
+        self._add(
+            GLLinePlotItem(
+                pos=points,
+                color=color,
+                width=line.width,
+                antialias=True,
+                glOptions="translucent",
+            )
+        )
+        self._add(
+            GLScatterPlotItem(
+                pos=points,
+                color=color,
+                size=line.marker_size,
+                pxMode=True,
+                glOptions="translucent",
+            )
+        )
+
+    def _add_marker(self, marker: Marker) -> None:
+        from pyqtgraph.opengl import GLScatterPlotItem
+
+        point = np.ascontiguousarray(marker.point.reshape(1, 3), dtype=np.float32)
+        # GLScatterPlotItem has no edge color, so MATLAB's face+edge dots become two
+        # stacked dots: the bigger edge-colored one behind, the face-colored one on top.
+        # The face has to skip the depth test: the two sit at the *same* depth, so the
+        # default GL_LESS rejects the second and leaves a plain edge-colored dot.
+        for color, size, options in (
+            (marker.edge, marker.size, "translucent"),
+            (marker.face, marker.size * _MARKER_FACE_FRACTION, _overlay_gl_options()),
+        ):
+            self._add(
+                GLScatterPlotItem(
+                    pos=point,
+                    color=(*color, 1.0),
+                    size=size,
+                    pxMode=True,
+                    glOptions=options,
+                )
+            )
+
+    # -- camera -----------------------------------------------------------------------
+
+    def apply_view(self, view: LoopView) -> None:
+        """Point the camera at a preset pose (the three Views buttons)."""
+        self._view = view
+        if self._gl is not None:
+            self._gl.set_pose(view.azimuth, view.elevation, view.roll)
+
+    def reset_view(self) -> None:
+        """Back to MATLAB's ``view(23,-45)``, framing the whole loop."""
+        if self._gl is not None:
+            self._gl.setCameraParams(center=self._center(), distance=self._distance())
+        self.apply_view(DEFAULT_VIEW)
+
+    def orbit(self, azimuth: float, elevation: float) -> None:
+        """Swing the camera around the loop (the Move-Camera pad)."""
+        if self._gl is not None:
+            self._gl.orbit(azimuth, elevation)
+
+    def roll(self, degrees: float) -> None:
+        """Spin the camera about the view axis (the pad's ``↶``/``↷``)."""
+        if self._gl is not None:
+            self._gl.roll(degrees)
+
+    def _center(self) -> Any:
+        from pyqtgraph import Vector
+
+        if self._scene is None:
+            return Vector(0.0, 0.0, 0.0)
+        lo, hi = self._scene.data_bounds * self._scene.scale
+        mid = 0.5 * (np.minimum(lo, 0.0) + np.maximum(hi, 0.0))
+        return Vector(*mid)
+
+    def _fit_distance(self, radius: float) -> float:
+        """How far back the camera must sit for a ``radius`` sphere to fit the widget.
+
+        pyqtgraph's ``fov`` is the *horizontal* field of view, deriving the vertical one
+        from the aspect ratio — so on this page, far wider than tall, height is the
+        binding constraint. Fitting the narrower of the two keeps the loop (and the axis
+        labels around it) inside the panel.
+        """
+        assert self._gl is not None
+        width = max(self._gl.width(), 1)
+        height = max(self._gl.height(), 1)
+        half_fov = math.radians(self._gl.opts["fov"]) / 2.0
+        tan_horizontal = math.tan(half_fov)
+        tan_vertical = tan_horizontal * height / width
+        tightest = max(min(tan_horizontal, tan_vertical), 1e-6)
+        return float(_CAMERA_MARGIN * radius / tightest)
+
+    def _distance(self) -> float:
+        if self._scene is None or self._gl is None:
+            return 1.0
+        lo, hi = self._scene.data_bounds * self._scene.scale
+        # The box always contains the origin dot, so bound from there, not the loop.
+        radius = float(np.linalg.norm(np.maximum(hi, 0.0) - np.minimum(lo, 0.0))) / 2.0
+        return self._fit_distance(max(radius, 1e-6))
+
+    # -- the chart-interaction contract -----------------------------------------------
+
+    def export_name(self) -> str:
+        filename = self.controller.state.filename
+        stem = Path(filename).stem if filename else "vcg"
+        return f"{stem}_vcg_loop"
+
+    def export_image(self) -> QImage | None:
+        """Oversample the GL scene: the PNG must not be merely the on-screen pixels.
+
+        ``renderToArray`` re-renders the scene tile by tile at an arbitrary size, so the
+        export is resolution-independent rather than a blown-up screen grab. It hands
+        back ``(h, w, 4)`` BGRA bytes, already y-flipped — which is byte-for-byte what
+        ``Format_ARGB32`` expects on a little-endian machine.
+        """
+        if self._gl is None:
+            return None
+        from PySide6.QtGui import QImage as _QImage
+
+        width = max(self._gl.width(), 1) * _EXPORT_SCALE
+        height = max(self._gl.height(), 1) * _EXPORT_SCALE
+        pixels = np.ascontiguousarray(self._gl.renderToArray((width, height)))
+        image = _QImage(pixels.data, width, height, _QImage.Format.Format_ARGB32)
+        return image.copy()  # detach from the numpy buffer before it is freed
+
+    def pop_out(self) -> None:
+        """Reopen the loop in its own resizable window (same menu, bigger canvas)."""
+        window = _LoopWindow(self.controller, "VCG Loop")
+        window.show()
+        self._popped = window  # keep it alive
+
+
+class FullVcgWindow(QWidget):
+    """The *Full VCG* button's figure (= ``full_vcg_button_Callback``, "Raw VCG Data").
+
+    The whole filtered rhythm VCG in 3D — every sample, no beat removal, no QRS/T split.
+    """
+
+    def __init__(self, controller: Controller) -> None:
+        super().__init__(None, Qt.WindowType.Window)
+        self.setWindowTitle("Raw VCG Data")
+        self.resize(900, 900)  # MATLAB's center_gui_figure(900, 900)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.loop_view = _FullVcgView(controller)
+        layout.addWidget(self.loop_view)
+
+
+class _FullVcgView(VcgLoopView):
+    """A :class:`VcgLoopView` fed the rhythm VCG instead of the median loop."""
+
+    def _build_scene(self) -> LoopScene | None:
+        return build_full_vcg_scene(
+            self.controller.state.vcg,
+            self.plot_palette,
+            square_axes=self._square_axes,
+        )
+
+    def export_name(self) -> str:
+        return super().export_name().replace("_vcg_loop", "_full_vcg")
+
+
+class _LoopWindow(QWidget):
+    """A popped-out copy of the median loop."""
+
+    def __init__(self, controller: Controller, title: str) -> None:
+        super().__init__(None, Qt.WindowType.Window)
+        self.setWindowTitle(title)
+        self.resize(900, 900)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(VcgLoopView(controller))
+
+
+__all__ = ["FullVcgWindow", "VcgLoopView"]

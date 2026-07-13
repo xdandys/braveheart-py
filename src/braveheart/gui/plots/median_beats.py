@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from braveheart.gui.plots._fiducials import fiducial as _fiducial
 from braveheart.gui.plots.mpl_canvas import MplCanvas
 
 if TYPE_CHECKING:
@@ -159,16 +160,6 @@ class MedianBeats(MplCanvas):
         ax.tick_params(
             axis="both", which="both", colors=fg, labelsize=_TICK_FONT, labelbottom=True
         )
-
-
-def _fiducial(medianbeat: object, name: str) -> int | None:
-    """The 0-based sample index of a median-beat fiducial, or None if absent/NaN."""
-    if medianbeat is None:
-        return None
-    arr = np.asarray(getattr(medianbeat, name), dtype=float).ravel()
-    if arr.size == 0 or np.isnan(arr[0]):
-        return None
-    return int(arr[0])
 
 
 __all__ = ["MedianBeats"]

@@ -32,7 +32,16 @@ dependencies = [
 # canvas + data cursors; imageio-ffmpeg backs the animated-VCG AVI export. All
 # reserved up front though only later phases use them; the base install and the
 # `braveheart` CLI never import any of these.
-gui = ["PySide6", "pyqtgraph", "matplotlib", "mplcursors", "imageio-ffmpeg"]
+# PyOpenGL is what `pyqtgraph.opengl` imports at runtime for the 3D views (Phase E,
+# H4); pyqtgraph does not depend on it itself, so `braveheart[gui]` must ask for it.
+gui = [
+    "PySide6",
+    "pyqtgraph",
+    "PyOpenGL",
+    "matplotlib",
+    "mplcursors",
+    "imageio-ffmpeg",
+]
 
 [project.scripts]
 braveheart = "braveheart.cli:main"
@@ -74,7 +83,7 @@ strict = true
 module = [
     "scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*",
     # GUI stack: PySide6 ships partial stubs, the rest ship none.
-    "PySide6.*", "pyqtgraph.*", "matplotlib.*", "mplcursors.*",
+    "PySide6.*", "pyqtgraph.*", "OpenGL.*", "matplotlib.*", "mplcursors.*",
 ]
 ignore_missing_imports = true
 

@@ -1,10 +1,10 @@
 """Section 6.1 — the **Vectorcardiogram** page (``tab1`` of the center stack).
 
-A 3D VCG-loop plot placeholder with its surrounding option boxes — Visualization
-Options (overlay checkboxes + Full VCG), the Move-Camera rotate pad, Animation, Views
-— plus a ``Display`` box (Show-body toggle over a bold Refresh). The real pyqtgraph GL
-loop + overlays land in Phase E1/E2; the Show-body toggle drives the body-orientation
-inset in H4.
+The 3D VCG loop (:class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView`, E1) with its
+surrounding option boxes — Visualization Options (overlay checkboxes + Full VCG), the
+Move-Camera rotate pad, Animation, Views — plus a ``Display`` box (Show-body toggle over
+a bold Refresh). The overlay checkboxes other than Square Axes land in E2; the Show-body
+toggle drives the body-orientation inset in H4.
 
 Dropped because native mouse / right-click replaces them (``PORTING-GUI.md`` §3): the
 ``Orbit Camera`` toolbar toggle and the per-canvas ``Save``/``Pop Out`` buttons.
@@ -30,9 +30,16 @@ from braveheart.gui.panels._widgets import (
     LOAD_BUTTON_HEIGHT,
     PAGE_PLOT_MIN_HEIGHT,
     numeric_edit,
-    plot_placeholder,
     set_bold,
     tiny_title,
+)
+from braveheart.gui.plots.vcg_loop_gl import FullVcgWindow, VcgLoopView
+from braveheart.gui.plots.vcg_scene import (
+    FRONTAL_VIEW,
+    ORBIT_STEP,
+    SAGITAL_VIEW,
+    TRANSVERSE_VIEW,
+    LoopView,
 )
 
 if TYPE_CHECKING:
@@ -52,13 +59,27 @@ VIS_OPTIONS = [
 _VIS_OPTIONS_CHECKED = {"Vectors", "Axes at Origin", "Square Axes", "Legend"}
 
 #: Move-Camera rotate-pad glyphs (uipanel95). Column-major: L/R, roll ccw/cw, up/down —
-#: the 3-column x 2-row pad MATLAB draws. Kept verbatim (native drag-rotate lands in E1;
-#: the pad stays as a faithful button alternative).
+#: the 3-column x 2-row pad MATLAB draws.
 _ROTATE_PAD = (
     ("←", "→"),  # left / right
     ("↶", "↷"),  # roll counter-clockwise / clockwise
     ("↑", "↓"),  # up / down
 )
+
+#: How each pad button moves the camera: (Δazimuth, Δelevation, Δroll), in degrees.
+#: **Deviation (PORTING-GUI.md §4.1).** In MATLAB these six call `camorbit`/`camroll`
+#: on `handles.face_axis` — the body-orientation *inset*, not the VCG loop
+#: (braveheart_gui.m:4801-4840). That inset is optional and deferred to H4, which would
+#: leave a box labelled "Move Camera", sitting beside a 3D view, dead for the whole
+#: port. So they orbit the loop instead; if H4 ships the inset, they can drive both.
+_ROTATE_ACTIONS = {
+    "←": (-ORBIT_STEP, 0.0, 0.0),
+    "→": (+ORBIT_STEP, 0.0, 0.0),
+    "↑": (0.0, +ORBIT_STEP, 0.0),
+    "↓": (0.0, -ORBIT_STEP, 0.0),
+    "↶": (0.0, 0.0, -ORBIT_STEP),
+    "↷": (0.0, 0.0, +ORBIT_STEP),
+}
 
 
 class VectorcardiogramPage(QWidget):
@@ -83,8 +104,67 @@ class VectorcardiogramPage(QWidget):
         top.addStretch(1)
         layout.addLayout(top)
 
-        self.plot_area = plot_placeholder(PAGE_PLOT_MIN_HEIGHT)  # real GL loop in E1
-        layout.addWidget(self.plot_area, stretch=1)
+        self.loop_view = VcgLoopView(controller)
+        self.loop_view.setMinimumHeight(PAGE_PLOT_MIN_HEIGHT)
+        layout.addWidget(self.loop_view, stretch=1)
+
+        self._full_vcg_window: FullVcgWindow | None = None
+        self._connect()
+
+    # -- wiring ----------------------------------------------------------------------
+
+    def _connect(self) -> None:
+        self.vis_checks["Square Axes"].toggled.connect(self.loop_view.set_square_axes)
+
+        # MATLAB re-applies view(23,-45) on every redraw, so its Refresh already doubled
+        # as "reset view". Here the camera survives a redraw (§4.1), leaving Refresh the
+        # only way back to the default pose — so it keeps that job explicitly.
+        self.refresh_button.clicked.connect(self._refresh_loop)
+
+        for button, view in (
+            (self.frontal_button, FRONTAL_VIEW),
+            (self.transverse_button, TRANSVERSE_VIEW),
+            (self.sagital_button, SAGITAL_VIEW),
+        ):
+            button.clicked.connect(lambda _=False, v=view: self._apply_view(v))
+
+        for glyph, button in self.rotate_buttons.items():
+            azimuth, elevation, roll = _ROTATE_ACTIONS[glyph]
+            button.clicked.connect(
+                lambda _=False, a=azimuth, e=elevation, r=roll: self._move_camera(
+                    a, e, r
+                )
+            )
+
+        self.full_vcg_button.clicked.connect(self._open_full_vcg)
+        self.controller.state_changed.connect(self._sync_enabled)
+        self._sync_enabled()
+
+    def _refresh_loop(self) -> None:
+        self.loop_view.refresh()
+        self.loop_view.reset_view()
+
+    def _apply_view(self, view: LoopView) -> None:
+        self.loop_view.apply_view(view)
+
+    def _move_camera(self, azimuth: float, elevation: float, roll: float) -> None:
+        if roll:
+            self.loop_view.roll(roll)
+        else:
+            self.loop_view.orbit(azimuth, elevation)
+
+    def _open_full_vcg(self) -> None:
+        """The Full VCG button: the raw rhythm loop, in its own window."""
+        self._full_vcg_window = FullVcgWindow(self.controller)
+        self._full_vcg_window.show()
+
+    def _sync_enabled(self) -> None:
+        # Full VCG needs a filtered VCG, which only exists once a file is loaded.
+        self.full_vcg_button.setEnabled(self.controller.state.vcg is not None)
+
+    def retheme(self) -> None:
+        """Recolor the loop (``InfoStack.retheme`` duck-checks for this)."""
+        self.loop_view.retheme()
 
     # -- Visualization Options -------------------------------------------------
 
