@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), and F1–F2 are complete.**
+> **Phases A, B, C, D, all of Phase E (E1–E4), and all of Phase F (F1–F5) are complete.**
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **F3** (shift fiducials — individual + median).
+> repeated here. Live work resumes at **G1** (Section-7 viewers).
 
 ---
 
@@ -472,39 +472,29 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 
 ### Phase F — Interactive beat editing (hardest)
 
-- **F1 ✅ DONE (2026-07-19)** — Selection + Selected-Beat Viewer (read-only). listbox
-  select + Prev/Next → zoomed VM beat (`plots/selected_beat.py`) with 4 colored fiducial
-  lines + Beat-Selection textbox `[Qon Rpk Qoff Toff]`; green `*`/overlay highlight on
-  rhythm + median panels. New `Controller.selection_changed` + `select_beat`. Detail:
-  code + comments + git + the §9 log.
+**All complete (2026-07-19), eye-tests signed off.** The one-line pointers below are the
+whole of §7's Phase-F record; the load-bearing detail lives in the §9 ledger, the code,
+and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
+`calculate()` minus the auto-removal loop), which F2 introduced and F3/F5 reuse.
 
-- **F2 ✅ DONE (2026-07-19)** — Delete / Add / Update beat (textbox) + Import(.anno) +
-  recompute. Detail: code + comments + git + the §9 ledger. **Builds on:** F1, D1.
-
-- **F3 ✅ DONE (2026-07-19)** — Shift fiducials (buttons; individual + median).
-  Detail: code + comments + git + the §9 ledger. **Builds on:** F2.
-
-- **F4 ✅ DONE (2026-07-19)** — Remove Outliers / Remove PVCs: the leftovers.
-  Detail: code + comments + git + the §9 ledger. **Builds on:** F2, D2. **Scope was
-  mostly landed in D2** (batch-delete = `remove_outliers_GUI.m`/`remove_pvcs_GUI.m`,
-  `removed`-return gating, loop-prevention, Auto-on-Calculate path, both buttons);
-  F4 added only the **stale-selection guard** (`state.selection = 0` = MATLAB
-  `active_beat_number = 1`). The repeated-removal QRS accumulation already worked
-  (`Beats.delete` fills `QRS_rem_pvc`/`QRS_rem_outlier`, preserved through the
-  `ovrbeats` round-trip; **G2 is the consumer**); `used_outlieremoval`/`used_pvcremoval`/
-  `num_*emoved` and the removal "Success!" (`success_txt`) are **deliberately not
-  ported** (dead in MATLAB / export-only → H2).
-
-- **F5 — Draggable fiducial lines.**
-  **Scope:** in the Selected-Beat Viewer, 4 movable bounded `pg.InfiniteLine`s
-  (bounds `[Qon-50, Toff+50]`, snap to integer sample) whose
-  `sigPositionChangeFinished` writes back into the textbox; **commit via the
-  Update button** (reuse F2) — deliberately keep the drag→textbox→Update
-  decoupling (= `draggable.m` + `update_drag_*`, `braveheart_gui.m:1099-1102`).
-  R-peak marker uses its 2nd X-coordinate.
-  **Builds on:** F1, F2.
-  **Eye-test:** dragging a line moves it (snapped, within bounds), updates the
-  textbox; Update commits + recomputes; matches the MATLAB drag screenshot.
+- **F1 ✅ DONE** — Selection + Selected-Beat Viewer (read-only): listbox + Prev/Next →
+  zoomed VM beat (`plots/selected_beat.py`, 4 colored fiducial lines) + Beat-Selection
+  textbox `[Qon Rpk Qoff Toff]` + green highlight on rhythm/median panels. New
+  `Controller.selection_changed` + `select_beat`. **F2/F3/F5 build on this.**
+- **F2 ✅ DONE** — Delete / Add / Update beat (textbox) + Import(.anno) + recompute; the
+  `Controller` `delete_beat`/`add_beat`/`update_beat`/`read_anno`/`set_manual_beats`
+  methods, all through `_recompute_ovrbeats`.
+- **F3 ✅ DONE** — Shift fiducials (individual + median); `Controller.shift_fiducial(pt,
+  shift, *, median)`. The individual ±1 nudge is a **view-only textbox bump committed by
+  Update** — the same drag→textbox→Update decoupling **F5 reuses**.
+- **F4 ✅ DONE** — Remove Outliers / Remove PVCs: pure leftovers (D2 landed the batch
+  machinery). F4 added only the **stale-selection guard** (`state.selection = 0` =
+  MATLAB `active_beat_number = 1`). Accumulated PVC/outlier locations survive the
+  `ovrbeats` round-trip; **G2 consumes them.**
+- **F5 ✅ DONE** — Draggable fiducial lines: the 4 fiducials drag horizontally (bounded
+  `[Qon-50, Toff+50]`, snapped), writing the textbox on release; **Update commits**
+  (reuse F2). **Deviation:** matplotlib mouse events, not `pg.InfiniteLine` (F1 built the
+  viewer as an `MplCanvas`); pop-out is a *live* editor too (better than MATLAB).
 
 ### Phase G — Secondary figures & reporting
 
@@ -620,7 +610,7 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 | F2 | delete/add/update beat + Import(.anno) + recompute ✅ | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) ✅ | F2 | eye + auto |
 | F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) ✅ | F2,D2 | eye |
-| F5 | draggable fiducial lines | F1,F2 | eye |
+| F5 | draggable fiducial lines (mpl events, not pg.InfiniteLine; pop-out editable) ✅ | F1,F2 | eye |
 | G1 | Section-7 viewers (Save-PNG helper landed in E3) | B1,D1 | eye |
 | G2 | summary figure | D2,F4 | eye + auto |
 | G3 | normal values + polar SVG | D3,C2 | eye |
@@ -642,6 +632,36 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **F5 — DONE (2026-07-19).** Draggable fiducial lines in the Selected-Beat Viewer, =
+  `draggable.m` + `update_drag_*` (`braveheart_gui.m:1099-1102`). New
+  `SelectedBeatViewer.fiducial_dragged` signal + `_on_press`/`_on_motion`/`_on_release`
+  + pure `_clamp_snap`; `BeatEditor._on_fiducial_dragged` writes the textbox column
+  (refactored a shared `_set_textbox_column`, now used by both the drag and F3's ±1
+  nudge). No new §3 compute-escape (pure view interaction). 837 green (+8,
+  `test_fiducial_drag.py`). **Facts to not re-derive:**
+  - **Deviation from the F5 spec text.** The scope said `pg.InfiniteLine` +
+    `sigPositionChangeFinished`, but F1 built the viewer as a matplotlib `MplCanvas`
+    (for the Save/Pop-Out chart contract + 2D-stack consistency), so dragging is
+    matplotlib mouse events instead — **same behavior, different widget** (user-confirmed
+    §4-style faithful-behavior port). No pyqtgraph in the 2D stack.
+  - **Drag→textbox→Update decoupling preserved** (`draggable.m`'s empty textbox
+    callback + separate Update). The drag only *stages* the sample in
+    `beat_selection_edit`; the unchanged F2 `update_beat` path commits + recomputes.
+    Drag never touches `state.beats`.
+  - **Snap + bounds:** clamp continuous to `[Qon-50, Toff+50]` (= the viewer's `xlim`,
+    one window for all four lines from the beat's Qon/Toff) then `round()` on release —
+    matching draggable's clamp + `update_drag_*`'s `round(XData)`. Column map
+    Qon→0/Rpk→1/Qoff→2/Toff→3 (`_TEXTBOX_IDX`); the box is 1-based, so +1 on write.
+  - **R-peak "2nd X-coordinate"** (`update_drag_rpeak` reads `xdata(2)`) is a MATLAB
+    vertical-line artifact — both endpoints are equal — so the port reads the single
+    snapped x for every line. Not load-bearing.
+  - **Pop-out is a *live* editor (better than MATLAB).** MATLAB's popped-out figure is
+    dead; here `SelectedBeatViewer._make_twin` relays the twin's `fiducial_dragged` back
+    through the embedded viewer's signal, so a drag in the standalone window updates the
+    Beat-Selection textbox and commits via Update just like the embedded viewer.
+  - **Headless-testable drag:** handlers read only `event.inaxes/.xdata/.button` and
+    hit-test in data coords (no renderer), so a `SimpleNamespace` stand-in event drives
+    a full press→motion→release in `tests/gui/`.
 - **F4 — DONE (2026-07-19).** Remove Outliers / Remove PVCs — pure "leftovers" after D2
   (= `remove_outliers_GUI.m`/`remove_pvcs_GUI.m`). **Only real change:** the stale-selection
   guard `state.selection = 0` in `Controller._remove_flagged` (MATLAB `active_beat_number = 1`,

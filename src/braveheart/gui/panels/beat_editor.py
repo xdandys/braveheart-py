@@ -173,6 +173,11 @@ class BeatEditor(QGroupBox):
         self.add_beat_button.clicked.connect(self._on_add_beat)
         self.update_beat_button.clicked.connect(self._on_update_beat)
 
+        # F5 draggable fiducials: a drag-release in the viewer writes its sample into
+        # the matching Beat-Selection textbox column (like the ±1 nudge), which Update
+        # then commits — the same drag→textbox→Update decoupling as the nudge.
+        self.selected_beat_plot.fiducial_dragged.connect(self._on_fiducial_dragged)
+
         # F3 shift fiducials (= the *_shift_button / *_plus/minus_button callbacks +
         # shift_median_checkbox). The big buttons always call the controller (which
         # branches on `median`); each ±1 nudge either shifts the median or — in
@@ -348,12 +353,12 @@ class BeatEditor(QGroupBox):
         else:
             self._nudge_textbox(key, delta)
 
-    def _nudge_textbox(self, key: str, delta: int) -> None:
-        """Bump one Beat-Selection textbox column by ``delta``, clamped to ``[1, len]``.
+    def _set_textbox_column(self, idx: int, value: int) -> None:
+        """Write ``value`` (1-based sample) into textbox column ``idx``, clamped.
 
-        Ports the individual-mode branch of ``qon_plus_button_Callback`` et al.: the
-        box shows 1-based samples, so the clamp floor is 1 and the ceiling is the
-        signal length. A no-op if the box is not four valid numbers.
+        The box shows 1-based samples, so the clamp floor is 1 and the ceiling is the
+        signal length (``len(VM)``). A no-op if the box is not four valid numbers.
+        Shared by the ±1 nudge (F3) and the drag write-back (F5).
         """
         tokens = self.beat_selection_edit.text().split()
         try:
@@ -363,10 +368,34 @@ class BeatEditor(QGroupBox):
         if len(values) != 4:
             return
         vcg = self.controller.state.vcg
-        hi = len(vcg.VM) if vcg is not None else values[_TEXTBOX_IDX[key]]
-        idx = _TEXTBOX_IDX[key]
-        values[idx] = min(max(values[idx] + delta, 1), hi)
+        hi = len(vcg.VM) if vcg is not None else value
+        values[idx] = min(max(value, 1), hi)
         self.beat_selection_edit.setText(" ".join(str(v) for v in values))
+
+    def _nudge_textbox(self, key: str, delta: int) -> None:
+        """Bump one Beat-Selection textbox column by ``delta``, clamped to ``[1, len]``.
+
+        Ports the individual-mode branch of ``qon_plus_button_Callback`` et al. A no-op
+        if the box is not four valid numbers.
+        """
+        tokens = self.beat_selection_edit.text().split()
+        try:
+            values = [int(round(float(t))) for t in tokens]
+        except ValueError:
+            return
+        if len(values) != 4:
+            return
+        idx = _TEXTBOX_IDX[key]
+        self._set_textbox_column(idx, values[idx] + delta)
+
+    def _on_fiducial_dragged(self, key: str, sample: int) -> None:
+        """Write a dragged fiducial (F5) into its textbox column (= ``update_drag_*``).
+
+        ``sample`` is the viewer's snapped 0-based position; the box is 1-based, so the
+        +1 view convention (``_sample``) applies here. The drag stages the value only —
+        the F2 Update button commits + recomputes (``draggable.m`` decoupling).
+        """
+        self._set_textbox_column(_TEXTBOX_IDX[key], sample + 1)
 
     def _on_median_toggled(self, checked: bool) -> None:  # noqa: FBT001
         """Disable the R-peak shift controls in median mode (= shift_median_checkbox).
