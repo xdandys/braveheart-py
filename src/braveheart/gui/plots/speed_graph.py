@@ -17,13 +17,17 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 
 from braveheart.gui.plots._fiducials import fiducial as _fiducial
 from braveheart.gui.plots.mpl_canvas import MplCanvas
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+    from matplotlib.artist import Artist
     from matplotlib.axes import Axes
+    from matplotlib.legend import Legend
+    from PySide6.QtGui import QResizeEvent
 
     from braveheart.gui.controller import Controller
     from braveheart.math import Extreme
@@ -43,9 +47,27 @@ _ACCEL_POS = (0.9290, 0.6940, 0.1250)  # MATLAB default orange
 _ACCEL_NEG = (0.4940, 0.1840, 0.5560)  # MATLAB default purple
 _BLANK_GRAY = (0.6, 0.6, 0.6)
 _BLANK_ALPHA = 0.3
-#: The speed (right) axis is red; VM (left) is the xyz-ecg blue (MATLAB colorOrder).
-_TICK_FONT = 7
+#: Font sizes — larger in the pop-out (more room) than the compact embedded canvas.
+_TICK_FONT = 8
+_TICK_FONT_POPOUT = 10
+_AXIS_FONT = 9
+_AXIS_FONT_POPOUT = 12
+_LEGEND_FONT_POPOUT = 10
 _TICK_STEP_MS = 50
+
+#: Pop-out margins in *pixels* (constant as the window resizes, so the plot fills it
+#: instead of leaving proportional borders). The right side reserves room for the red
+#: axis label + a small gap + the beside-the-chart legend, whose width is *measured*
+#: after the first draw (a legend's pixel width is constant at fixed DPI); the defaults
+#: are only the pre-measurement fallback.
+_POPOUT_LEFT_PX = 74
+_POPOUT_TOP_PX = 16
+_POPOUT_BOTTOM_PX = 54
+_POPOUT_RIGHT_PX = 74  # right margin when no beside-chart legend is shown
+_LEGEND_SPINE_GAP_PX = 74  # axes right spine -> legend left (clears axis label + gap)
+_LEGEND_EDGE_PAD_PX = 12  # legend right edge -> figure right
+_LEGEND_W_DEFAULT_ACCEL = 300  # fallback legend width until measured (14 entries)
+_LEGEND_W_DEFAULT = 230  # fallback legend width until measured (9 entries)
 
 
 class SpeedGraph(MplCanvas):
@@ -58,8 +80,21 @@ class SpeedGraph(MplCanvas):
         self._blank_t = 20.0
         self._accel = False
         self._legend = False
+        # In the popped-out window the legend renders beside the chart (MATLAB's
+        # `bestoutside`); the embedded canvas keeps it in-axes upper-right.
+        self._popout = False
         super().__init__(controller)
         self.setMinimumHeight(2 * 96)
+
+    def _make_twin(self) -> SpeedGraph:
+        """Pop out a copy carrying the current blanking + dV/dt / Legend toggles, with
+        the legend moved beside the chart (= MATLAB pop-out's ``'bestoutside'``)."""
+        twin = SpeedGraph(self.controller)
+        twin._popout = True
+        twin.set_options(
+            self._blank_q, self._blank_t, accel=self._accel, legend=self._legend
+        )
+        return twin
 
     def set_options(
         self, blank_q: float, blank_t: float, *, accel: bool, legend: bool
@@ -77,17 +112,88 @@ class SpeedGraph(MplCanvas):
     def _build(self) -> None:
         self._ax = self._figure.subplots(1, 1)
         self._ax_r = self._ax.twinx()
-        self._figure.subplots_adjust(left=0.09, right=0.9, top=0.96, bottom=0.13)
+        self._legend_obj: Legend | None = None
+        self._legend_w_px = 0.0  # measured after the first draw (0 = use the fallback)
         self.refresh()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Hold pop-out margins + legend at a constant pixel size as the window grows,
+        so the plot fills it rather than leaving proportional borders (embedded: fixed).
+        """
+        # Explicit base call: MplCanvas/ChartMenuMixin sit ahead in the MRO.
+        FigureCanvasQTAgg.resizeEvent(self, event)  # type: ignore[no-untyped-call]
+        if self._popout and getattr(self, "_ax", None) is not None:
+            anchor = self._apply_margins()
+            if self._legend_obj is not None and anchor is not None:
+                self._legend_obj.set_bbox_to_anchor(
+                    anchor, transform=self._figure.transFigure
+                )
+            self.draw_idle()  # type: ignore[no-untyped-call]
+
+    def _fig_px(self) -> tuple[float, float]:
+        """Current figure size in device pixels (width, height), floored at 1."""
+        w, h = self._figure.get_size_inches() * self._figure.get_dpi()
+        return max(float(w), 1.0), max(float(h), 1.0)
+
+    def _apply_margins(self) -> tuple[float, float] | None:
+        """Set the subplot margins; return the pop-out legend's (left, top) anchor in
+        figure coords (``None`` when no beside-chart legend is drawn).
+
+        Embedded keeps *proportional* margins (its canvas is a small fixed size);
+        the pop-out uses *pixel-constant* margins that hold as the window resizes.
+        """
+        if not self._popout:
+            self._figure.subplots_adjust(left=0.10, right=0.88, top=0.95, bottom=0.17)
+            return None
+        fw, fh = self._fig_px()
+        top = 1.0 - _POPOUT_TOP_PX / fh
+        if self._legend:
+            reserve = self._legend_w_px or (
+                _LEGEND_W_DEFAULT_ACCEL if self._accel else _LEGEND_W_DEFAULT
+            )
+            right_px = _LEGEND_SPINE_GAP_PX + reserve + _LEGEND_EDGE_PAD_PX
+            legend_left = 1.0 - (reserve + _LEGEND_EDGE_PAD_PX) / fw
+        else:
+            right_px = _POPOUT_RIGHT_PX
+            legend_left = None
+        self._figure.subplots_adjust(
+            left=_POPOUT_LEFT_PX / fw,
+            right=1.0 - right_px / fw,
+            top=top,
+            bottom=_POPOUT_BOTTOM_PX / fh,
+        )
+        return None if legend_left is None else (legend_left, top)
+
+    def _fit_popout_legend(self) -> None:
+        """Measure the drawn legend's true pixel width and re-margin the pop-out to it,
+        so the reserve matches the actual (font-dependent) legend, then redraw once."""
+        if self._legend_obj is None:
+            return
+        renderer = self.get_renderer()  # type: ignore[no-untyped-call]
+        width = float(self._legend_obj.get_window_extent(renderer).width)
+        if abs(width - self._legend_w_px) < 1.0:
+            return  # already fitted; avoid an endless measure/redraw cycle
+        self._legend_w_px = width
+        anchor = self._apply_margins()
+        if anchor is not None:
+            self._legend_obj.set_bbox_to_anchor(
+                anchor, transform=self._figure.transFigure
+            )
+        self.draw_idle()  # type: ignore[no-untyped-call]
 
     def refresh(self) -> None:
         state = self.controller.state
         median_vcg = state.median_vcg
         medianbeat = state.medianbeat
         palette = self.plot_palette
-        fg = palette.vert_lines  # theme foreground (axis chrome + Qon + QRS segment)
-        red = palette.vm_ecg  # speed axis / T-end vertical
+        fg = palette.vert_lines  # theme foreground (top/bottom spines, Qon, QRS seg)
+        red = palette.vm_ecg  # speed (right) axis / T-end vertical
+        blue = palette.xyz_ecg  # VM (left) axis + trace
         self._apply_bg()
+
+        legend_anchor = self._apply_margins()
+        tick_fs = _TICK_FONT_POPOUT if self._popout else _TICK_FONT
+        axis_fs = _AXIS_FONT_POPOUT if self._popout else _AXIS_FONT
 
         ax, ax_r = self._ax, self._ax_r
         ax.clear()
@@ -97,13 +203,14 @@ class SpeedGraph(MplCanvas):
         ax_r.yaxis.set_ticks_position("right")
         ax.set_facecolor(palette.fig_bg)
         ax_r.set_facecolor("none")
-        self._style_axis(ax, fg, red)
+        self._style_axis(ax, fg, red, blue, tick_fs)
 
         trace = self.controller.speed_trace(self._blank_q, self._blank_t)
         q0 = _fiducial(medianbeat, "Q")
         s0 = _fiducial(medianbeat, "S")
         tend0 = _fiducial(medianbeat, "Tend")
         if median_vcg is None or trace is None or q0 is None or s0 is None:
+            self._legend_obj = None  # ax.clear() dropped any prior legend
             self.draw()  # type: ignore[no-untyped-call]
             return
 
@@ -114,13 +221,12 @@ class SpeedGraph(MplCanvas):
 
         # Gray blanking bands (behind everything). QRS band spans trace-start ->
         # Qon+blank (Qon=0 ms); T band spans S -> S+blank_t, only when a T blank is set.
-        ax.axvspan(
+        blank_patch = ax.axvspan(
             tx[0],
             self._blank_q,
             color=_BLANK_GRAY,
             alpha=_BLANK_ALPHA,
             zorder=0,
-            label="Blanking Period",
         )
         if self._blank_t > 0:
             s_ms = tx[s0]
@@ -133,77 +239,134 @@ class SpeedGraph(MplCanvas):
             )
 
         # Dashed fiducial verticals: Qon foreground, QRS-end blue, T-end red.
-        ax.axvline(
-            0.0,
-            color=fg,
-            linestyle="--",
-            linewidth=_FIDUCIAL_LW,
-            zorder=3,
-            label="QRS Start",
+        qon_line = ax.axvline(
+            0.0, color=fg, linestyle="--", linewidth=_FIDUCIAL_LW, zorder=3
         )
-        ax.axvline(
+        qend_line = ax.axvline(
             tx[s0],
             color=palette.blue_text,
             linestyle="--",
             linewidth=_FIDUCIAL_LW,
             zorder=3,
-            label="QRS End",
         )
+        tend_line = None
         if tend0 is not None:
-            ax.axvline(
-                tx[tend0],
-                color=red,
-                linestyle="--",
-                linewidth=_FIDUCIAL_LW,
-                zorder=3,
-                label="T End",
+            tend_line = ax.axvline(
+                tx[tend0], color=red, linestyle="--", linewidth=_FIDUCIAL_LW, zorder=3
             )
 
         # Traces: VM (left, blue), speed (right, red), optional accel (right, green).
-        ax.plot(
-            tx, vm, color=palette.xyz_ecg, linewidth=_TRACE_LW, zorder=4, label="VCG VM"
+        (vm_line,) = ax.plot(
+            tx, vm, color=palette.xyz_ecg, linewidth=_TRACE_LW, zorder=4
         )
-        ax_r.plot(
-            tx,
-            trace.speed_3d,
-            color=red,
-            linewidth=_TRACE_LW,
-            zorder=4,
-            label="VCG Speed",
+        (speed_line,) = ax_r.plot(
+            tx, trace.speed_3d, color=red, linewidth=_TRACE_LW, zorder=4
         )
+        accel_line = None
         if self._accel:
-            ax_r.plot(
-                tx,
-                trace.accel_3d,
-                color=_ACCEL_TRACE,
-                linewidth=_TRACE_LW,
-                zorder=4,
-                label="Acceleration",
+            (accel_line,) = ax_r.plot(
+                tx, trace.accel_3d, color=_ACCEL_TRACE, linewidth=_TRACE_LW, zorder=4
             )
 
-        # Fastest-segment glyphs at VM values (left axis): QRS black, T green.
-        self._draw_segment(ax, trace.qrs_max, tx, vm, fg, fg, "Fastest QRS Segment")
-        self._draw_segment(ax, trace.t_max, tx, vm, _T_GREEN, fg, "Fastest T Segment")
+        # Fastest-segment glyphs at VM values (left axis): QRS black, T green. Each
+        # returns a (hollow-diamond, filled-midpoint) handle pair for the legend.
+        qrs_seg, qrs_pt = self._draw_segment(ax, trace.qrs_max, tx, vm, fg, fg)
+        t_seg, t_pt = self._draw_segment(ax, trace.t_max, tx, vm, _T_GREEN, fg)
+        pos_seg = pos_pt = neg_seg = neg_pt = None
         if self._accel:
-            self._draw_segment(
-                ax, trace.accel_pos_max, tx, vm, _ACCEL_POS, fg, "Max +Acceleration"
+            pos_seg, pos_pt = self._draw_segment(
+                ax, trace.accel_pos_max, tx, vm, _ACCEL_POS, fg
             )
-            self._draw_segment(
-                ax, trace.accel_neg_max, tx, vm, _ACCEL_NEG, fg, "Max −Acceleration"
+            neg_seg, neg_pt = self._draw_segment(
+                ax, trace.accel_neg_max, tx, vm, _ACCEL_NEG, fg
             )
 
-        ax.set_xlabel("Time (ms)", fontsize=8, fontweight="bold", color=fg)
-        ax.set_ylabel("VM Voltage (mV)", fontsize=8, fontweight="bold", color=fg)
-        ax_r.set_ylabel("Speed (mV/ms)", fontsize=8, fontweight="bold", color=red)
+        # Right-axis label gains "& Acceleration (mV/ms^2)" when the dV/dt overlay is on
+        # (= speed_graph_gui.m:170); shrink it a step so the longer text still fits the
+        # axis height, especially on the short embedded canvas.
+        r_label = "Speed (mV/ms)"
+        r_fs = axis_fs
+        if self._accel:
+            r_label = "Speed (mV/ms) & Acceleration (mV/ms$^2$)"
+            r_fs = max(axis_fs - 2, 7)
+        ax.set_xlabel("Time (ms)", fontsize=axis_fs, fontweight="bold", color=fg)
+        ax.set_ylabel(
+            "VM Voltage (mV)", fontsize=axis_fs, fontweight="bold", color=blue
+        )
+        ax_r.set_ylabel(r_label, fontsize=r_fs, fontweight="bold", color=red)
         ax.set_xlim(float(tx[0]), float(tx[-1]))
         self._set_ticks(ax, tx, st, n)
 
         if self._legend:
-            h1, l1 = ax.get_legend_handles_labels()
-            h2, l2 = ax_r.get_legend_handles_labels()
-            ax.legend(h1 + h2, l1 + l2, fontsize=6, loc="upper right", framealpha=0.8)
+            # Explicit MATLAB order (speed_graph_gui.m:206-233): s1 s2 [s_accel]
+            # sqon sqoff stoff [s_fill] s4 s4_m s5 s5_m [s6 s6_m s7 s7_m].
+            # Each fastest segment contributes BOTH its hollow diamond ("Segment") and
+            # its filled midpoint ("Point (Mean)"). MATLAB mislabels the green T markers
+            # "Fastest QRS ..." (a copy-paste bug at lines 143-145); we use the correct
+            # "T" wording — a §4 cosmetic-bug fix.
+            entries: list[tuple[Artist | None, str]] = [
+                (vm_line, "VCG VM"),
+                (speed_line, "VCG Speed"),
+            ]
+            if accel_line is not None:
+                entries.append((accel_line, "Acceleration"))
+            entries += [(qon_line, "QRS Start"), (qend_line, "QRS End")]
+            if tend_line is not None:
+                entries.append((tend_line, "T End"))
+            if self._blank_q > 0:
+                entries.append((blank_patch, "Blanking Period"))
+            entries += [
+                (qrs_seg, "Fastest QRS Segment"),
+                (qrs_pt, "Fastest QRS Point (Mean)"),
+                (t_seg, "Fastest T Segment"),
+                (t_pt, "Fastest T Point (Mean)"),
+            ]
+            if self._accel:
+                entries += [
+                    (pos_seg, "Max Pos Acceleration Segment"),
+                    (pos_pt, "Max Pos Acceleration Point (Mean)"),
+                    (neg_seg, "Max Neg Acceleration Segment"),
+                    (neg_pt, "Max Neg Acceleration Point (Mean)"),
+                ]
+            handles = [h for h, _ in entries if h is not None]
+            labels = [lbl for h, lbl in entries if h is not None]
+            if self._popout and legend_anchor is not None:
+                # Beside the chart, top-aligned, its LEFT edge just right of the speed
+                # axis (a constant-pixel gap from `_apply_margins`, so it tracks resizes
+                # and stays snug to the chart). Bigger font than the embedded legend.
+                legend = ax.legend(
+                    handles,
+                    labels,
+                    fontsize=_LEGEND_FONT_POPOUT,
+                    loc="upper left",
+                    bbox_to_anchor=legend_anchor,
+                    bbox_transform=self._figure.transFigure,
+                    framealpha=0.9,
+                    labelcolor=fg,
+                    borderaxespad=0.0,
+                )
+            else:
+                legend = ax.legend(
+                    handles,
+                    labels,
+                    fontsize=7,
+                    loc="upper right",
+                    framealpha=0.9,
+                    labelcolor=fg,
+                    borderaxespad=0.5,
+                )
+            frame = legend.get_frame()
+            frame.set_facecolor(palette.fig_bg)
+            frame.set_edgecolor(fg)
+            self._legend_obj = legend
+        else:
+            self._legend_obj = None
 
         self.draw()  # type: ignore[no-untyped-call]
+        if self._popout and self._legend:
+            # Now that the legend has an extent, fit the reserved margin to its true
+            # width (a second, corrected draw the first time each size is seen).
+            self._fit_popout_legend()
 
     @staticmethod
     def _draw_segment(
@@ -213,17 +376,20 @@ class SpeedGraph(MplCanvas):
         vm: npt.NDArray[np.float64],
         color: tuple[float, float, float],
         edge: tuple[float, float, float],
-        label: str,
-    ) -> None:
-        """Two hollow diamonds + filled midpoint + connector at a fastest segment."""
+    ) -> tuple[Artist | None, Artist | None]:
+        """Two hollow diamonds + filled midpoint + connector at a fastest segment.
+
+        Returns the ``(hollow-diamond, filled-midpoint)`` handles for the legend, or
+        ``(None, None)`` when the segment's endpoints fall outside the trace.
+        """
         n = vm.size
         i2, i1 = ext.loc_samp - 1, ext.loc_samp_st - 1  # 1-based -> 0-based endpoints
         if not (0 <= i1 < n and 0 <= i2 < n):
-            return
+            return None, None
         xs = [float(tx[i1]), float(tx[i2])]
         ys = [float(vm[i1]), float(vm[i2])]
         ax.plot(xs, ys, color=color, linewidth=_SEG_LW, zorder=6)
-        ax.scatter(
+        diamond = ax.scatter(
             xs,
             ys,
             marker="d",
@@ -233,7 +399,7 @@ class SpeedGraph(MplCanvas):
             linewidths=1.3,
             zorder=6,
         )
-        ax.scatter(
+        midpoint = ax.scatter(
             [sum(xs) / 2],
             [sum(ys) / 2],
             marker="o",
@@ -242,8 +408,8 @@ class SpeedGraph(MplCanvas):
             edgecolors=[edge],
             linewidths=1.0,
             zorder=7,
-            label=label,
         )
+        return diamond, midpoint
 
     @staticmethod
     def _set_ticks(ax: Axes, tx: npt.NDArray[np.float64], st: float, n: int) -> None:
@@ -256,15 +422,23 @@ class SpeedGraph(MplCanvas):
         ax: Axes,
         fg: tuple[float, float, float],
         red: tuple[float, float, float],
+        blue: tuple[float, float, float],
+        tick_fs: int,
     ) -> None:
-        """Recolor the left-axis chrome to `fg` and the right (speed) axis to red."""
-        for name in ("top", "bottom", "left"):
-            ax.spines[name].set_color(fg)
+        """Color each axis to its signal: left (VM) blue, right (speed) red, top +
+        bottom the theme foreground (black/white). Ticks match their axis."""
+        ax.spines["top"].set_color(fg)
+        ax.spines["bottom"].set_color(fg)
+        ax.spines["left"].set_color(blue)
         ax.spines["right"].set_color(red)
-        ax.tick_params(axis="both", colors=fg, labelsize=_TICK_FONT)
-        self._ax_r.tick_params(axis="y", colors=red, labelsize=_TICK_FONT)
-        for spine in self._ax_r.spines.values():
-            spine.set_color(red)
+        ax.tick_params(axis="x", colors=fg, labelsize=tick_fs)
+        ax.tick_params(axis="y", colors=blue, labelsize=tick_fs)
+        self._ax_r.tick_params(axis="y", colors=red, labelsize=tick_fs)
+        # The twin's right spine is the red speed axis; hide its others so the base
+        # axes' blue-left / fg-top / fg-bottom spines show through (not all red).
+        self._ax_r.spines["right"].set_color(red)
+        for name in ("top", "bottom", "left"):
+            self._ax_r.spines[name].set_visible(False)
 
 
 __all__ = ["SpeedGraph"]

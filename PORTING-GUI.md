@@ -16,12 +16,11 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D and stage E1 are complete; E3 is a first pass needing refinement.**
+> **Phases A, B, C, D and stages E1 + E3 are complete.**
 > Their stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **E3's refinement pass** (legend placement + eye-test
-> sign-off), then **E2** (VCG loop overlays — unblocked, since E3 landed the
-> `speed_3d`/`accel_3d` its Speed overlay needs) and **E4** (VCG morphology plane).
+> repeated here. Live work resumes at **E2** (VCG loop overlays — unblocked, since E3 landed
+> the `speed_3d`/`accel_3d` its Speed overlay needs) and **E4** (VCG morphology plane).
 
 ---
 
@@ -481,29 +480,16 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
   **Builds on:** E1, **and E3** (the Speed overlay's `speed_3d`/`accel_3d`).
   **Eye-test:** each checkbox adds the correct overlay matching MATLAB.
 
-- **E3 🟡 FIRST PASS (2026-07-19) — needs a refinement pass (next session).** VCG Speed
-  graph + the §3 chart contract's **matplotlib half** (brought forward, mirroring how E1
-  shipped the GL half — **G1 no longer owes it**). Green on gate (738 tests, ruff/mypy)
-  and structurally matches the MATLAB reference, but not yet signed off — **known
-  refinements deferred:** legend placement (in-axes upper-right, overlaps data on tall-T
-  beats; MATLAB uses `bestoutside`); human eye-test vs `port_feasibility/gui_reference/`
-  still **open**; other polish TBD on review. Detail: code + comments + git + §9.
-  New `plots/speed_graph.py` `SpeedGraph` (dual-axis = `speed_graph_gui.m`): VM (left,
-  blue) + speed (right, red), Qon/QRS-end/T-end verticals (black/blue/red), fastest-QRS
-  (black) / fastest-T (green) diamond+midpoint segments, dV/dt overlay + orange/purple
-  markers, gray blanking bands, 50 ms ticks. The page's 9 speed **readouts were already
-  filled** (D3), so E3 added only the graph + its wiring (`graph`/`refresh`/blanking-edit
-  → `Controller.speed_trace`; dV/dt·Legend toggles). Chart contract: `save_png.py`
-  `render_figure_qimage`/`save_figure_png` + `ChartMenuMixin` mixed into `MplCanvas`
-  (`export_name`/`export_image` 600-DPI re-render / `pop_out`) → **every 2D canvas
-  (SpeedGraph, MedianBeats, LeadPanel) now carries right-click Save/Pop-Out.**
-  §3 compute-escape: new `metrics/speed.py` `vcg_speed` (`speed_3d`/`accel_3d` + 4
-  windowed extrema) on the *raw full-length* median beat — golden-validated vs MATLAB
-  R2026a (`goldens/speed_trace.mat`, ex1–4, max|Δ|=0) + a GEH cross-check.
-  §4.1 deviation: **T-blank default is 20 ms** (`Annoparams.blanking_window_t`) so the
-  graph's bands agree with the D3 readouts; **the graph auto-draws on Calculate** (MATLAB
-  is button-gated).
-  → **E2 depends on E3** for `speed_3d`/`accel_3d` (its Speed overlay).
+- **E3 ✅ DONE (2026-07-19).** VCG Speed graph (`plots/speed_graph.py` `SpeedGraph`, dual-axis
+  = `speed_graph_gui.m`) + the §3 chart contract's **matplotlib half** (brought forward,
+  mirroring E1's GL half — **G1 no longer owes it**). Detail: code + comments + git + §9. Two
+  things future stages must know:
+  - **§3 compute-escape:** new `metrics/speed.py` `vcg_speed` (`speed_3d`/`accel_3d` + 4 windowed
+    extrema) on the *raw full-length* median beat — golden-validated vs MATLAB R2026a
+    (`goldens/speed_trace.mat`, ex1–4, max|Δ|=0). **→ E2's Speed overlay depends on this.**
+  - **Chart contract (matplotlib half):** `save_png.py` `render_figure_qimage`/`save_figure_png`
+    + `ChartMenuMixin` mixed into `MplCanvas` → **every 2D canvas (SpeedGraph, MedianBeats,
+    LeadPanel) carries right-click Save/Pop-Out; G1 just consumes it.**
 
 - **E4 — VCG Morphology plane.**
   **Scope:** `vcg_morph_gl.py` (= `vcg_loop_fig_GUI.m`): green translucent
@@ -685,7 +671,7 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
 | D3 | VCG Calculations table (~90 values + arrows); fills 6.2 + 6.4 + 6.5 readouts ✅ | D1,C2 | **auto** |
 | E1 | static 3D VCG loop (+ Views, Full VCG, chart contract's GL half) ✅ | D1 | eye + auto |
 | E2 | loop overlay options | E1,E3 | eye |
-| E3 | speed graph (+ chart contract's matplotlib half) 🟡 first pass | D1 | eye + auto |
+| E3 | speed graph (+ chart contract's matplotlib half) ✅ | D1 | eye + auto |
 | E4 | VCG morphology plane | E1 | eye |
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
 | F2 | delete/add/update beat + Import(.anno) + recompute | F1,D1 | eye + auto |
@@ -713,27 +699,30 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
-- **E3 — FIRST PASS (2026-07-19), needs refinement.** Gate-green + structurally matches the
-  MATLAB reference, but not signed off: legend placement (in-axes, overlaps on tall-T beats)
-  and the human eye-test are deferred to a refinement pass next session.
-  VCG Speed graph (`plots/speed_graph.py` `SpeedGraph`, dual-axis
-  = `speed_graph_gui.m`) + the §3 chart contract's **matplotlib half** brought forward
-  (`ChartMenuMixin` mixed into `MplCanvas`: `export_image` 600-DPI re-render via
-  `save_png.render_figure_qimage`/`save_figure_png` + `pop_out`) — so **all 2D canvases now
-  carry right-click Save/Pop-Out; G1 no longer owes it.** §3 compute-escape: new
-  `metrics/speed.py` `vcg_speed` (`speed_3d`/`accel_3d` + the 4 `min_max_locs` feature
-  segments) on the *raw full-length* median beat (GEH's is cropped/shifted) — golden vs
-  MATLAB R2026a (`goldens/speed_trace.mat` ex1–4, max|Δ|=0) + a GEH cross-check;
-  `Controller.speed_trace(blank_q, blank_t)` recomputes on demand so blanking edits re-derive
-  bands/extrema without a `batch_calc`. §4.1: T-blank default 20 ms (matches
-  `Annoparams.blanking_window_t` + D3 readouts); graph auto-draws on Calculate (MATLAB is
-  button-gated). **E2 now unblocked** (owns the `speed_3d`/`accel_3d` its Speed overlay wants).
-  737 tests pass (+15).
-  **GL/matplotlib contract fact (do not re-derive):** with `ChartMenuMixin` ahead of
-  `FigureCanvasQTAgg` in the MRO, the canvas base's `__init__`/`paintEvent` must be called
-  **explicitly** (`FigureCanvasQTAgg.__init__(self, fig)`), not via `super()`, or mypy binds
-  them to `QWidget`; and `Axes.clear()` on a `twinx` resets its y-label/ticks back to the
-  left, so `SpeedGraph.refresh` re-asserts `set_label_position("right")` each redraw.
+- **E3 — DONE (2026-07-19).** VCG Speed graph (`plots/speed_graph.py` `SpeedGraph`, dual-axis
+  = `speed_graph_gui.m`): VM (left/blue) + speed (right/red), Qon/QRS-end/T-end verticals,
+  fastest-QRS/T diamond+midpoint segments, dV/dt overlay + orange/purple accel markers, gray
+  blanking bands, legend, save/pop-out. **§3 compute-escape** (E2 depends on it): new
+  `metrics/speed.py` `vcg_speed` (`speed_3d`/`accel_3d` + 4 `min_max_locs` extrema) on the *raw
+  full-length* median beat (GEH's is cropped/shifted) — golden vs MATLAB R2026a
+  (`goldens/speed_trace.mat` ex1–4, max|Δ|=0); `Controller.speed_trace(blank_q, blank_t)`
+  recomputes on demand (no `batch_calc`). **Chart contract's matplotlib half** brought forward
+  (`ChartMenuMixin`→`MplCanvas`, `save_png.render_figure_qimage`/`save_figure_png`) → all 2D
+  canvases carry right-click Save/Pop-Out; **G1 no longer owes it.** Deviations: legend on by
+  default; T-blank default 20 ms (matches `Annoparams.blanking_window_t` + D3 readouts); graph
+  auto-draws on Calculate; green T markers relabeled "Fastest T ..." (§4 fix over MATLAB's
+  copy-pasted "QRS" mislabel). 746 tests pass.
+  **Facts to not re-derive (future 2D-canvas + pop-out work):**
+  - `ChartMenuMixin` sits ahead of `FigureCanvasQTAgg` in `MplCanvas`'s MRO, so the canvas base's
+    `__init__`/`paintEvent`/`resizeEvent` must be called **explicitly** (`FigureCanvasQTAgg.<m>(self,
+    …)`), not via `super()`, or mypy binds them to `QWidget`.
+  - `Axes.clear()` on a `twinx` resets its y-label/ticks to the left, so `refresh` re-asserts
+    `set_label_position("right")` each redraw; and coloring *all* twin spines paints the whole
+    frame — color only the twin's right spine, hide its others.
+  - Pop-out fills a resized window via **pixel-constant margins** + a `resizeEvent` handler, and a
+    beside-chart legend's reserve is **measured from its true drawn width** (constant at fixed DPI,
+    cached) so long labels never clip — `pop_out` uses an overridable `_make_twin` that copies the
+    live display toggles onto the copy.
 - **E1 — DONE (2026-07-19).** Static 3D VCG loop + the GL foundations, eye-test signed off.
   New `plots/`:
   `vcg_scene.py` (Qt-free geometry), `gl_support.py` (`gl_available` + placeholder),

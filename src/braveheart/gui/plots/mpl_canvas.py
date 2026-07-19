@@ -120,9 +120,14 @@ class MplCanvas(ChartMenuMixin, FigureCanvasQTAgg):
 
     def pop_out(self) -> None:
         """Reopen this exact canvas type in its own resizable window (same menu)."""
-        twin = type(self)(self.controller)
+        twin = self._make_twin()
         self._popped = _MplWindow(twin)
         self._popped.show()
+
+    def _make_twin(self) -> MplCanvas:
+        """Build the popped-out copy. Subclasses override to seed it with the current
+        display toggles (a plain canvas has none, so a fresh instance suffices)."""
+        return type(self)(self.controller)
 
     # -- subclass hooks --------------------------------------------------------
 

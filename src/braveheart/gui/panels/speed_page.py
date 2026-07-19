@@ -96,6 +96,9 @@ class SpeedPage(ReadoutPage):
         layout.addWidget(self.speed_graph, stretch=1)
 
         self._connect_controls()
+        # Push the initial control state (Legend checked by default) into the graph:
+        # the checkbox was set before its signal was connected, so sync it explicitly.
+        self._apply_options()
         self.retheme()  # initial paint of the colored labels
 
     # -- Blanking Periods ------------------------------------------------------
@@ -158,6 +161,7 @@ class SpeedPage(ReadoutPage):
         self.graph_button = QPushButton("Graph")
         self.accel_check = QCheckBox("dV/dt")
         self.legend_check = QCheckBox("Legend")
+        self.legend_check.setChecked(True)  # legend shown by default
         row.addWidget(self.graph_button)
         row.addWidget(self.accel_check)
         row.addWidget(self.legend_check)
