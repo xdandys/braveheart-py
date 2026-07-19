@@ -44,6 +44,11 @@ class Controller(QObject):
     theme_changed = Signal()
     #: Emitted after any data change that panels should redraw from.
     state_changed = Signal()
+    #: Emitted on a *pure selection change* — the beat set is unchanged, only which
+    #: beat is active (``state.selection``). Listeners redraw the Selected-Beat Viewer
+    #: and the green highlight without the full-list churn a ``state_changed`` would
+    #: trigger in ``BeatEditor.refresh_beats`` (F1 = ``activebeats_list_Callback``).
+    selection_changed = Signal()
     #: Emitted only when a *new file* has been processed (Load / Reload / the arrows) —
     #: never by Calculate or a removal. Listeners that push file content back into
     #: user-editable widgets must use this, not ``state_changed``: the demographics
@@ -92,6 +97,25 @@ class Controller(QObject):
     def toggle_theme(self) -> None:
         """Flip between light and dark mode."""
         self.set_theme(self._state.theme.toggled())
+
+    # -- beat selection (F1) ---------------------------------------------------
+
+    def select_beat(self, index: int) -> None:
+        """Set the active beat and notify listeners — MATLAB ``activebeats_list``.
+
+        Clamps ``index`` to ``[0, nBeats-1]`` (so a Prev at beat 0 or a Next at the last
+        beat stays put), and is a no-op with no signal when there are no beats or the
+        clamped index already equals the current selection. Read-only: the beat set is
+        untouched — this only moves ``state.selection`` and emits ``selection_changed``.
+        """
+        beats = self._state.beats
+        if beats is None:
+            return
+        clamped = max(0, min(index, beats.length() - 1))
+        if clamped == self._state.selection:
+            return
+        self._state.selection = clamped
+        self.selection_changed.emit()
 
     # -- analysis (wired in later phases) --------------------------------------
 

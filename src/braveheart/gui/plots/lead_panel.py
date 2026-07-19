@@ -52,6 +52,9 @@ _FIDUCIAL_STYLE = ":"
 _GLYPH_SIZE = 80
 _OUTLIER_LW = 0.8
 _PVC_LW = 0.9
+#: Green `*` over the selected beat's R-peak (activebeats_list_Callback:1125-1140),
+#: MATLAB MarkerSize 8 → a hair larger than the magenta R-peak stars it sits on.
+_SELECTED_STAR_SIZE = 45
 #: Tick-label font size for the amplitude / sample-number ticks.
 _TICK_FONT = 7
 #: Max x-tick intervals — denser than the ~5-tick default (sample-number axis).
@@ -66,6 +69,9 @@ class LeadPanel(MplCanvas):
         # Replaces four LEAD_PLOT_MIN_HEIGHT=96 placeholder frames; the canvas's own
         # minimumSizeHint is ~10px, which would let the left column collapse.
         self.setMinimumHeight(4 * 96)
+        # A pure selection change repaints the green selected-beat star (F1); MplCanvas
+        # only auto-wires state_changed/theme_changed.
+        controller.selection_changed.connect(self.refresh)
 
     def _build(self) -> None:
         # Independent axes (not shared): each carries its own sample-number ticks,
@@ -83,6 +89,7 @@ class LeadPanel(MplCanvas):
         qrs = self.controller.state.qrs
         # Present only after Calculate; None on load/reload → no fiducial overlay.
         beats = self.controller.state.beats
+        selection = self.controller.state.selection
         palette = self.plot_palette
         # `vert_lines` is the theme foreground (black light / white dark): the zero
         # baseline *and* the axis chrome so spines/ticks/numbers stay readable in dark.
@@ -133,6 +140,7 @@ class LeadPanel(MplCanvas):
                 )
             if beats is not None:
                 self._mark_flagged(ax, beats, trace, palette)
+                self._mark_selected(ax, beats, trace, selection, palette)
 
         # Full synchronous repaint (not draw_idle): a coalesced/blitted redraw leaves
         # a stale strip at the canvas edge when the theme toggles.
@@ -174,6 +182,37 @@ class LeadPanel(MplCanvas):
                 linewidths=linewidth,
                 zorder=5,
             )
+
+    @staticmethod
+    def _mark_selected(
+        ax: Axes,
+        beats: Beats,
+        trace: npt.NDArray[np.float64],
+        selection: int | None,
+        palette: Palette,
+    ) -> None:
+        """Green ``*`` over the selected beat's R-peak (``activebeats_list_Callback``).
+
+        Sits on the trace at ``beats.QRS[selection]``, over the magenta R-peak star and
+        the outlier/PVC glyphs (top of the z-stack). A no-op when nothing is selected or
+        the index/R-peak is out of range.
+        """
+        if selection is None or not (0 <= selection < beats.length()):
+            return
+        r = beats.QRS[selection]
+        if np.isnan(r):
+            return
+        r_i = int(r)
+        if not (0 <= r_i < trace.size):
+            return
+        ax.scatter(
+            r_i,
+            trace[r_i],
+            marker="*",
+            color=palette.selected_beat,
+            s=_SELECTED_STAR_SIZE,
+            zorder=6,
+        )
 
     @staticmethod
     def _style_axis(ax: Axes, fg: tuple[float, float, float]) -> None:

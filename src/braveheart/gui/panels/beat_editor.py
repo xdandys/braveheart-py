@@ -33,10 +33,10 @@ from PySide6.QtWidgets import (
 from braveheart.gui.panels._widgets import (
     css_rgb,
     numeric_edit,
-    plot_placeholder,
     set_bold,
     tiny,
 )
+from braveheart.gui.plots.selected_beat import SelectedBeatViewer
 from braveheart.gui.theme import palette_for
 
 if TYPE_CHECKING:
@@ -148,6 +148,13 @@ class BeatEditor(QGroupBox):
         # results clear (Load/Reload = clear_beat_listbox_GUI.m).
         controller.state_changed.connect(self.refresh_beats)
 
+        # F1 selection (= activebeats_list_Callback read path). The list drives the
+        # controller; the controller's selection_changed drives the textbox + list sync.
+        self.beat_list.currentRowChanged.connect(controller.select_beat)
+        self.prev_button.clicked.connect(lambda: self._step(-1))
+        self.next_button.clicked.connect(lambda: self._step(1))
+        controller.selection_changed.connect(self._on_selection_changed)
+
     # -- annotated-beat list ---------------------------------------------------
 
     def _build_beat_list(self) -> QWidget:
@@ -180,17 +187,60 @@ class BeatEditor(QGroupBox):
         ``Annotated Beats (N)``) and, on cleared results, ``clear_beat_listbox_GUI.m``
         (empty list, empty Beat-Selection box, bare title).
 
-        Selection stays untouched — no current row is set, so ``state.selection``
-        remains ``None`` until F1 wires the Selected-Beat Viewer.
+        The refill happens with ``beat_list`` signals blocked so ``clear()`` doesn't
+        fire a spurious ``currentRowChanged(-1)``; afterwards a single ``setCurrentRow``
+        re-selects the surviving beat (clamped) and drives the controller's selection
+        path. MATLAB defaults the listbox to beat 1 after Calculate, so an absent or
+        invalid selection lands on row 0. The textbox is refilled unconditionally at the
+        end, so it stays correct when the index is unchanged but the beats moved.
         """
         beats = self.controller.state.beats
+        self.beat_list.blockSignals(True)
         self.beat_list.clear()
         if beats is None:
+            self.beat_list.blockSignals(False)
             self.beat_selection_edit.clear()
             self.setTitle("Annotated Beats")
             return
         self.beat_list.addItems(_beat_rows(beats))
+        self.beat_list.blockSignals(False)
         self.setTitle(f"Annotated Beats ({beats.length()})")
+
+        # Keep the selection where it was, clamped to the (possibly smaller) beat set —
+        # dropping the selected beat lands on the new last beat, not back at row 0.
+        sel = self.controller.state.selection
+        target = 0 if sel is None else max(0, min(sel, beats.length() - 1))
+        # setCurrentRow → currentRowChanged → controller.select_beat.
+        self.beat_list.setCurrentRow(target)
+        self._fill_selection_textbox()
+
+    # -- selection (F1 = activebeats_list_Callback read path) ------------------
+
+    def _step(self, delta: int) -> None:
+        """Prev/Next: nudge the active beat by ``delta`` (the controller clamps)."""
+        current = self.controller.state.selection or 0
+        self.controller.select_beat(current + delta)
+
+    def _on_selection_changed(self) -> None:
+        """Sync the list row + Beat-Selection textbox to ``state.selection``."""
+        sel = self.controller.state.selection
+        if sel is not None and self.beat_list.currentRow() != sel:
+            # Re-entrancy guard: setting the row would re-fire select_beat.
+            self.beat_list.blockSignals(True)
+            self.beat_list.setCurrentRow(sel)
+            self.beat_list.blockSignals(False)
+        self._fill_selection_textbox()
+
+    def _fill_selection_textbox(self) -> None:
+        """Write the selected beat's 1-based ``[Qon Rpk Qoff Toff]`` to the textbox."""
+        state = self.controller.state
+        beats = state.beats
+        sel = state.selection
+        if beats is None or sel is None or not (0 <= sel < beats.length()):
+            self.beat_selection_edit.clear()
+            return
+        row = beats.beatmatrix()[sel]
+        self.beat_selection_edit.setText(" ".join(_sample(value) for value in row))
 
     # -- Selected Beat Viewer --------------------------------------------------
 
@@ -201,7 +251,7 @@ class BeatEditor(QGroupBox):
         layout.setSpacing(2)
         caption = set_bold(QLabel("Selected Beat Viewer"))
         caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        self.selected_beat_plot = plot_placeholder()  # real canvas in F1
+        self.selected_beat_plot = SelectedBeatViewer(self.controller)
         layout.addWidget(caption)
         layout.addWidget(self.selected_beat_plot, stretch=1)
         return holder

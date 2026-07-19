@@ -170,7 +170,7 @@ class PlaneMesh:
 
     ``verts`` is a grid over the plane (built in its own in-plane basis so it hugs the
     loop — see :func:`_plane_mesh`) and ``faces`` its two-triangles-per-cell index list;
-    the renderer draws the interior at ``color`` and the grid lines at ``edge`` (MATLAB's
+    the renderer draws the interior at ``color`` and the grid lines at ``edge`` (MATLAB
     ``surf`` shows both, ``alpha 0.1``).
     """
 

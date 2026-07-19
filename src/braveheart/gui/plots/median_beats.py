@@ -42,6 +42,8 @@ _MEDIAN_LW = 1.5
 _FIDUCIAL_LW = 1.2
 _BASELINE_LW = 0.5
 _BEATSIG_LW = 0.7
+#: The selected constituent beat, overplotted green on X/Y/Z (activebeats_list).
+_SELECTED_LW = 1.1
 #: T-peak star size (MATLAB MarkerSize 8 → matplotlib scatter area).
 _STAR_SIZE = 30
 #: MATLAB-parity: the T-peak `*` is hardcoded pure blue ('b') on every axis, in both
@@ -60,6 +62,9 @@ class MedianBeats(MplCanvas):
         # Same footprint as the rhythm strip so the two left-column panels align; the
         # canvas's own minimumSizeHint (~10px) would let the left column collapse.
         self.setMinimumHeight(4 * 96)
+        # A pure selection change repaints the green constituent-beat overlay (F1);
+        # MplCanvas only auto-wires state_changed/theme_changed.
+        controller.selection_changed.connect(self.refresh)
 
     def _build(self) -> None:
         self._axes = self._figure.subplots(len(_LEADS), 1)
@@ -73,6 +78,7 @@ class MedianBeats(MplCanvas):
         median_vcg = state.median_vcg
         beatsig_vcg = state.beatsig_vcg
         medianbeat = state.medianbeat
+        selection = state.selection
         palette = self.plot_palette
         # `vert_lines` is the theme foreground: baseline + dashed fiducials + dotted
         # constituent beats + axis chrome (black light / white dark).
@@ -111,6 +117,15 @@ class MedianBeats(MplCanvas):
                         linestyle=":",
                         linewidth=_BEATSIG_LW,
                         zorder=1,
+                    )
+                # The selected constituent beat, overplotted green (F1 highlight).
+                if selection is not None and 0 <= selection < beatsig.shape[0]:
+                    ax.plot(
+                        x,
+                        beatsig[selection],
+                        color=palette.selected_beat,
+                        linewidth=_SELECTED_LW,
+                        zorder=6,
                     )
 
             ax.axhline(0.0, color=fg, linewidth=_BASELINE_LW, zorder=2)

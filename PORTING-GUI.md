@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D and all of Phase E (E1–E4) are complete.**
+> **Phases A, B, C, D, all of Phase E (E1–E4), and F1 are complete.**
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **F1** (selection + selected-beat viewer).
+> repeated here. Live work resumes at **F2** (delete/add/update beat + Import(.anno)).
 
 ---
 
@@ -472,14 +472,11 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 
 ### Phase F — Interactive beat editing (hardest)
 
-- **F1 — Selection + Selected-Beat Viewer (read-only).**
-  **Scope:** listbox select + Prev/Next → zoomed selected beat with 4 colored
-  fiducial lines + Beat-Selection textbox showing `[Qon Rpk Qoff Toff]`; green
-  highlight on rhythm + median panels. No mutation. (= `activebeats_list_Callback`
-  read path.)
-  **Builds on:** D2.
-  **Eye-test:** selecting a beat highlights it everywhere and shows the correct
-  four samples.
+- **F1 ✅ DONE (2026-07-19)** — Selection + Selected-Beat Viewer (read-only). listbox
+  select + Prev/Next → zoomed VM beat (`plots/selected_beat.py`) with 4 colored fiducial
+  lines + Beat-Selection textbox `[Qon Rpk Qoff Toff]`; green `*`/overlay highlight on
+  rhythm + median panels. New `Controller.selection_changed` + `select_beat`. Detail:
+  code + comments + git + the §9 log.
 
 - **F2 — Delete / Add / Update beat (textbox) + recompute.**
   **Scope:** Delete (`Beats.delete`), Add (`Beats.add` from the 4-number textbox),
@@ -643,7 +640,7 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 | E2 | loop overlay options (propagation/speed/vectors/legend/axes-origin) ✅ | E1,E3 | eye + auto |
 | E3 | speed graph (+ chart contract's matplotlib half) ✅ | D1 | eye + auto |
 | E4 | VCG morphology plane ✅ | E1 | eye + auto |
-| F1 | selection + selected-beat viewer (read-only) | D2 | eye |
+| F1 | selection + selected-beat viewer (read-only) ✅ | D2 | eye |
 | F2 | delete/add/update beat + Import(.anno) + recompute | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) | F2 | eye + auto |
 | F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) | F2,D2 | eye |
@@ -669,6 +666,22 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **F1 — DONE (2026-07-19).** Selection + Selected-Beat Viewer (read-only), = the read path of
+  `activebeats_list_Callback`. New `Controller.selection_changed` + `select_beat(index)`; new
+  `plots/selected_beat.py` `SelectedBeatViewer` (VM windowed to `[Qon-50, Toff+50]`, 4 colored
+  fiducial verticals); green highlight on `LeadPanel`/`MedianBeats`. 812 tests green (+8).
+  **Facts to not re-derive:**
+  - **Selection is controller-owned via the narrow `selection_changed` signal** (not
+    `state_changed`, which would churn the list). `MplCanvas` auto-wires only `state_changed`/
+    `theme_changed`, so the three highlighted canvases connect `selection_changed` explicitly.
+  - **`refresh_beats` re-selects a *clamped* target** after its (signal-blocked) refill, so a
+    removal that drops the selected beat lands on the new last beat, not row 0. **→ F4's
+    stale-selection guard now has the selection it needed; F2/F3/F5 build on this.**
+  - **A bare matplotlib canvas can't go in a column with no width floor:** its default 640px
+    figure sizeHint blows the fixed 1648px budget (the left-column canvases are masked by that
+    column's 640px floor; Section 8 has none). Fix = small figure + shrinkable size policy.
+    Also, keep the axes box off the canvas edge — `MplCanvas.paintEvent`'s 2px right/bottom
+    edge-cover paints over a spine flush at `right≈0.99`.
 - **E4 — DONE (2026-07-19).** VCG Morphology best-fit-plane figure (`plots/vcg_morph_gl.py`
   `VcgMorphView`, = `vcg_loop_fig_GUI.m`) + its `MorphologyPage` wiring (the D3 controls were
   inert stubs). **Reuses E1/E2 wholesale** by subclassing `VcgLoopView` and overriding only
