@@ -79,6 +79,11 @@ class Palette:
     # VCG-loop overlay signifiers (plot_vcg_gui.m). Theme-invariant, like the loops.
     loop_prop_start: RGB  # green fill of the Propagation start-QRS dots
     loop_vector_svg: RGB  # green Peak/Area SVG vectors ([0 0.7 0], not metric_svg)
+    # Full VCG figure (full_vcg_button_Callback): a plain MATLAB figure, so its
+    # scatter3+line take the default axes ColorOrder — scatter uses row 1 and advances
+    # the index, so the line lands on row 2. Theme-invariant (plain default figure).
+    full_vcg_marker: RGB  # blue filled scatter dots (ColorOrder row 1)
+    full_vcg_line: RGB  # orange connecting line (ColorOrder row 2)
     loop_main: RGB  # black primary loop (morphology figure)
     loop_secondary: RGB  # gray secondary loop
     loop_projected: RGB  # red projected loop
@@ -112,6 +117,10 @@ _SHARED = dict(
     loop_origin=(0.0, 0.0, 0.0),  # 'k'
     loop_prop_start=(0.0, 1.0, 0.0),  # 'g' — propagation start-QRS dots
     loop_vector_svg=(0.0, 0.7, 0.0),  # [0 0.7 0] — SVG peak/area vectors
+    # R2026a default axes ColorOrder rows 1/2 (verified in MATLAB); the Full VCG figure
+    # renders markers on row 1 (blue) and, index advanced, the line on row 2 (orange).
+    full_vcg_marker=(0.066, 0.443, 0.745),  # blue
+    full_vcg_line=(0.866, 0.329, 0.0),  # orange
     loop_main=(0.0, 0.0, 0.0),  # 'k'
     loop_secondary=(0.6, 0.6, 0.6),
     loop_projected=(1.0, 0.0, 0.0),  # 'r'

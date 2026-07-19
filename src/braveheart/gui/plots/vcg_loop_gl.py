@@ -244,7 +244,7 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._scene_items.append(item)
 
     def _add_polyline(self, line: Polyline) -> None:
-        from pyqtgraph.opengl import GLLinePlotItem
+        from pyqtgraph.opengl import GLLinePlotItem, GLScatterPlotItem
 
         from braveheart.gui.plots.gl_scatter import RingScatterPlotItem
 
@@ -262,12 +262,16 @@ class VcgLoopView(ChartMenuMixin, QWidget):
                 glOptions="translucent",
             )
         )
-        # Open rings (MATLAB's `MarkerFaceColor 'none'`), not filled dots — see
-        # `gl_scatter.RingScatterPlotItem`. The loop line shows through their centers.
+        # The median loops draw open rings (MATLAB's `MarkerFaceColor 'none'`) in the
+        # line's own colour so the line shows through their centers; the Full VCG figure
+        # instead draws filled dots (`scatter3 'filled'`) in a different colour (blue,
+        # under an orange line). One `Polyline` covers both (marker_color/filled).
+        marker_color = (*(line.marker_color or line.color), 1.0)
+        item_cls = GLScatterPlotItem if line.marker_filled else RingScatterPlotItem
         self._add(
-            RingScatterPlotItem(
+            item_cls(
                 pos=points,
-                color=color,
+                color=marker_color,
                 size=line.marker_size,
                 pxMode=True,
                 glOptions="translucent",
@@ -504,17 +508,71 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         context not-current, so every GL item drawn after it is silently dropped. For a
         higher-resolution PNG, pop the view out (right-click → Pop Out) and enlarge the
         window before saving.
+
+        The legend and Speed colorbar are child ``QWidget``s Qt composites over the GL
+        surface on screen, but ``grabFramebuffer`` reads only the GL framebuffer — so
+        they are painted back in here, at their on-screen positions, to match WYSIWYG.
         """
         if self._gl is None:
             return None
-        image = self._gl.grabFramebuffer()
-        return image if not image.isNull() else None
+        image: QImage = self._gl.grabFramebuffer()
+        if image.isNull():
+            return None
+        self._paint_overlays_onto(image)
+        return image
+
+    def _paint_overlays_onto(self, image: QImage) -> None:
+        """Composite the visible legend/colorbar onto the grabbed framebuffer.
+
+        Both sides carry device-pixel ratios (the framebuffer's from the GL widget, each
+        overlay's from ``grab()``), so once ``image`` is tagged with the widget DPR the
+        painter works in logical coordinates: draw each overlay at its widget position
+        and Qt scales both to physical pixels — no manual ``* dpr`` arithmetic.
+        """
+        assert self._gl is not None
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QPainter
+
+        image.setDevicePixelRatio(self._gl.devicePixelRatioF())
+        painter = QPainter(image)
+        for overlay in (self._legend_overlay, self._colorbar_overlay):
+            if overlay is None or not overlay.isVisible():
+                continue
+            painter.drawPixmap(QPointF(overlay.x(), overlay.y()), overlay.grab())
+        painter.end()
 
     def pop_out(self) -> None:
-        """Reopen the loop in its own resizable window (same menu, bigger canvas)."""
-        window = _LoopWindow(self.controller, "VCG Loop")
+        """Reopen the loop in its own resizable window (same menu, bigger canvas).
+
+        The popped copy inherits the live view's overlay toggles and camera pose, so
+        Pop Out reproduces exactly what is on screen rather than resetting to defaults.
+        """
+        window = _LoopWindow(self.controller, "VCG Loop", source=self)
         window.show()
         self._popped = window  # keep it alive
+
+    def adopt_state(self, source: VcgLoopView) -> None:
+        """Copy ``source``'s overlay toggles and camera pose onto this view.
+
+        Used by Pop Out: the flags are set *before* the rebuild so the scene is built
+        with them, and the camera is copied *after* — a redraw on already-present data
+        does not re-frame the camera (only fresh data does), so the copied pose sticks.
+        """
+        self._propagation = source._propagation
+        self._speed = source._speed
+        self._vectors = source._vectors
+        self._legend = source._legend
+        self._axes_at_origin = source._axes_at_origin
+        self._square_axes = source._square_axes
+        self._view = source._view
+        self.refresh()
+        if self._gl is not None and source._gl is not None:
+            self._gl.setCameraParams(
+                **{
+                    k: source._gl.opts[k]
+                    for k in ("center", "distance", "fov", "rotation")
+                }
+            )
 
 
 class FullVcgWindow(QWidget):
@@ -548,15 +606,20 @@ class _FullVcgView(VcgLoopView):
 
 
 class _LoopWindow(QWidget):
-    """A popped-out copy of the median loop."""
+    """A popped-out copy of the median loop, seeded from the live view's state."""
 
-    def __init__(self, controller: Controller, title: str) -> None:
+    def __init__(
+        self, controller: Controller, title: str, source: VcgLoopView | None = None
+    ) -> None:
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle(title)
         self.resize(900, 900)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(VcgLoopView(controller))
+        self.loop_view = VcgLoopView(controller)
+        layout.addWidget(self.loop_view)
+        if source is not None:
+            self.loop_view.adopt_state(source)
 
 
 __all__ = ["FullVcgWindow", "VcgLoopView"]

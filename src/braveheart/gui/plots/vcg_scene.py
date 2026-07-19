@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import numpy as np
 from matplotlib import colormaps
@@ -51,6 +51,11 @@ LOOP_WIDTH = 3.0
 LOOP_MARKER_SIZE = 8.5
 #: The QRS-End / Origin dots, in pixels (MATLAB area 60 — three times the loop's).
 DOT_SIZE = 12.0
+#: Full VCG figure — a thin line (MATLAB default ``LineWidth`` 0.5) and small filled
+#: dots (MATLAB ``scatter3`` area 10). Deliberately lighter than the median loop's
+#: 3.0/8.5: the whole rhythm stacks many beats, so thin strokes keep them separable.
+FULL_VCG_LINE_WIDTH = 1.0
+FULL_VCG_MARKER_SIZE = 4.0
 #: Propagation start-dots, in pixels. MATLAB uses the default `scatter3` area (~36);
 #: these are filled discs, sized to read a touch larger than the loop's open rings.
 PROP_DOT_SIZE = 10.0
@@ -69,13 +74,22 @@ SPEED_COLORMAP: npt.NDArray[np.float64] = colormaps["jet"](np.linspace(0.0, 1.0,
 
 @dataclass(frozen=True)
 class Polyline:
-    """One loop: a connected point run, drawn as a line *and* its sample markers."""
+    """One loop: a connected point run, drawn as a line *and* its sample markers.
+
+    The median loops draw open sample rings in the *line's* colour (``marker_color``
+    ``None`` → same hue, ``marker_filled`` ``False`` → rings). The Full VCG figure
+    differs: MATLAB's ``scatter3(...'filled')`` then ``line`` land on different
+    ColorOrder rows, so its markers are a *different* colour (blue), *filled*, under an
+    orange line.
+    """
 
     points: npt.NDArray[np.float64]  # (n, 3), display space
-    color: RGB
+    color: RGB  # the connecting line's colour
     width: float
     marker_size: float
     name: str  # legend label (E2 renders the legend; E1 only carries it)
+    marker_color: RGB | None = None  # None → the line's colour (median open rings)
+    marker_filled: bool = False  # True → filled discs (Full VCG), else open rings
 
 
 @dataclass(frozen=True)
@@ -130,12 +144,20 @@ class SpeedOverlay:
     smax: float  # colorbar upper bound (mV/ms)
 
 
+#: How a legend row's swatch is drawn, matching how the element itself renders:
+#: ``line`` = solid line (peak vectors); ``dotted`` = the area vectors' dash run;
+#: ``ring`` = a line through an open ring (the loops); ``dot`` = a two-tone filled dot.
+LegendGlyph = Literal["line", "dotted", "ring", "dot"]
+
+
 @dataclass(frozen=True)
 class LegendEntry:
-    """One row of the loop legend: a colour swatch and its label."""
+    """One row of the loop legend: a symbol swatch and its label."""
 
     label: str
     color: RGB
+    glyph: LegendGlyph = "line"
+    edge: RGB | None = None  # the ``dot`` glyph's rim colour
 
 
 @dataclass(frozen=True)
@@ -291,13 +313,13 @@ def build_loop_scene(
                 "QRS Loop",
             )
         )
-        legend.append(LegendEntry("QRS Loop", palette.loop_qrs))
+        legend.append(LegendEntry("QRS Loop", palette.loop_qrs, "ring"))
         t_loop = points[s + 1 :]  # to the end of the median beat, NOT to Tend
         if t_loop.size:
             polylines.append(
                 Polyline(t_loop, palette.loop_t, LOOP_WIDTH, LOOP_MARKER_SIZE, "T Loop")
             )
-            legend.append(LegendEntry("T Loop", palette.loop_t))
+            legend.append(LegendEntry("T Loop", palette.loop_t, "ring"))
 
     markers = (
         Marker(
@@ -307,19 +329,26 @@ def build_loop_scene(
             np.zeros(3), palette.loop_origin, palette.loop_qrs_end, DOT_SIZE, "Origin"
         ),
     )
-    legend.append(LegendEntry("QRS End", palette.loop_qrs_end))
-    legend.append(LegendEntry("Origin", palette.loop_origin))
+    legend.append(
+        LegendEntry("QRS End", palette.loop_qrs_end, "dot", palette.loop_origin)
+    )
+    legend.append(
+        LegendEntry("Origin", palette.loop_origin, "dot", palette.loop_qrs_end)
+    )
 
     dots: list[DotCloud] = []
     if options.propagation:
         for cloud in _build_propagation(points, palette, q, s):
             dots.append(cloud)
-            legend.append(LegendEntry(cloud.name, cloud.face))
+            legend.append(LegendEntry(cloud.name, cloud.face, "dot", cloud.edge))
 
     vectors: tuple[Vector, ...] = ()
     if options.vectors and geh is not None:
         vectors = _build_vectors(geh, palette)
-        legend.extend(LegendEntry(v.name, v.color) for v in vectors)
+        legend.extend(
+            LegendEntry(v.name, v.color, "dotted" if v.dotted else "line")
+            for v in vectors
+        )
 
     return _assemble(
         tuple(polylines),
@@ -529,11 +558,22 @@ def build_full_vcg_scene(
     dots. MATLAB reverses the Y axis on this figure (``set(gca,'Ydir','reverse')``);
     with
     no axis-direction control in GL we negate Y instead, which looks the same.
+
+    Colours/weights follow the plain MATLAB figure exactly: an orange thin line over
+    small blue *filled* dots (the ColorOrder-row-1-then-2 effect ``full_vcg_*`` encode).
     """
     if vcg is None or vcg.X.size == 0:
         return None
     points = np.column_stack((vcg.X, -vcg.Y, vcg.Z))  # MATLAB-parity: Ydir reverse
-    line = Polyline(points, palette.loop_qrs, LOOP_WIDTH, LOOP_MARKER_SIZE, "VCG")
+    line = Polyline(
+        points,
+        palette.full_vcg_line,  # orange line (ColorOrder row 2)
+        FULL_VCG_LINE_WIDTH,
+        FULL_VCG_MARKER_SIZE,
+        "VCG",
+        marker_color=palette.full_vcg_marker,  # blue filled dots (row 1)
+        marker_filled=True,
+    )
     # Full VCG has no overlay checkboxes, so no legend (its view shows no scene.legend).
     return _assemble((line,), (), (), (), None, (), palette, square_axes=square_axes)
 
@@ -614,6 +654,7 @@ __all__ = [
     "TRANSVERSE_VIEW",
     "DotCloud",
     "LegendEntry",
+    "LegendGlyph",
     "LoopScene",
     "LoopView",
     "Marker",

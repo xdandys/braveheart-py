@@ -17,6 +17,8 @@ from braveheart.gui.controller import Controller
 from braveheart.gui.plots.vcg_scene import (
     DEFAULT_VIEW,
     FRONTAL_VIEW,
+    LOOP_MARKER_SIZE,
+    LOOP_WIDTH,
     PROP_QRS_SAMPLES,
     PROP_T_SAMPLES,
     SAGITAL_VIEW,
@@ -236,6 +238,13 @@ def test_full_vcg_scene_is_one_unsplit_loop_with_y_reversed() -> None:
     assert len(line.points) == vcg.X.size
     # MATLAB's set(gca,'Ydir','reverse') reproduced by negating Y.
     np.testing.assert_array_equal(line.points[:, 1], -vcg.Y)
+    # The plain-figure look: orange thin line over small blue *filled* dots (MATLAB's
+    # scatter3-then-line landing on ColorOrder rows 1 and 2), lighter than the median.
+    pal = palette_for(Theme.LIGHT)
+    assert line.color == pal.full_vcg_line
+    assert line.marker_color == pal.full_vcg_marker
+    assert line.marker_filled
+    assert line.width < LOOP_WIDTH and line.marker_size < LOOP_MARKER_SIZE
 
 
 def test_full_vcg_scene_is_none_without_a_vcg() -> None:
@@ -426,6 +435,24 @@ def test_legend_order_matches_matlab_insertion() -> None:
         "Area T",
         "Area SVG",
     ]
+
+
+def test_legend_glyphs_match_how_the_elements_are_drawn() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(propagation=True, vectors=True))
+    assert scene is not None
+    entries = {e.label: e for e in scene.legend}
+    # Loops: a line through an open sample ring; two-tone dots carry their rim colour.
+    assert entries["QRS Loop"].glyph == "ring"
+    assert entries["T Loop"].glyph == "ring"
+    assert entries["QRS End"].glyph == "dot"
+    assert entries["QRS End"].edge == entries["Origin"].color
+    assert entries["Origin"].edge == entries["QRS End"].color
+    assert entries["Start QRS Loop"].glyph == "dot"
+    assert entries["Start QRS Loop"].edge == entries["QRS Loop"].color
+    # Peak vectors are solid, area vectors dotted (MATLAB '-' vs ':').
+    assert all(entries[f"Peak {n}"].glyph == "line" for n in ("QRS", "T", "SVG"))
+    assert all(entries[f"Area {n}"].glyph == "dotted" for n in ("QRS", "T", "SVG"))
 
 
 def test_legend_drops_loops_under_speed_and_vectors_when_off() -> None:

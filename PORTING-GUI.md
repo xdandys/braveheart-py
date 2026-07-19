@@ -16,11 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D and stages E1 + E3 are complete; E2 has a green FIRST PASS
-> awaiting a refinement + eye-test pass** (like E3's FIRST PASS → GUI DONE split).
+> **Phases A, B, C, D and stages E1, E2 + E3 are complete.**
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **E2 refinement** and **E4** (VCG morphology plane).
+> repeated here. Live work resumes at **E4** (VCG morphology plane).
 
 ---
 
@@ -471,17 +470,14 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
   → **E2 adds only the overlays**; its Speed overlay needs `speed_3d`/`accel_3d`, a §3
   compute-escape E3 extracts, **so E2 should depend on E3.**
 
-- **E2 🟡 FIRST PASS (2026-07-19) — needs a refinement + eye-test pass before GUI DONE.**
-  VCG loop overlay options — the five checkbox-driven overlays (`plot_vcg_gui.m`). Detail:
-  code + comments + git + §9. No new compute-escape: Vectors read the already-computed
-  `state.geh` fields, Speed reuses E3's `vcg_speed`, Propagation is pure geometry. All
-  overlay geometry lives in the Qt-free `vcg_scene.py` (headlessly pinned, like E1); the
-  legend + Speed colorbar are plain `QWidget`s over the GL view (`plots/vcg_overlays.py`);
-  `GLAxesBox` gained the origin↔box-edge ruler toggle. **Green (770 tests) but unrefined:**
-  the human eye-test vs `port_feasibility/gui_reference/` is still open, and the marker/dash/
-  overlay-widget sizing + colorbar/legend layout are first-cut values likely to move on that
-  pass. **→ E4's morphology plane reuses `GLAxesBox` (incl. the new edge mode) and the
-  overlay patterns.**
+- **E2 ✅ DONE (2026-07-19).** VCG loop overlay options — the five checkbox-driven overlays
+  (`plot_vcg_gui.m`). Detail: code + comments + git + §9. No new compute-escape: Vectors read
+  the already-computed `state.geh` fields, Speed reuses E3's `vcg_speed`, Propagation is pure
+  geometry. All overlay geometry lives in the Qt-free `vcg_scene.py` (headlessly pinned, like
+  E1); the legend + Speed colorbar are plain `QWidget`s over the GL view (`plots/vcg_overlays.py`);
+  `GLAxesBox` gained the origin↔box-edge ruler toggle. Eye-test signed off against the live app.
+  **→ E4's morphology plane reuses `GLAxesBox` (incl. the new edge mode) and the overlay
+  patterns.**
 
 - **E3 ✅ DONE (2026-07-19).** VCG Speed graph (`plots/speed_graph.py` `SpeedGraph`, dual-axis
   = `speed_graph_gui.m`) + the §3 chart contract's **matplotlib half** (brought forward,
@@ -673,7 +669,7 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
 | D2 | beat list + PVC/outlier flags & glyphs; Calculate flags-then-removes (fixes D1) ✅ | D1 | eye + auto |
 | D3 | VCG Calculations table (~90 values + arrows); fills 6.2 + 6.4 + 6.5 readouts ✅ | D1,C2 | **auto** |
 | E1 | static 3D VCG loop (+ Views, Full VCG, chart contract's GL half) ✅ | D1 | eye + auto |
-| E2 | loop overlay options (propagation/speed/vectors/legend/axes-origin) 🟡 first pass | E1,E3 | eye + auto |
+| E2 | loop overlay options (propagation/speed/vectors/legend/axes-origin) ✅ | E1,E3 | eye + auto |
 | E3 | speed graph (+ chart contract's matplotlib half) ✅ | D1 | eye + auto |
 | E4 | VCG morphology plane | E1 | eye |
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
@@ -702,37 +698,48 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
-- **E2 — FIRST PASS (2026-07-19), refinement + eye-test pending.** VCG loop overlay options
-  — the five Section-6.1 checkboxes
-  wired to `VcgLoopView` (= `plot_vcg_gui.m`'s `plot_propagation`/`plot_speed_colored`/
-  `plot_vectors`/`build_legend`/`apply_axes_cosmetics`). **No new compute-escape** (the §6
-  numeric oracle already covers every value): **Vectors** read the pre-computed `state.geh`
-  peak/area fields verbatim (`XQ_peak…`/`svg_x…`/`svg_area_mag`), **Speed** reuses E3's
-  `vcg_speed.speed_3d`, **Propagation** is pure geometry off the shifted loop. All overlay
-  geometry is built in the **Qt-free `vcg_scene.py`** (new `DotCloud`/`Vector`/`SpeedOverlay`/
-  `LegendEntry`/`OverlayOptions`, grown `build_loop_scene(geh=, options=)`, `SPEED_COLORMAP`
-  jet + `speed_color_index`, `dashed_segments`) so it stays headlessly pinned like E1;
-  `vcg_loop_gl.py` only renders it + carries the five view setters. The **legend + Speed
-  colorbar** are plain `QWidget`s parented to the GL view (new `plots/vcg_overlays.py` — a
-  sibling would hide behind the native GL surface); `GLAxesBox` gained the **origin↔box-edge
-  ruler toggle** (`set_axes_at_origin` + the pure `ruler_endpoints`, back-wall-riding edge
-  rulers). Two theme-invariant `Palette` fields added (`loop_prop_start`, `loop_vector_svg` =
-  MATLAB `[0 0.7 0]`, deliberately not `metric_svg`'s `0.549`). 770 tests pass (+24).
+- **E2 — DONE (2026-07-19).** VCG loop overlay options — the five Section-6.1 checkboxes wired
+  to `VcgLoopView` (= `plot_vcg_gui.m`'s `plot_propagation`/`plot_speed_colored`/`plot_vectors`/
+  `build_legend`/`apply_axes_cosmetics`). **No new compute-escape** (the §6 numeric oracle
+  already covers every value): **Vectors** read the pre-computed `state.geh` peak/area fields
+  verbatim (`XQ_peak…`/`svg_x…`/`svg_area_mag`), **Speed** reuses E3's `vcg_speed.speed_3d`,
+  **Propagation** is pure geometry off the shifted loop. All overlay geometry is built in the
+  **Qt-free `vcg_scene.py`** (`DotCloud`/`Vector`/`SpeedOverlay`/`LegendEntry`/`OverlayOptions`,
+  grown `build_loop_scene(geh=, options=)`, `SPEED_COLORMAP` jet + `speed_color_index`,
+  `dashed_segments`) so it stays headlessly pinned like E1; `vcg_loop_gl.py` only renders it +
+  carries the view setters. The **legend + Speed colorbar** are plain `QWidget`s parented to the
+  GL view (`plots/vcg_overlays.py`); `GLAxesBox` gained the **origin↔box-edge ruler toggle**
+  (`set_axes_at_origin` + the pure `ruler_endpoints`). Eye-test signed off against the live app.
   **Facts to not re-derive:**
   - **Speed replaces only the loop *lines*** — vectors/propagation still draw on top; there is
-    **no checkbox interlock** (re-confirmed against `plot_vcg_gui.m:74-90`; the plan's "mutual
-    exclusion" framing was wrong). The builder just omits the QRS/T polylines when Speed is on.
+    **no checkbox interlock** (`plot_vcg_gui.m:74-90`). The builder just omits the QRS/T
+    polylines when Speed is on.
   - **Speed `smax` normalises over the Q-onward tail** (`np.nanmax(speed_3d[q+1:])`), matching
-    MATLAB's `max(speed_3d)` (which fills only Q..n); the jet index clamps `[1,256]` (`jet(0)`
-    would error) via `floor(v*256/smax + 0.5)` (MATLAB round, values ≥ 0).
-  - **Vectors are drawn straight from `geh`** — its origin-shifted `[Q,Tend]`-cropped frame,
-    not the loop's full-median `shift_xyz` frame, so a tip need not touch the loop. This is
-    MATLAB-faithful (matches the reference screenshots) and deliberately not "fixed".
-  - **The overlay widgets must parent to the `QOpenGLWidget`** (`self._gl`), positioned via an
-    `eventFilter` on its resize; a sibling would be occluded by the native GL surface.
-  **Human eye-test vs `port_feasibility/gui_reference/` remains open** (needs the R2026a
-  trial + a real GL display; §6 P0) — each checkbox's rendering, the jet loop + colorbar, the
-  moved rulers, the legend rows.
+    MATLAB's `max(speed_3d)`; the jet index clamps `[1,256]` (`jet(0)` would error) via
+    `floor(v*256/smax + 0.5)` (MATLAB round, values ≥ 0).
+  - **Vectors are drawn straight from `geh`** — its origin-shifted `[Q,Tend]`-cropped frame, not
+    the loop's full-median `shift_xyz` frame, so a tip need not touch the loop. MATLAB-faithful,
+    deliberately not "fixed".
+  - **The overlay widgets must parent to the `QOpenGLWidget`** (`self._gl`), repositioned via an
+    `eventFilter` on its resize; a sibling would be occluded by the native GL surface. They are
+    also **absent from `grabFramebuffer()`** (GL framebuffer only), so `export_image` composites
+    each visible overlay back on via `_paint_overlays_onto` (DPR-consistent: tag the grab with
+    the widget DPR, draw in logical coords — no manual `* dpr`).
+  - **Legend swatches are the representing symbol** (`LegendEntry.glyph`
+    `line`/`dotted`/`ring`/`dot` + `edge`, painted by `_LegendSwatch`): loops =
+    line-through-open-ring, dots = two-tone filled, peak vectors = solid, area = dashed. Rebuild
+    must `show()` each new child + `grid.activate()` before `adjustSize()`, else the layout
+    sizes still-hidden children as empty and the legend collapses to its margins.
+  - **Pop Out inherits live state** — `VcgLoopView.adopt_state(source)` copies the overlay flags
+    + `_view` *before* the rebuild and the camera opts (`center`/`distance`/`fov`/`rotation`)
+    *after* (a redraw on already-present data doesn't re-frame, so the pose sticks); GL-guarded.
+  - **Full VCG figure** (`full_vcg_button_Callback`, `scatter3(...,10,'filled')` then `line`) —
+    **verified in R2026a**: scatter takes ColorOrder row 1 (blue `[0.066 0.443 0.745]`) and
+    *advances the index*, so the line is row 2 (orange `[0.866 0.329 0]`), `LineWidth` 0.5,
+    marker area 10 — small **blue filled** dots under a thin **orange** line, no QRS/T split.
+    Theme-invariant `Palette` fields `full_vcg_marker`/`full_vcg_line`; `Polyline` carries
+    `marker_color`/`marker_filled` so `_add_polyline` picks `GLScatterPlotItem` (filled) vs
+    `RingScatterPlotItem` (median's same-hue open rings).
 - **E3 — DONE (2026-07-19).** VCG Speed graph (`plots/speed_graph.py` `SpeedGraph`, dual-axis
   = `speed_graph_gui.m`): VM (left/blue) + speed (right/red), Qon/QRS-end/T-end verticals,
   fastest-QRS/T diamond+midpoint segments, dV/dt overlay + orange/purple accel markers, gray

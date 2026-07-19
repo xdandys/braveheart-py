@@ -18,8 +18,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPainter
+from PySide6.QtCore import QPointF, QRect, Qt
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QWidget
 
 from braveheart.gui.plots.vcg_scene import SPEED_COLORMAP
@@ -30,9 +30,11 @@ if TYPE_CHECKING:
     from braveheart.gui.plots.vcg_scene import LegendEntry
     from braveheart.gui.theme import RGB, Palette
 
-#: Legend swatch size (px) and font point size.
-_SWATCH_W = 16
-_SWATCH_H = 10
+#: Legend swatch size (px), glyph metrics and font point size.
+_SWATCH_W = 22
+_SWATCH_H = 12
+_GLYPH_LINE_W = 2.0
+_GLYPH_RADIUS = 3.5
 _LEGEND_FONT_PT = 8
 #: Colorbar geometry (px): the gradient bar, the eight-tick text column, the title.
 _BAR_W = 16
@@ -54,6 +56,37 @@ def _jet_qimage() -> QImage:
     return image.copy()  # detach from the transient numpy buffer
 
 
+class _LegendSwatch(QWidget):
+    """One row's symbol, drawn the way the scene draws the element it stands for."""
+
+    def __init__(self, entry: LegendEntry, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._entry = entry
+        self.setFixedSize(_SWATCH_W, _SWATCH_H)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt override)
+        entry = self._entry
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = _qcolor(entry.color)
+        mid = QPointF(self.width() / 2.0, self.height() / 2.0)
+        if entry.glyph == "dot":
+            edge = entry.edge if entry.edge is not None else entry.color
+            painter.setPen(QPen(_qcolor(edge), _GLYPH_LINE_W))
+            painter.setBrush(color)
+            painter.drawEllipse(mid, _GLYPH_RADIUS, _GLYPH_RADIUS)
+        else:
+            pen = QPen(color, _GLYPH_LINE_W)
+            if entry.glyph == "dotted":
+                pen.setStyle(Qt.PenStyle.DashLine)  # GL renders the dots as dashes
+            painter.setPen(pen)
+            painter.drawLine(QPointF(0.0, mid.y()), QPointF(self.width(), mid.y()))
+            if entry.glyph == "ring":  # the loops' open sample rings, line showing
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(mid, _GLYPH_RADIUS, _GLYPH_RADIUS)
+        painter.end()
+
+
 class LegendOverlay(QFrame):
     """A floating legend: one swatch + label row per :class:`LegendEntry`."""
 
@@ -70,6 +103,7 @@ class LegendOverlay(QFrame):
             item = self._grid.takeAt(0)
             widget = item.widget() if item is not None else None
             if widget is not None:
+                widget.hide()
                 widget.deleteLater()
 
         fg = _qcolor(palette.vert_lines)
@@ -80,11 +114,7 @@ class LegendOverlay(QFrame):
         font = QFont()
         font.setPointSize(_LEGEND_FONT_PT)
         for row, entry in enumerate(entries):
-            swatch = QFrame(self)
-            swatch.setFixedSize(_SWATCH_W, _SWATCH_H)
-            swatch.setStyleSheet(
-                f"background: {_qcolor(entry.color).name()}; border: none;"
-            )
+            swatch = _LegendSwatch(entry, self)
             label = QLabel(entry.label, self)
             label.setFont(font)
             label.setStyleSheet(
@@ -92,6 +122,12 @@ class LegendOverlay(QFrame):
             )
             self._grid.addWidget(swatch, row, 0)
             self._grid.addWidget(label, row, 1)
+            # Children born under a visible parent stay hidden until the deferred
+            # layout activation, and layouts size hidden widgets as empty — without
+            # this, adjustSize() below collapses the frame to its margins.
+            swatch.show()
+            label.show()
+        self._grid.activate()
         self.adjustSize()
 
 

@@ -195,6 +195,27 @@ def test_all_overlays_on_still_renders_without_gl(qapp: object) -> None:
     assert not page.loop_view.grab().isNull()
 
 
+def test_pop_out_inherits_the_live_overlay_toggles(qapp: object) -> None:
+    """Pop Out must reproduce what is on screen, not reset to the .fig defaults."""
+    page = VectorcardiogramPage(_calculated())
+    view = page.loop_view
+    page.vis_checks["Propagation"].setChecked(True)
+    page.vis_checks["Speed"].setChecked(True)
+    page.vis_checks["Vectors"].setChecked(False)
+    page.vis_checks["Legend"].setChecked(False)
+    page.vis_checks["Square Axes"].setChecked(False)
+
+    view.pop_out()
+    popped = view._popped.loop_view  # type: ignore[union-attr]
+    assert popped is not view
+    for flag in ("_propagation", "_speed", "_vectors", "_legend", "_square_axes"):
+        assert getattr(popped, flag) == getattr(view, flag)
+    # ...and the copied flags actually drive its scene: Speed on -> loop lines gone.
+    assert popped.scene is not None and popped.scene.speed is not None
+    assert {p.name for p in popped.scene.polylines} == set()
+    assert popped.scene.vectors == ()  # Vectors off carried over
+
+
 def test_view_buttons_reach_the_loop(qapp: object) -> None:
     page = VectorcardiogramPage(_calculated())
     page.frontal_button.click()
@@ -263,6 +284,45 @@ def test_export_name_follows_the_loaded_file(qapp: object) -> None:
 
 def test_export_image_declines_rather_than_crashes_without_gl(qapp: object) -> None:
     assert VcgLoopView(_calculated()).export_image() is None
+
+
+def test_paint_overlays_composites_the_legend_onto_the_capture(qapp: object) -> None:
+    """The legend/colorbar are child widgets Qt composites on screen but that
+    ``grabFramebuffer`` misses — ``export_image`` paints them back. Exercised offscreen
+    with a real (GL-free) ``LegendOverlay``, since the GL path can't run headless."""
+    from PySide6.QtGui import QColor, QImage
+    from PySide6.QtWidgets import QWidget
+
+    from braveheart.gui.plots.vcg_overlays import LegendOverlay
+
+    view = VcgLoopView(_calculated())
+    scene = view.scene
+    assert scene is not None and scene.legend
+
+    host = QWidget()
+    host.resize(400, 300)
+    legend = LegendOverlay(host)
+    legend.set_entries(scene.legend, view.plot_palette)
+    legend.move(250, 6)
+    host.show()  # export happens with the view on screen, so the overlay is visible
+    view._gl = host
+    view._legend_overlay = legend
+
+    image = QImage(400, 300, QImage.Format.Format_RGBA8888)
+    image.fill(QColor(0, 0, 0))
+    view._paint_overlays_onto(image)
+    # Somewhere in the legend's box the black fill has been overpainted; outside it is
+    # untouched.
+    painted = any(
+        (c := image.pixelColor(legend.x() + dx, legend.y() + dy)).red()
+        or c.green()
+        or c.blue()
+        for dx in range(legend.width())
+        for dy in range(legend.height())
+    )
+    assert painted
+    far = image.pixelColor(10, 290)
+    assert (far.red(), far.green(), far.blue()) == (0, 0, 0)
 
 
 @pytest.mark.skipif(not gl_available(), reason="needs a real display with OpenGL")
