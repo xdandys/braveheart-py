@@ -33,6 +33,7 @@ from matplotlib import colormaps
 from braveheart.gui.plots._fiducials import fiducial
 from braveheart.math import shift_xyz
 from braveheart.metrics.speed import vcg_speed
+from braveheart.metrics.vcg_morphology import plane_svd
 
 if TYPE_CHECKING:
     import numpy.typing as npt
@@ -65,6 +66,19 @@ SPEED_WIDTH = 3.0
 #: Samples of each loop shown as propagation dots (MATLAB ``Q:Q+20`` / ``S+1:S+20``).
 PROP_QRS_SAMPLES = 21
 PROP_T_SAMPLES = 20
+
+#: VCG-Morphology figure (``vcg_loop_fig_GUI.m``). MATLAB draws *filled* dots
+#: (``scatter3 'filled'``, area 15) with thin connecting lines (main/projected
+#: ``LineWidth 1``, secondary ``0.4``); the basis vectors are ``LineWidth 2``. Pixel
+#: sizes run a touch heavier than the MATLAB areas so the dots read against the plane.
+MORPH_LOOP_WIDTH = 1.6
+MORPH_SECONDARY_WIDTH = 1.0
+MORPH_MARKER_SIZE = 6.0
+MORPH_SECONDARY_MARKER_SIZE = 4.0
+MORPH_BASIS_WIDTH = 2.0
+#: Best-fit-plane mesh resolution (MATLAB ``meshgrid(linspace(x,15), linspace(y,20))``).
+MORPH_PLANE_NX = 15
+MORPH_PLANE_NY = 20
 
 #: The jet colormap the Speed overlay maps loop speed onto (MATLAB ``jet(256)``). Built
 #: once and shared verbatim with the colorbar widget (``vcg_overlays``) so bar and loop
@@ -120,13 +134,19 @@ class DotCloud:
 
 @dataclass(frozen=True)
 class Vector:
-    """One peak/area vector, drawn origin ``(0,0,0)`` -> ``tip`` (``plot_vectors``)."""
+    """One peak/area/basis vector, drawn ``tail`` -> ``tip`` (``plot_vectors``).
 
-    tip: npt.NDArray[np.float64]  # (3,), display space; the tail is always the origin
+    ``tail`` is ``None`` for the peak/area vectors (they run from the origin, as
+    ``plot_vectors`` draws them); E4's morphology basis vectors set it to the loop
+    centroid so ``V1``/``V2``/``V3`` sprout from the loop's centre, not the origin.
+    """
+
+    tip: npt.NDArray[np.float64]  # (3,), display space
     color: RGB
     width: float
     dotted: bool  # False = peak vector (solid '-'); True = area vector (dotted ':')
     name: str
+    tail: npt.NDArray[np.float64] | None = None  # (3,); None → the origin
 
 
 @dataclass(frozen=True)
@@ -144,10 +164,28 @@ class SpeedOverlay:
     smax: float  # colorbar upper bound (mV/ms)
 
 
+@dataclass(frozen=True)
+class PlaneMesh:
+    """The best-fit plane as a translucent, gridded quad patch (``surf(X,Y,Z)``).
+
+    ``verts`` is a grid over the plane (built in its own in-plane basis so it hugs the
+    loop — see :func:`_plane_mesh`) and ``faces`` its two-triangles-per-cell index list;
+    the renderer draws the interior at ``color`` and the grid lines at ``edge`` (MATLAB's
+    ``surf`` shows both, ``alpha 0.1``).
+    """
+
+    verts: npt.NDArray[np.float64]  # (m, 3), display space
+    faces: npt.NDArray[np.int_]  # (k, 3) triangle vertex indices
+    color: RGB  # face colour (drawn translucent)
+    edge: RGB  # grid-line colour
+    name: str  # legend label
+
+
 #: How a legend row's swatch is drawn, matching how the element itself renders:
-#: ``line`` = solid line (peak vectors); ``dotted`` = the area vectors' dash run;
-#: ``ring`` = a line through an open ring (the loops); ``dot`` = a two-tone filled dot.
-LegendGlyph = Literal["line", "dotted", "ring", "dot"]
+#: ``line`` = solid line (peak/basis vectors); ``dotted`` = the area vectors' dash run;
+#: ``ring`` = a line through an open ring (the loops); ``dot`` = a two-tone filled dot;
+#: ``patch`` = a filled translucent square (the best-fit plane).
+LegendGlyph = Literal["line", "dotted", "ring", "dot", "patch"]
 
 
 @dataclass(frozen=True)
@@ -198,6 +236,11 @@ class LoopScene:
     vectors: tuple[Vector, ...] = ()
     speed: SpeedOverlay | None = None
     legend: tuple[LegendEntry, ...] = ()
+    surfaces: tuple[PlaneMesh, ...] = ()
+    #: The subset of geometry the camera frames on, in true mV (``None`` → frame on
+    #: ``data_bounds``, i.e. everything). E4 sets this to the main loop + plane + basis
+    #: so a small main loop isn't shrunk to a speck by the large secondary context loop.
+    focus_bounds: npt.NDArray[np.float64] | None = None
 
 
 # -- camera --------------------------------------------------------------------------
@@ -578,6 +621,170 @@ def build_full_vcg_scene(
     return _assemble((line,), (), (), (), None, (), palette, square_axes=square_axes)
 
 
+def build_morph_scene(
+    median_vcg: VCG | None,
+    medianbeat: Beats | None,
+    palette: Palette,
+    *,
+    loop: Literal["qrs", "t"] = "qrs",
+    square_axes: bool = False,
+    show_basis: bool = True,
+) -> LoopScene | None:
+    """The VCG-Morphology best-fit-plane figure (= ``vcg_loop_fig_GUI.m``).
+
+    Slices the **raw** median VCG into a QRS loop (``[Qon, Qoff]``) and a T loop
+    (``[Qoff, Tend]``) — exactly as ``VCG_Morphology`` does, no origin shift — then fits
+    the *main* loop (chosen by ``loop``) to a plane with the golden
+    :func:`~braveheart.metrics.plane_svd`. Draws the green translucent plane, the black
+    main / gray secondary / red projected loops, and (when ``show_basis``) the three RGB
+    basis vectors from the loop centroid. ``None`` before Calculate or when a fiducial
+    is missing (MATLAB's ``isempty`` guard).
+
+    The plane coefficients ``A,B,C`` and basis ``V`` come from ``plane_svd``; the
+    centroid and projected loop are re-derived here exactly as the MATLAB figure does
+    locally (``cent = mean``; ``q_proj = q - (q-cent)·n · n``) — trivial geometry over
+    already-validated numbers, pinned by the headless scene test (the §3 posture E1/E2
+    use for ``shift_xyz``/propagation).
+    """
+    if median_vcg is None or medianbeat is None:
+        return None
+    if any(getattr(median_vcg, lead).size == 0 for lead in ("X", "Y", "Z")):
+        return None
+
+    q = fiducial(medianbeat, "Q")
+    s = fiducial(medianbeat, "S")
+    tend = fiducial(medianbeat, "Tend")
+    if q is None or s is None or tend is None:
+        return None
+    pts = np.column_stack((median_vcg.X, median_vcg.Y, median_vcg.Z))
+    if not 0 <= q <= s <= tend < pts.shape[0]:
+        return None
+
+    qrs_loop = pts[q : s + 1]
+    t_loop = pts[s : tend + 1]
+    if qrs_loop.shape[0] < 3 or t_loop.shape[0] < 3:
+        return None
+
+    if loop == "qrs":
+        main, secondary = qrs_loop, t_loop
+        main_name, sec_name = "QRS Loop", "T Loop"
+    else:
+        main, secondary = t_loop, qrs_loop
+        main_name, sec_name = "T Loop", "QRS Loop"
+
+    res = plane_svd(main[:, 0], main[:, 1], main[:, 2])
+    normal = res.normal
+    cent = main.mean(axis=0)
+    projected = main - np.outer((main - cent) @ normal, normal)
+
+    legend: list[LegendEntry] = []
+    plane = _plane_mesh(main, cent, res.V, palette.plane, palette.vert_lines)
+
+    polylines = [
+        Polyline(
+            main,
+            palette.loop_main,
+            MORPH_LOOP_WIDTH,
+            MORPH_MARKER_SIZE,
+            main_name,
+            marker_filled=True,
+        ),
+        Polyline(
+            secondary,
+            palette.loop_secondary,
+            MORPH_SECONDARY_WIDTH,
+            MORPH_SECONDARY_MARKER_SIZE,
+            sec_name,
+            marker_filled=True,
+        ),
+        Polyline(
+            projected,
+            palette.loop_projected,
+            MORPH_LOOP_WIDTH,
+            MORPH_MARKER_SIZE,
+            "Projected to Best-fit Plane",
+            marker_filled=True,
+        ),
+    ]
+    legend.append(LegendEntry(main_name, palette.loop_main, "ring"))
+    legend.append(LegendEntry(sec_name, palette.loop_secondary, "ring"))
+    legend.append(
+        LegendEntry("Projected to Best-fit Plane", palette.loop_projected, "ring")
+    )
+
+    vectors: list[Vector] = []
+    if show_basis:
+        basis = (
+            (res.V[:, 0], palette.eigen_v1, "V1"),
+            (res.V[:, 1], palette.eigen_v2, "V2"),
+            (res.V[:, 2], palette.eigen_v3, "V3 (Normal)"),
+        )
+        for vec, color, name in basis:
+            vectors.append(
+                Vector(cent + vec, color, MORPH_BASIS_WIDTH, False, name, tail=cent)
+            )
+            legend.append(LegendEntry(name, color, "line"))
+
+    legend.append(LegendEntry("Best-fit Plane", palette.plane, "patch"))
+
+    # Frame the camera on the plane-fit subject — the main loop, its projection, plane,
+    # and basis vectors — not the large secondary context loop, which would otherwise
+    # shrink a small main loop (the T loop) to a speck (it still draws, past the frame).
+    focus = [main, projected, plane.verts, *(v.tip.reshape(1, 3) for v in vectors)]
+
+    return _assemble(
+        tuple(polylines),
+        (),
+        (),
+        tuple(vectors),
+        None,
+        tuple(legend),
+        palette,
+        square_axes=square_axes,
+        surfaces=(plane,),
+        focus=tuple(focus),
+    )
+
+
+def _plane_mesh(
+    loop_pts: npt.NDArray[np.float64],
+    cent: npt.NDArray[np.float64],
+    v: npt.NDArray[np.float64],
+    color: RGB,
+    edge: RGB,
+) -> PlaneMesh:
+    """A gridded quad patch of the best-fit plane, sized to the loop's footprint.
+
+    MATLAB parameterises the plane as ``z = A·x + B·y + C`` over the loop's X/Y extent
+    and lets the axis limits clip the surface. That is unusable in GL (no clipping):
+    for a near-vertical plane (normal Z-component ≈ 0) the ``A``/``B`` coefficients blow
+    up and the mesh spans a huge Z range that swamps the loop and the camera framing.
+
+    So the patch is built in the plane's **own** orthonormal in-plane basis instead —
+    ``v[:,0]`` and ``v[:,1]`` from :func:`plane_svd` — spanning the loop's projected
+    extent along each. Every vertex still lies on the best-fit plane (so ``z = A·x + B·y
+    + C`` holds), but the quad now hugs the loop at any orientation and never explodes.
+    """
+    u_axis, w_axis = v[:, 0], v[:, 1]
+    rel = loop_pts - cent
+    pu, pw = rel @ u_axis, rel @ w_axis
+    gu = np.linspace(pu.min(), pu.max(), MORPH_PLANE_NX)
+    gw = np.linspace(pw.min(), pw.max(), MORPH_PLANE_NY)
+    grid_u, grid_w = np.meshgrid(gu, gw)  # (ny, nx)
+    verts = (
+        cent + grid_u.ravel()[:, None] * u_axis + grid_w.ravel()[:, None] * w_axis
+    ).astype(float)
+
+    ny, nx = grid_u.shape
+    rows, cols = np.mgrid[0 : ny - 1, 0 : nx - 1]
+    tl = (rows * nx + cols).ravel()  # top-left vertex index of each cell
+    tr, bl, br = tl + 1, tl + nx, tl + nx + 1
+    faces = np.vstack(
+        (np.column_stack((tl, tr, bl)), np.column_stack((tr, br, bl)))
+    ).astype(np.int_)
+    return PlaneMesh(verts, faces, color, edge, "Best-fit Plane")
+
+
 def _assemble(
     polylines: tuple[Polyline, ...],
     markers: tuple[Marker, ...],
@@ -588,23 +795,45 @@ def _assemble(
     palette: Palette,
     *,
     square_axes: bool,
+    surfaces: tuple[PlaneMesh, ...] = (),
+    focus: tuple[npt.NDArray[np.float64], ...] = (),
 ) -> LoopScene:
-    """Bound the drawn points, apply the Square-Axes stretch, and pack the scene."""
+    """Bound the drawn points, apply the Square-Axes stretch, and pack the scene.
+
+    ``focus`` (if given) is the subset of point arrays the camera should frame on; its
+    true-mV bounds land on ``LoopScene.focus_bounds``. Empty → the camera frames on
+    everything (``data_bounds``).
+    """
     drawn = [p.points for p in polylines if p.points.size]
     drawn += [m.point.reshape(1, 3) for m in markers]
     drawn += [d.points for d in dots if d.points.size]
     drawn += [v.tip.reshape(1, 3) for v in vectors]
+    drawn += [v.tail.reshape(1, 3) for v in vectors if v.tail is not None]
+    drawn += [sf.verts for sf in surfaces if sf.verts.size]
     if speed is not None and speed.points.size:
         drawn.append(speed.points)
     stacked = np.vstack(drawn)
     lo, hi = stacked.min(axis=0), stacked.max(axis=0)
+
+    focus_bounds: npt.NDArray[np.float64] | None = None
+    if focus:
+        f = np.vstack([a for a in focus if a.size])
+        focus_bounds = np.vstack((f.min(axis=0), f.max(axis=0)))
 
     scale = _axis_scale(lo, hi, square_axes=square_axes)
     if not square_axes:
         polylines = tuple(replace(p, points=p.points * scale) for p in polylines)
         markers = tuple(replace(m, point=m.point * scale) for m in markers)
         dots = tuple(replace(d, points=d.points * scale) for d in dots)
-        vectors = tuple(replace(v, tip=v.tip * scale) for v in vectors)
+        vectors = tuple(
+            replace(
+                v,
+                tip=v.tip * scale,
+                tail=None if v.tail is None else v.tail * scale,
+            )
+            for v in vectors
+        )
+        surfaces = tuple(replace(sf, verts=sf.verts * scale) for sf in surfaces)
         if speed is not None:
             speed = replace(speed, points=speed.points * scale)
 
@@ -621,6 +850,8 @@ def _assemble(
         vectors=vectors,
         speed=speed,
         legend=legend,
+        surfaces=surfaces,
+        focus_bounds=focus_bounds,
     )
 
 
@@ -659,11 +890,13 @@ __all__ = [
     "LoopView",
     "Marker",
     "OverlayOptions",
+    "PlaneMesh",
     "Polyline",
     "SpeedOverlay",
     "Vector",
     "build_full_vcg_scene",
     "build_loop_scene",
+    "build_morph_scene",
     "dashed_segments",
     "matlab_view",
     "speed_color_index",

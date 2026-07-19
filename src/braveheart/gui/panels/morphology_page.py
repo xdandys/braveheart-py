@@ -22,9 +22,9 @@ from PySide6.QtWidgets import (
 from braveheart.gui.panels._readout_page import ReadoutPage
 from braveheart.gui.panels._widgets import (
     PAGE_PLOT_MIN_HEIGHT,
-    plot_placeholder,
     tiny_title,
 )
+from braveheart.gui.plots import VcgMorphView
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -98,10 +98,12 @@ class MorphologyPage(ReadoutPage):
         left.addStretch(1)
         body.addLayout(left)
 
-        self.plot_area = plot_placeholder(PAGE_PLOT_MIN_HEIGHT)  # real GL plane in E4
-        body.addWidget(self.plot_area, stretch=1)
+        self.plane_view = VcgMorphView(controller)
+        self.plane_view.setMinimumHeight(PAGE_PLOT_MIN_HEIGHT)
+        body.addWidget(self.plane_view, stretch=1)
 
-        self.retheme()  # initial paint of the colored labels
+        self._connect()
+        self.retheme()  # initial paint of the colored labels + the plane view
 
     # -- readout boxes ---------------------------------------------------------
 
@@ -149,6 +151,36 @@ class MorphologyPage(ReadoutPage):
         row.addWidget(tiny_title(options))
         row.addStretch(1)
         return holder
+
+    # -- wiring ----------------------------------------------------------------
+
+    def _connect(self) -> None:
+        """Hook the View buttons + Options checkboxes to the plane view.
+
+        Each option checkbox is synced once after connecting so the .fig defaults
+        (``_MORPH_OPTIONS_CHECKED``: Legend + Show Basis on, Square Axes off) are the
+        single source of truth for the view's flags — the E3 "set defaults, then push
+        once" idiom.
+        """
+        self.view_qrs_loop_button.clicked.connect(
+            lambda: self.plane_view.set_loop("qrs")
+        )
+        self.view_t_loop_button.clicked.connect(lambda: self.plane_view.set_loop("t"))
+
+        option_setters = {
+            "Legend": self.plane_view.set_legend,
+            "Square Axes": self.plane_view.set_square_axes,
+            "Show Basis": self.plane_view.set_show_basis,
+        }
+        for label, setter in option_setters.items():
+            check = self.option_checks[label]
+            check.toggled.connect(setter)
+            setter(check.isChecked())
+
+    def retheme(self) -> None:
+        """Recolor the labels (``ReadoutPage``) and the plane view."""
+        super().retheme()
+        self.plane_view.retheme()
 
 
 __all__ = ["MorphologyPage", "READOUT_BOXES", "MORPH_OPTIONS"]

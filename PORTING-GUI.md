@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D and stages E1, E2 + E3 are complete.**
+> **Phases A, B, C, D and all of Phase E (E1–E4) are complete.**
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **E4** (VCG morphology plane).
+> repeated here. Live work resumes at **F1** (selection + selected-beat viewer).
 
 ---
 
@@ -455,49 +455,20 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
 
 ### Phase E — VCG 3D, morphology & speed
 
-- **E1 ✅ DONE (2026-07-19)** — Static 3D VCG loop; **the first OpenGL in the repo**, so it
-  also lays the GL foundations E2/E4/H4 inherit. Human eye-test signed off against
-  `port_feasibility/gui_reference/`. Detail: code + comments + git + §9.
-  Geometry is split out into a **Qt-free** `plots/vcg_scene.py` (`build_loop_scene` =
-  the `plot_loops` branch) precisely because **GL cannot initialize under the `offscreen`
-  platform the suite runs on** — so the loop's correctness is pinned there, headlessly,
-  against `shift_xyz`; `plots/gl_support.py` `gl_available()` gates the renderer and falls
-  back to a placeholder. `plots/gl_axes.py` `GLAxesBox` (gridded back-walls that flip with
-  the camera + origin rulers + mV ticks + bold X/Y/Z) is **loop-agnostic — E4 reuses it**.
-  Also lands the §3 chart contract's **GL half** (`chart_menu.py` + `save_png.py`); the
-  matplotlib half followed in **E3** (not G1). Scope grew past the original line by user decision: the three
-  Views presets, Full VCG, and right-click Save/Pop-Out all ship here.
-  → **E2 adds only the overlays**; its Speed overlay needs `speed_3d`/`accel_3d`, a §3
-  compute-escape E3 extracts, **so E2 should depend on E3.**
+**All complete (2026-07-19), eye-tests signed off.** The one-line pointers below are the
+whole of §7's Phase-E record; the load-bearing detail — including the GL facts E1 laid that
+**H4 inherits** — lives in the §9 ledger, the code, and git.
 
-- **E2 ✅ DONE (2026-07-19).** VCG loop overlay options — the five checkbox-driven overlays
-  (`plot_vcg_gui.m`). Detail: code + comments + git + §9. No new compute-escape: Vectors read
-  the already-computed `state.geh` fields, Speed reuses E3's `vcg_speed`, Propagation is pure
-  geometry. All overlay geometry lives in the Qt-free `vcg_scene.py` (headlessly pinned, like
-  E1); the legend + Speed colorbar are plain `QWidget`s over the GL view (`plots/vcg_overlays.py`);
-  `GLAxesBox` gained the origin↔box-edge ruler toggle. Eye-test signed off against the live app.
-  **→ E4's morphology plane reuses `GLAxesBox` (incl. the new edge mode) and the overlay
-  patterns.**
-
-- **E3 ✅ DONE (2026-07-19).** VCG Speed graph (`plots/speed_graph.py` `SpeedGraph`, dual-axis
-  = `speed_graph_gui.m`) + the §3 chart contract's **matplotlib half** (brought forward,
-  mirroring E1's GL half — **G1 no longer owes it**). Detail: code + comments + git + §9. Two
-  things future stages must know:
-  - **§3 compute-escape:** new `metrics/speed.py` `vcg_speed` (`speed_3d`/`accel_3d` + 4 windowed
-    extrema) on the *raw full-length* median beat — golden-validated vs MATLAB R2026a
-    (`goldens/speed_trace.mat`, ex1–4, max|Δ|=0). **→ E2's Speed overlay depends on this.**
-  - **Chart contract (matplotlib half):** `save_png.py` `render_figure_qimage`/`save_figure_png`
-    + `ChartMenuMixin` mixed into `MplCanvas` → **every 2D canvas (SpeedGraph, MedianBeats,
-    LeadPanel) carries right-click Save/Pop-Out; G1 just consumes it.**
-
-- **E4 — VCG Morphology plane.**
-  **Scope:** `vcg_morph_gl.py` (= `vcg_loop_fig_GUI.m`): green translucent
-  best-fit plane (`plane_svd`), black primary loop / gray secondary / red
-  projected loop, optional RGB basis vectors, View-QRS-Loop / View-T-Loop
-  buttons, Legend/Square-Axes/Show-Basis checkboxes. (The page's 16 loop-metric
-  readouts are already filled — D3 — so E4 adds only the plane figure.)
-  **Builds on:** E1.
-  **Eye-test:** matches the MATLAB VCG-Morphology QRS/T figures.
+- **E1 ✅ DONE** — Static 3D VCG loop + the repo's GL foundations (Qt-free `plots/vcg_scene.py`
+  geometry; `gl_view`/`gl_axes`/`gl_scatter`/`gl_support` renderer; `GLAxesBox`; the chart
+  contract's GL half). **H4 reuses these.**
+- **E2 ✅ DONE** — VCG loop overlay options (propagation / speed / vectors / legend /
+  axes-origin), all built in the Qt-free `vcg_scene.py`.
+- **E3 ✅ DONE** — VCG Speed graph + the chart contract's matplotlib half (every 2D canvas now
+  carries right-click Save/Pop-Out; **G1 consumes it**). §3 compute-escape `metrics/speed.py`
+  `vcg_speed`.
+- **E4 ✅ DONE** — VCG Morphology best-fit-plane figure (`VcgMorphView`); added the first GL
+  **surface** primitive (`PlaneMesh` / `_add_surface`), reusable by **H4**.
 
 ### Phase F — Interactive beat editing (hardest)
 
@@ -671,7 +642,7 @@ glyphs, green/red quality panels, the measurement table + arrows vs MATLAB) rema
 | E1 | static 3D VCG loop (+ Views, Full VCG, chart contract's GL half) ✅ | D1 | eye + auto |
 | E2 | loop overlay options (propagation/speed/vectors/legend/axes-origin) ✅ | E1,E3 | eye + auto |
 | E3 | speed graph (+ chart contract's matplotlib half) ✅ | D1 | eye + auto |
-| E4 | VCG morphology plane | E1 | eye |
+| E4 | VCG morphology plane ✅ | E1 | eye + auto |
 | F1 | selection + selected-beat viewer (read-only) | D2 | eye |
 | F2 | delete/add/update beat + Import(.anno) + recompute | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) | F2 | eye + auto |
@@ -698,6 +669,35 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **E4 — DONE (2026-07-19).** VCG Morphology best-fit-plane figure (`plots/vcg_morph_gl.py`
+  `VcgMorphView`, = `vcg_loop_fig_GUI.m`) + its `MorphologyPage` wiring (the D3 controls were
+  inert stubs). **Reuses E1/E2 wholesale** by subclassing `VcgLoopView` and overriding only
+  `_build_scene` (the `_FullVcgView` pattern): GL build, `gl_available` fallback, `GLAxesBox`,
+  `CameraGLView` ortho projection, the floating legend, and the right-click Save/Pop-Out
+  contract all inherited. **No new §3 compute-escape:** the plane fit is the golden
+  `metrics.plane_svd`; the centroid + projected loop are re-derived in the Qt-free
+  `vcg_scene.build_morph_scene` exactly as MATLAB's figure does locally, and pinned by a
+  headless oracle test (`test_vcg_morph_scene.py`, projected points lie in the plane, basis =
+  `cent+V[:,i]`). **What E4 adds for later stages (H4 reuses):** the first GL **surface**
+  primitive — a `PlaneMesh` dataclass + `VcgLoopView._add_surface` (`GLMeshItem`, translucent
+  + `drawEdges` grid) + a `LoopScene.surfaces` field; an optional `Vector.tail` (basis vectors
+  sprout from the centroid, not the origin); a `"patch"` legend glyph for the plane swatch; and
+  a generalized `_LoopWindow` (`type(source)`) so a subclass pops out as itself. **§4 note:**
+  the two View buttons swap which physiological loop is the black, plane-fitted *main* loop;
+  defaults are Legend + Show Basis on, Square Axes off (`_MORPH_OPTIONS_CHECKED`).
+  **Two GL-specific deviations from MATLAB (both because GL has no axis-limit clipping**, which
+  MATLAB leans on): (1) the best-fit plane is meshed in its **own in-plane basis** (`V[:,0]`,
+  `V[:,1]`) over the loop's footprint, not as `z=A·x+B·y+C` — the MATLAB form explodes to a
+  huge Z sheet for a near-vertical plane (normal Z≈0 → `A`/`B` blow up) and swamps the loop;
+  verts still lie on the plane, so the equation still holds. (2) `LoopScene.focus_bounds` +
+  `VcgLoopView._frame_bounds`: the camera frames on the **main loop + plane + basis**, not the
+  large secondary context loop (which still draws, extending past the frame) — else the small
+  T loop shrank to a ~7% speck. Both pinned by `test_vcg_morph_scene.py`. 797 tests green (+24).
+  **Eye-test signed off — kept as a deliberate improvement over MATLAB.** The hugging plane
+  makes **both** Square-Axes modes usable, whereas MATLAB's Square-Axes-ON is unusable (its
+  exploded `z=A·x+B·y+C` plane dominates the box) and its Square-Axes-OFF default flattens the
+  QRS loop only as an *artifact* of that same plane driving `daspect auto`. Our QRS loop reads
+  "rounder" because it's shown in honest proportions. Purely visual — no numeric/golden impact.
 - **E2 — DONE (2026-07-19).** VCG loop overlay options — the five Section-6.1 checkboxes wired
   to `VcgLoopView` (= `plot_vcg_gui.m`'s `plot_propagation`/`plot_speed_colored`/`plot_vectors`/
   `build_legend`/`apply_axes_cosmetics`). **No new compute-escape** (the §6 numeric oracle

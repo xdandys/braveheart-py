@@ -36,6 +36,8 @@ _SWATCH_H = 12
 _GLYPH_LINE_W = 2.0
 _GLYPH_RADIUS = 3.5
 _LEGEND_FONT_PT = 8
+#: Fill opacity of the "patch" (best-fit-plane) legend swatch — echoes the plane.
+_PATCH_ALPHA = 0.35
 #: Colorbar geometry (px): the gradient bar, the eight-tick text column, the title.
 _BAR_W = 16
 _BAR_MARGIN = 8
@@ -75,6 +77,12 @@ class _LegendSwatch(QWidget):
             painter.setPen(QPen(_qcolor(edge), _GLYPH_LINE_W))
             painter.setBrush(color)
             painter.drawEllipse(mid, _GLYPH_RADIUS, _GLYPH_RADIUS)
+        elif entry.glyph == "patch":  # the best-fit plane: a filled translucent square
+            fill = _qcolor(entry.color)
+            fill.setAlphaF(_PATCH_ALPHA)
+            painter.setPen(QPen(color, 1.0))
+            painter.setBrush(fill)
+            painter.drawRect(QRect(2, 1, _SWATCH_W - 5, _SWATCH_H - 3))
         else:
             pen = QPen(color, _GLYPH_LINE_W)
             if entry.glyph == "dotted":

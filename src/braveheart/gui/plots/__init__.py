@@ -20,7 +20,13 @@ from braveheart.gui.plots.median_beats import MedianBeats
 from braveheart.gui.plots.mpl_canvas import MplCanvas
 from braveheart.gui.plots.speed_graph import SpeedGraph
 from braveheart.gui.plots.vcg_loop_gl import FullVcgWindow, VcgLoopView
-from braveheart.gui.plots.vcg_scene import LoopScene, build_loop_scene
+from braveheart.gui.plots.vcg_morph_gl import VcgMorphView
+from braveheart.gui.plots.vcg_scene import (
+    LoopScene,
+    PlaneMesh,
+    build_loop_scene,
+    build_morph_scene,
+)
 
 __all__ = [
     "FullVcgWindow",
@@ -28,8 +34,11 @@ __all__ = [
     "LoopScene",
     "MedianBeats",
     "MplCanvas",
+    "PlaneMesh",
     "SpeedGraph",
     "VcgLoopView",
+    "VcgMorphView",
     "build_loop_scene",
+    "build_morph_scene",
     "gl_available",
 ]

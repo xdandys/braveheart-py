@@ -41,6 +41,7 @@ from braveheart.gui.plots.vcg_scene import (
     LoopView,
     Marker,
     OverlayOptions,
+    PlaneMesh,
     Polyline,
     SpeedOverlay,
     Vector,
@@ -70,6 +71,10 @@ _MARKER_FACE_FRACTION = 0.65
 _VECTOR_DASH_FRACTION = 0.02
 #: Inset (px) of the floating legend from the panel's top-right corner.
 _OVERLAY_MARGIN = 6
+#: Best-fit-plane face/edge opacity (MATLAB ``alpha(0.1)`` for the face; the grid a
+#: touch firmer so the mesh reads).
+_PLANE_ALPHA = 0.16
+_PLANE_EDGE_ALPHA = 0.35
 
 
 @lru_cache(maxsize=1)
@@ -224,6 +229,9 @@ class VcgLoopView(ChartMenuMixin, QWidget):
             return
 
         self._gl.setBackgroundColor(QColor.fromRgbF(*scene.bg))
+        # Surfaces first so the translucent plane sits behind the loops that pierce it.
+        for surface in scene.surfaces:
+            self._add_surface(surface)
         for line in scene.polylines:
             self._add_polyline(line)
         for marker in scene.markers:
@@ -320,11 +328,33 @@ class VcgLoopView(ChartMenuMixin, QWidget):
                 )
             )
 
+    def _add_surface(self, mesh: PlaneMesh) -> None:
+        """The translucent, gridded best-fit plane (MATLAB ``surf(..., alpha 0.1)``).
+
+        One :class:`GLMeshItem`: a translucent green interior with the depth test off
+        (so the piercing loops always show through), plus grid lines (``drawEdges``).
+        """
+        from pyqtgraph.opengl import GLMeshItem
+
+        self._add(
+            GLMeshItem(
+                vertexes=np.ascontiguousarray(mesh.verts, dtype=np.float32),
+                faces=np.ascontiguousarray(mesh.faces, dtype=np.uint32),
+                color=(*mesh.color, _PLANE_ALPHA),
+                edgeColor=(*mesh.edge, _PLANE_EDGE_ALPHA),
+                drawEdges=True,
+                drawFaces=True,
+                smooth=False,
+                computeNormals=False,
+                glOptions=_overlay_gl_options(),
+            )
+        )
+
     def _add_vector(self, vector: Vector, scene: LoopScene) -> None:
-        """One peak (solid) or area (dashed) vector, origin -> tip."""
+        """One peak/area/basis vector, ``tail`` (origin unless set) -> ``tip``."""
         from pyqtgraph.opengl import GLLinePlotItem
 
-        origin = np.zeros(3)
+        origin = np.zeros(3) if vector.tail is None else vector.tail
         if vector.dotted:
             extent = float(
                 np.max((scene.data_bounds[1] - scene.data_bounds[0]) * scene.scale)
@@ -456,14 +486,31 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         if self._gl is not None:
             self._gl.roll(degrees)
 
+    def _frame_bounds(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """The ``(lo, hi)`` the camera frames on, in display space.
+
+        Normally ``data_bounds`` clamped to include the origin — the loop view always
+        draws an origin dot at ``(0,0,0)``, so it must stay in view. When a scene sets
+        ``focus_bounds`` (E4: the main loop + plane + basis, minus the big secondary
+        loop) the camera frames exactly that subset, with **no** origin clamp — the
+        morphology figure has no origin dot to keep on screen.
+        """
+        if self._scene is None:
+            return None
+        if self._scene.focus_bounds is not None:
+            lo, hi = self._scene.focus_bounds * self._scene.scale
+            return lo, hi
+        lo, hi = self._scene.data_bounds * self._scene.scale
+        return np.minimum(lo, 0.0), np.maximum(hi, 0.0)
+
     def _center(self) -> Any:
         from pyqtgraph import Vector
 
-        if self._scene is None:
+        bounds = self._frame_bounds()
+        if bounds is None:
             return Vector(0.0, 0.0, 0.0)
-        lo, hi = self._scene.data_bounds * self._scene.scale
-        mid = 0.5 * (np.minimum(lo, 0.0) + np.maximum(hi, 0.0))
-        return Vector(*mid)
+        lo, hi = bounds
+        return Vector(*(0.5 * (lo + hi)))
 
     def _fit_distance(self, radius: float) -> float:
         """How far back the camera must sit for a ``radius`` sphere to fit the widget.
@@ -483,11 +530,11 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         return float(_CAMERA_MARGIN * radius / tightest)
 
     def _distance(self) -> float:
-        if self._scene is None or self._gl is None:
+        bounds = self._frame_bounds()
+        if bounds is None or self._gl is None:
             return 1.0
-        lo, hi = self._scene.data_bounds * self._scene.scale
-        # The box always contains the origin dot, so bound from there, not the loop.
-        radius = float(np.linalg.norm(np.maximum(hi, 0.0) - np.minimum(lo, 0.0))) / 2.0
+        lo, hi = bounds
+        radius = float(np.linalg.norm(hi - lo)) / 2.0
         return self._fit_distance(max(radius, 1e-6))
 
     # -- the chart-interaction contract -----------------------------------------------
@@ -616,7 +663,10 @@ class _LoopWindow(QWidget):
         self.resize(900, 900)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.loop_view = VcgLoopView(controller)
+        # A popped view must be the same class as its source (a VcgMorphView reopens as
+        # a VcgMorphView), so its overridden scene builder and toggles carry over.
+        view_cls = type(source) if source is not None else VcgLoopView
+        self.loop_view = view_cls(controller)
         layout.addWidget(self.loop_view)
         if source is not None:
             self.loop_view.adopt_state(source)
