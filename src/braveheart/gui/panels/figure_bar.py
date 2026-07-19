@@ -16,12 +16,28 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QGridLayout, QGroupBox, QPushButton, QWidget
 
 from braveheart.gui.panels._widgets import make_combo, set_bold
+from braveheart.gui.plots.ecg_paper import (
+    EcgPaperCanvas,
+    MedianEcgCanvas,
+    TwelveLeadCanvas,
+    XyzEcgCanvas,
+)
+from braveheart.gui.plots.mpl_canvas import open_figure_window
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
 #: grid_popup options (braveheart_gui.fig); default index 0 ("All Grid").
 GRID_OPTIONS = ["All Grid", "Maj Grid", "Min Grid", "No Grid"]
+
+#: grid_popup index -> (majorgrid, minorgrid), = the MATLAB `switch grid_options`
+#: in each view callback (All / Maj / Min / None).
+_GRID_FLAGS: dict[int, tuple[bool, bool]] = {
+    0: (True, True),
+    1: (True, False),
+    2: (False, True),
+    3: (False, False),
+}
 
 
 class FigureBar(QGroupBox):
@@ -62,6 +78,42 @@ class FigureBar(QGroupBox):
 
         for c in range(3):
             grid.setColumnStretch(c, 1)
+
+        # Section-7 viewers (G1). Each opens an ECG-paper figure in its own window; the
+        # windows are retained here (Qt drops a widget with no reference). The other
+        # four buttons stay inert until G2/G3.
+        self._figure_windows: list[QWidget] = []
+        self.view_12lead_button.clicked.connect(lambda: self._open(TwelveLeadCanvas))
+        self.view_xyz_button.clicked.connect(lambda: self._open(XyzEcgCanvas))
+        self.view_median_button.clicked.connect(lambda: self._open(MedianEcgCanvas))
+
+        # State gate (PORTING-GUI.md §5): 12L/XYZ need a loaded signal, Med. Beats a
+        # Calculate. Both file_loaded and state_changed can flip those, so watch each.
+        controller.state_changed.connect(self._update_enabled)
+        controller.file_loaded.connect(self._update_enabled)
+        self._update_enabled()
+
+    def _open(self, canvas_cls: type[EcgPaperCanvas]) -> None:
+        """Launch one Section-7 viewer, snapshotting the current Gridlines setting.
+
+        MATLAB reads ``grid_popup`` inside the launch callback, so changing the dropdown
+        afterwards does not touch an already-open window — the flags are captured here.
+        """
+        major, minor = _GRID_FLAGS[self.grid_combo.currentIndex()]
+        window = open_figure_window(canvas_cls(self.controller, major, minor))
+        self._figure_windows.append(window)
+        # Drop the reference once the user closes the window, so they don't accumulate.
+        window.destroyed.connect(lambda: self._forget(window))
+
+    def _forget(self, window: QWidget) -> None:
+        if window in self._figure_windows:
+            self._figure_windows.remove(window)
+
+    def _update_enabled(self) -> None:
+        state = self.controller.state
+        self.view_12lead_button.setEnabled(state.is_loaded)
+        self.view_xyz_button.setEnabled(state.is_loaded)
+        self.view_median_button.setEnabled(state.is_calculated)
 
 
 __all__ = ["FigureBar", "GRID_OPTIONS"]

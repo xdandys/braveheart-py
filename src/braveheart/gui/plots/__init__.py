@@ -14,10 +14,15 @@ imported lazily, behind :func:`~braveheart.gui.plots.gl_support.gl_available`.
 
 from __future__ import annotations
 
+from braveheart.gui.plots.ecg_paper import (
+    MedianEcgCanvas,
+    TwelveLeadCanvas,
+    XyzEcgCanvas,
+)
 from braveheart.gui.plots.gl_support import gl_available
 from braveheart.gui.plots.lead_panel import LeadPanel
 from braveheart.gui.plots.median_beats import MedianBeats
-from braveheart.gui.plots.mpl_canvas import MplCanvas
+from braveheart.gui.plots.mpl_canvas import MplCanvas, open_figure_window
 from braveheart.gui.plots.selected_beat import SelectedBeatViewer
 from braveheart.gui.plots.speed_graph import SpeedGraph
 from braveheart.gui.plots.vcg_loop_gl import FullVcgWindow, VcgLoopView
@@ -34,13 +39,17 @@ __all__ = [
     "LeadPanel",
     "LoopScene",
     "MedianBeats",
+    "MedianEcgCanvas",
     "MplCanvas",
     "PlaneMesh",
     "SelectedBeatViewer",
     "SpeedGraph",
+    "TwelveLeadCanvas",
     "VcgLoopView",
     "VcgMorphView",
+    "XyzEcgCanvas",
     "build_loop_scene",
     "build_morph_scene",
     "gl_available",
+    "open_figure_window",
 ]

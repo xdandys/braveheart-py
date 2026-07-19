@@ -120,9 +120,17 @@ class MplCanvas(ChartMenuMixin, FigureCanvasQTAgg):
 
     def pop_out(self) -> None:
         """Reopen this exact canvas type in its own resizable window (same menu)."""
-        twin = self._make_twin()
-        self._popped = _MplWindow(twin)
-        self._popped.show()
+        self._popped = open_figure_window(self._make_twin())
+
+    # -- standalone-window sizing (Section-7 launch + pop-out share this) -------
+
+    def preferred_window_size(self) -> tuple[int, int]:
+        """Default standalone-window size; figure subclasses override per figure."""
+        return (1000, 600)
+
+    def window_title(self) -> str:
+        """Title of the standalone window (defaults to the export stem)."""
+        return self.export_name()
 
     def _make_twin(self) -> MplCanvas:
         """Build the popped-out copy. Subclasses override to seed it with the current
@@ -143,15 +151,31 @@ class MplCanvas(ChartMenuMixin, FigureCanvasQTAgg):
 
 
 class _MplWindow(QWidget):
-    """A popped-out copy of a 2D canvas (same right-click menu, bigger surface)."""
+    """A standalone window hosting a 2D canvas (same right-click menu, bigger surface).
+
+    Used both by ``MplCanvas.pop_out`` and by the Section-7 figure launchers (G1),
+    which is why the size + title come from the canvas rather than being hard-coded.
+    """
 
     def __init__(self, canvas: MplCanvas) -> None:
         super().__init__(None, Qt.WindowType.Window)
-        self.setWindowTitle(canvas.export_name())
-        self.resize(1000, 600)
+        self.setWindowTitle(canvas.window_title())
+        w, h = canvas.preferred_window_size()
+        self.resize(w, h)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(canvas)
 
 
-__all__ = ["MplCanvas"]
+def open_figure_window(canvas: MplCanvas) -> _MplWindow:
+    """Host ``canvas`` in a standalone window at its preferred size and show it.
+
+    The shared launch path for the Section-7 viewers and the right-click Pop Out;
+    the caller must retain the returned window (Qt drops a widget with no reference).
+    """
+    window = _MplWindow(canvas)
+    window.show()
+    return window
+
+
+__all__ = ["MplCanvas", "open_figure_window"]

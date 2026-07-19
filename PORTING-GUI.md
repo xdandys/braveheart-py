@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), and all of Phase F (F1–F5) are complete.**
-> Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
-> *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **G1** (Section-7 viewers).
+> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1
+> are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
+> ledger); the *how-it-was-built* detail lives in the code, its comments, and git —
+> intentionally not repeated here. Live work resumes at **G2** (Summary figure).
 
 ---
 
@@ -498,14 +498,12 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 
 ### Phase G — Secondary figures & reporting
 
-- **G1 — Section-7 viewers.**
-  **Scope:** wire 12-Lead ECG, X,Y,Z VCG, Median Beats figures + gridlines dropdown
-  (All/Maj/Min/None). Each opens in its own window; Save/Pop-Out come from the contract
-  (the matplotlib half of `save_png.py` + `ChartMenuMixin`-in-`MplCanvas` **already
-  landed in E3** — G1 just consumes it).
-  **Builds on:** B1, D1.
-  **Eye-test:** each figure matches MATLAB; right-click → Save writes a 600-DPI PNG;
-  gridlines dropdown changes the grid.
+- **G1 ✅ DONE** — Section-7 viewers: 12-Lead ECG / X,Y,Z VCG / Median Beats + the Gridlines
+  dropdown, = `view_12lead_ecg.m` / `view_xyz_ecg.m` / `view_median12lead_ecg.m`. New
+  `plots/ecg_paper.py` (`EcgPaperCanvas` base + the three canvases); `FigureBar` launch/enable
+  wiring; `mpl_canvas.open_figure_window` + a sized `_MplWindow`. **Pure view stage, no §3
+  compute-escape** — every sample is read straight from golden `state.ecg`/`vcg`/`median_12l`/
+  `median_vcg`. Save/Pop-Out inherited from E3's contract. Detail: §9 ledger + code + git.
 
 - **G2 — Summary figure (main report).**
   **Scope:** `summary.py` (= `summary_figure.m`): 7-row layout — median VCG beat +
@@ -611,7 +609,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | F3 | shift fiducials (individual + median) ✅ | F2 | eye + auto |
 | F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) ✅ | F2,D2 | eye |
 | F5 | draggable fiducial lines (mpl events, not pg.InfiniteLine; pop-out editable) ✅ | F1,F2 | eye |
-| G1 | Section-7 viewers (Save-PNG helper landed in E3) | B1,D1 | eye |
+| G1 | Section-7 viewers (12L/XYZ/Median ECG-paper figures + gridlines) ✅ | B1,D1 | eye |
 | G2 | summary figure | D2,F4 | eye + auto |
 | G3 | normal values + polar SVG | D3,C2 | eye |
 | G4 | lead morphology pop-out | D3 | eye + auto |
@@ -632,6 +630,47 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **G1 — DONE (2026-07-19).** Section-7 viewers: **12-Lead ECG** (`view_12lead_ecg.m`),
+  **X,Y,Z VCG** (`view_xyz_ecg.m`), **Median Beats** (`view_median12lead_ecg.m`) + the
+  **Gridlines** dropdown (All/Maj/Min/None). New `plots/ecg_paper.py` — an `EcgPaperCanvas`
+  template-method base (`_layout()` → the base draws paper/grid/traces/labels/aspect) with three
+  concrete canvases; `FigureBar` gained `_grid_flags`/`_open`/`_update_enabled` + a retained
+  `_figure_windows` list; `mpl_canvas` gained `open_figure_window` + a canvas-sized `_MplWindow`
+  (pop-out now routes through it too). **Pure view stage — NO §3 compute-escape** (every sample
+  read verbatim from golden `state.ecg`/`vcg`/`median_12l`/`median_vcg`); Save-.png/Pop-Out
+  inherited from E3. 850 green (+13, `test_ecg_paper.py`). Self-render + human eye-test signed
+  off (renders match the MATLAB ECG-paper look). **Facts to not re-derive:**
+  - **These are NOT the embedded Section-2/4 panels.** `LeadPanel`/`MedianBeats` show
+    autoscaled traces with R-peaks/fiducials; the Section-7 figures are ECG-paper *printouts* —
+    single `axis off` axis, leads stacked at fixed mV offsets, a 1 mV/200 ms calibration pulse
+    per trace, a manual pink/salmon grid, a white paper rect, square `daspect` (200 ms ≡ 0.5 mV),
+    no markers. Different figures → net-new canvases, no reuse of the panels.
+  - **Grid is manual `LineCollection`s, not `ax.grid`** — MATLAB draws individual `line()`s
+    (minor pink `[.937 .667 .667]`, major salmon `[.902 .392 .392]`, both lw 0.8) confined to the
+    paper, and sets `axis off`. Dropdown → `(majorgrid, minorgrid)` gates the two collections.
+    Grid + paper + traces are **theme-invariant** (an ECG printout is white/black in both modes);
+    only the figure surround + labels/title follow the `Palette`.
+  - **Grid snapshot at launch, not live.** `FigureBar._open` reads `grid_combo` when the button is
+    clicked (= MATLAB reading `grid_popup` in the callback) and passes the flags to the canvas;
+    changing the dropdown afterwards does not touch an open window. `_make_twin` copies the flags.
+  - **12-lead clinical reorder is load-bearing** (`view_12lead_ecg.m` renames `fn_ecg{6..8}`):
+    display order is `I,II,III,avR,avL,avF,V1..V6`, **not** the library's `LEAD_ORDER`
+    (`...avR,avF,avL...`). Hardcoded as `_TWELVE_ORDER`.
+  - **Median 4×4 signals + labels are explicit** (not positional), so nothing depends on the
+    MATLAB `ECG12` field order (`I,II,III,avF,avL,avR,...`, which the `fn{...}` label indices
+    rely on). Rows bottom→top: `X,Y,Z,VM` / `V3,V4,V5,V6` / `avL,avR,V1,V2` / `I,II,III,avF`;
+    one Line2D per row (4 beats NaN-separated) → 4 traces but 16 column labels. Dynamic per-row
+    spacers (`|max-min|`), `yceil = Σspacer + 0.6`.
+  - **Label color splits by location** (`_label_color`): the median's column labels sit **on
+    the white paper**, so they're always black (MATLAB draws them with **no** `Color` arg — a
+    theme-foreground white vanished in dark mode, the one eye-test miss); the 12L/XYZ labels
+    sit in the **dark left gutter**, so they follow the theme fg (MATLAB `Color=colors.txtcolor`).
+    The title stays theme-fg (it's in the dark figure margin, not on paper).
+  - **`_mround`** (half-away-from-zero) for the pulse sample counts — `np.round` is banker's and
+    disagrees at the `.5` boundary (e.g. 250 Hz `sq/4 = 12.5`).
+  - **§4 placement deviation** (user-confirmed): the canvases live in `plots/ecg_paper.py`
+    (with every other `MplCanvas` subclass), **not** the §3 `dialogs/` sketch. `dialogs/` is
+    still unbuilt; revisit when G2/G3/H1 land their report windows.
 - **F5 — DONE (2026-07-19).** Draggable fiducial lines in the Selected-Beat Viewer, =
   `draggable.m` + `update_drag_*` (`braveheart_gui.m:1099-1102`). New
   `SelectedBeatViewer.fiducial_dragged` signal + `_on_press`/`_on_motion`/`_on_release`
