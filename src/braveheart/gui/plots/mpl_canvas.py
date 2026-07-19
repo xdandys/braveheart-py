@@ -7,9 +7,10 @@ and paints its background from the active :class:`~braveheart.gui.theme.Palette`
 
 Subclasses build their axes once in ``_build`` and repaint data in ``refresh``;
 both a ``state_changed`` (new data) and a ``theme_changed`` (recolor) trigger a
-``refresh``. The chart-interaction contract (right-click Save/Pop-Out, pan/zoom,
-data cursor) is intentionally *not* here yet — it arrives with the second canvas
-type in D1/G1, once there is something to abstract against.
+``refresh``. The chart-interaction contract's matplotlib half (right-click Save
+as .png / Pop Out via :class:`~braveheart.gui.plots.chart_menu.ChartMenuMixin`)
+lives here now — E3 brought it forward, mirroring how E1 shipped the GL half, so
+every 2D canvas (speed graph, median beats, lead panel) carries it uniformly.
 
 Import order matters: PySide6 is imported before matplotlib so the Agg-Qt backend
 binds the already-loaded Qt (see ``tests/gui/conftest.py`` ``QT_API`` guard).
@@ -17,9 +18,12 @@ binds the already-loaded Qt (see ``tests/gui/conftest.py`` ``QT_API`` guard).
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 import matplotlib as mpl  # isort: skip
 from matplotlib.backends.backend_qtagg import (  # isort: skip
@@ -27,6 +31,8 @@ from matplotlib.backends.backend_qtagg import (  # isort: skip
 )
 from matplotlib.figure import Figure  # isort: skip
 
+from braveheart.gui.plots.chart_menu import ChartMenuMixin
+from braveheart.gui.plots.save_png import render_figure_qimage
 from braveheart.gui.theme import palette_for
 
 # Inward ticks (MATLAB's TickDir='in'): labels sit against the axis line, so traces
@@ -46,18 +52,22 @@ if TYPE_CHECKING:
 _EDGE_COVER_PX = 2
 
 
-class MplCanvas(FigureCanvasQTAgg):
+class MplCanvas(ChartMenuMixin, FigureCanvasQTAgg):
     """A palette-aware matplotlib canvas embedded in a Qt widget.
 
     Note the plot-signifier palette is exposed as :attr:`plot_palette`, *not*
-    ``palette`` — the latter stays ``QWidget.palette()``.
+    ``palette`` — the latter stays ``QWidget.palette()``. ``ChartMenuMixin`` comes
+    first in the MRO so its ``contextMenuEvent`` (right-click Save/Pop-Out) wins.
     """
 
     def __init__(self, controller: Controller) -> None:
         self.controller = controller
         self._figure = Figure()
         self._bg_qcolor = QColor.fromRgbF(*palette_for(controller.state.theme).fig_bg)
-        super().__init__(self._figure)  # type: ignore[no-untyped-call]
+        self._popped: QWidget | None = None
+        # Call the canvas base explicitly: with ChartMenuMixin ahead in the MRO, a bare
+        # super().__init__(figure) type-checks against QWidget.__init__.
+        FigureCanvasQTAgg.__init__(self, self._figure)  # type: ignore[no-untyped-call]
         self._build()
         # Redraw on new data; recolor on theme toggle.
         controller.state_changed.connect(self.refresh)
@@ -88,12 +98,31 @@ class MplCanvas(FigureCanvasQTAgg):
         the thin outer margin with the plot background after the figure draws hides
         it; the margin holds no plot ink, so nothing real is overwritten.
         """
-        super().paintEvent(event)  # type: ignore[no-untyped-call]
+        # Explicit base call: ChartMenuMixin sits ahead of the canvas in the MRO.
+        FigureCanvasQTAgg.paintEvent(self, event)  # type: ignore[no-untyped-call]
         w, h, e = self.width(), self.height(), _EDGE_COVER_PX
         painter = QPainter(self)
         painter.fillRect(w - e, 0, e, h, self._bg_qcolor)
         painter.fillRect(0, h - e, w, e, self._bg_qcolor)
         painter.end()
+
+    # -- the chart-interaction contract ----------------------------------------
+
+    def export_name(self) -> str:
+        """Default PNG stem = the loaded file's stem; subclasses append a suffix."""
+        filename = self.controller.state.filename
+        return Path(filename).stem if filename else "figure"
+
+    def export_image(self) -> QImage | None:
+        """Re-render the figure at 600 DPI for export (see ``save_png.py``)."""
+        image = render_figure_qimage(self._figure)
+        return image if not image.isNull() else None
+
+    def pop_out(self) -> None:
+        """Reopen this exact canvas type in its own resizable window (same menu)."""
+        twin = type(self)(self.controller)
+        self._popped = _MplWindow(twin)
+        self._popped.show()
 
     # -- subclass hooks --------------------------------------------------------
 
@@ -106,6 +135,18 @@ class MplCanvas(FigureCanvasQTAgg):
     def retheme(self) -> None:
         """Recolor for the active theme; a full ``refresh`` is the simplest path."""
         self.refresh()
+
+
+class _MplWindow(QWidget):
+    """A popped-out copy of a 2D canvas (same right-click menu, bigger surface)."""
+
+    def __init__(self, canvas: MplCanvas) -> None:
+        super().__init__(None, Qt.WindowType.Window)
+        self.setWindowTitle(canvas.export_name())
+        self.resize(1000, 600)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(canvas)
 
 
 __all__ = ["MplCanvas"]

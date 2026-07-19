@@ -19,7 +19,10 @@ tests/data/
   regression oracle the port is validated against). The `func_goldens*` per-stage
   I/O vectors (incl. `func_goldens_stage11_abnormal.mat` — the Stage-11 resilience
   branches), `pipeline_example{1..4}.mat` full-pipeline outputs, and
-  `nn_v{1,2}_example1.mat` neural-net vectors.
+  `nn_v{1,2}_example1.mat` neural-net vectors. `speed_trace.mat` (keys `ex1`..`ex4`)
+  is the VCG-Speed compute block (`speed_graph_gui.m:59-81`: `speed_3d`/`accel_3d`
+  + the four `min_max_locs` feature segments) at default blanking, captured on the
+  `pipeline_example{1..4}` median beats for the E3 `metrics/speed.py` escape.
 - **History:** relocated here from `port_feasibility/reference/` (see PLAN.md change
   log). Loaded via `tests/golden.py::load_golden` → `tests/conftest.py` fixtures.
 - **Regenerable** from MATLAB only, never from the Python port; treat as truth.

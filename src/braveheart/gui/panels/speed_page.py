@@ -1,9 +1,10 @@
 """Section 6.5 — the **VCG Speed** page (``tab3`` of the center stack).
 
-A speed-graph plot placeholder, the Blanking-Periods edits, the three loop-speed
-readout boxes (QRS / T / QRST, each Max + @ Time + Median), and the Display
-Graph/Options controls (Graph, dV/dt, Legend). The real dual-axis speed graph
-lands in Phase E3.
+The dual-axis speed graph (:class:`SpeedGraph`), the Blanking-Periods edits, the
+three loop-speed readout boxes (QRS / T / QRST, each Max + @ Time + Median), and the
+Display Graph/Options controls (Graph, dV/dt, Legend). The graph auto-draws on
+Calculate; the Graph/Refresh buttons and the blanking edits re-derive it with the
+current blanking (`Controller.speed_trace`), and dV/dt / Legend toggle its overlays.
 """
 
 from __future__ import annotations
@@ -23,13 +24,12 @@ from PySide6.QtWidgets import (
 
 from braveheart.gui.panels._readout_page import ReadoutPage
 from braveheart.gui.panels._widgets import (
-    PAGE_PLOT_MIN_HEIGHT,
     numeric_edit,
-    plot_placeholder,
     set_bold,
     tiny,
     tiny_title,
 )
+from braveheart.gui.plots import SpeedGraph
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -92,9 +92,10 @@ class SpeedPage(ReadoutPage):
         top.addStretch(1)
         layout.addLayout(top)
 
-        self.plot_area = plot_placeholder(PAGE_PLOT_MIN_HEIGHT)  # real graph in E3
-        layout.addWidget(self.plot_area, stretch=1)
+        self.speed_graph = SpeedGraph(controller)
+        layout.addWidget(self.speed_graph, stretch=1)
 
+        self._connect_controls()
         self.retheme()  # initial paint of the colored labels
 
     # -- Blanking Periods ------------------------------------------------------
@@ -105,8 +106,10 @@ class SpeedPage(ReadoutPage):
         grid.setContentsMargins(6, 2, 6, 4)
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
+        # Defaults match Annoparams.blanking_window_{q,t} (0 / 20 ms), so the graph's
+        # initial blanking bands and the D3 readouts agree.
         self.qon_blank_edit = numeric_edit("0", width=34)
-        self.ton_blank_edit = numeric_edit("0", width=34)
+        self.ton_blank_edit = numeric_edit("20", width=34)
         for r, (caption, edit) in enumerate(
             (
                 ("Qon Blanking Time:", self.qon_blank_edit),
@@ -160,6 +163,43 @@ class SpeedPage(ReadoutPage):
         row.addWidget(self.legend_check)
         row.addStretch(1)
         return tiny_title(set_bold(box))
+
+    # -- wiring ----------------------------------------------------------------
+
+    def _connect_controls(self) -> None:
+        """Feed the blanking edits + toggles into the graph (= speed_graph_gui.m args).
+
+        The Graph/Refresh buttons and the blanking ``editingFinished`` re-pull the two
+        blanking values; dV/dt / Legend toggle the acceleration overlay and legend. All
+        route through :meth:`_apply_options`, which asks the controller for a fresh
+        ``speed_trace`` — no compute happens in the widget.
+        """
+        self.graph_button.clicked.connect(self._apply_options)
+        self.refresh_speed_button.clicked.connect(self._apply_options)
+        self.qon_blank_edit.editingFinished.connect(self._apply_options)
+        self.ton_blank_edit.editingFinished.connect(self._apply_options)
+        self.accel_check.toggled.connect(self._apply_options)
+        self.legend_check.toggled.connect(self._apply_options)
+
+    def _apply_options(self) -> None:
+        self.speed_graph.set_options(
+            self._blank_ms(self.qon_blank_edit.text()),
+            self._blank_ms(self.ton_blank_edit.text()),
+            accel=self.accel_check.isChecked(),
+            legend=self.legend_check.isChecked(),
+        )
+
+    @staticmethod
+    def _blank_ms(text: str) -> float:
+        """A blanking textbox as ms; a blank/garbage entry means 0 (MATLAB str2num)."""
+        try:
+            return float(text)
+        except ValueError:
+            return 0.0
+
+    def retheme(self) -> None:
+        super().retheme()
+        self.speed_graph.retheme()
 
 
 __all__ = ["SpeedPage", "LOOP_SPEED_BOXES"]

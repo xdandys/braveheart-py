@@ -17,6 +17,7 @@ from braveheart.metrics.normal_vals import (
 )
 from braveheart.metrics.quality import Quality
 from braveheart.metrics.qualparams import Qualparams
+from braveheart.metrics.speed import VcgSpeed, vcg_speed
 from braveheart.metrics.vcg_calc import VCGCalc, tpeak_loc
 from braveheart.metrics.vcg_morphology import (
     PlaneSVDResult,
@@ -43,6 +44,7 @@ __all__ = [
     "Quality",
     "VCGCalc",
     "VCGMorphology",
+    "VcgSpeed",
     "derived_intervals",
     "geh_calculations",
     "module_output",
@@ -55,4 +57,5 @@ __all__ = [
     "tcrt_width_est",
     "tpeak_loc",
     "twave_values",
+    "vcg_speed",
 ]

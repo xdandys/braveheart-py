@@ -30,7 +30,9 @@ from braveheart.metrics import (
     NormalVals,
     Qualparams,
     VCGCalc,
+    VcgSpeed,
     module_output,
+    vcg_speed,
 )
 from braveheart.pipeline import BatchOutput, batch_calc
 
@@ -410,6 +412,42 @@ class Controller(QObject):
         )
         state.normal_vals = nml
         state.abnormal_vals = AbnormalVals.from_vals(geh, nml)
+
+    def speed_trace(self, blank_q_ms: float, blank_t_ms: float) -> VcgSpeed | None:
+        """Median-loop speed/accel curves for the VCG-Speed graph (E3, ``speed.py``).
+
+        Returns ``None`` until Calculate has produced a median beat. Recomputes on
+        demand so editing the blanking textboxes re-derives the bands and feature
+        segments without a full ``batch_calc`` — exactly as ``speed_graph_gui.m``
+        re-reads the textboxes each call. The sole library caller for the speed graph
+        (the "no computation in ``gui/``" rule): the widget only supplies the two
+        blanking values and draws the result.
+
+        ``medianbeat`` fiducials are 0-based (:class:`Beats`); ``vcg_speed`` wants the
+        1-based samples ``speed_graph_gui.m`` uses, so ``Q``/``S``/``Tend`` lift +1.
+        """
+        median_vcg = self._state.median_vcg
+        medianbeat = self._state.medianbeat
+        if median_vcg is None or medianbeat is None:
+            return None
+        fids = []
+        for name in ("Q", "S", "Tend"):
+            arr = np.asarray(getattr(medianbeat, name), dtype=float).ravel()
+            if arr.size == 0 or np.isnan(arr[0]):
+                return None
+            fids.append(int(arr[0]) + 1)  # 0-based Beats -> 1-based vcg_speed
+        q, s, tend = fids
+        return vcg_speed(
+            median_vcg.X,
+            median_vcg.Y,
+            median_vcg.Z,
+            median_vcg.sample_time(),
+            q,
+            s,
+            tend,
+            blank_q_ms,
+            blank_t_ms,
+        )
 
     def calculate(self) -> None:
         """Run the full analysis on the loaded ECG — MATLAB ``calculate_Callback``.

@@ -18,6 +18,7 @@ from braveheart.gui.plots.gl_support import gl_available
 from braveheart.gui.plots.lead_panel import LeadPanel
 from braveheart.gui.plots.median_beats import MedianBeats
 from braveheart.gui.plots.mpl_canvas import MplCanvas
+from braveheart.gui.plots.speed_graph import SpeedGraph
 from braveheart.gui.plots.vcg_loop_gl import FullVcgWindow, VcgLoopView
 from braveheart.gui.plots.vcg_scene import LoopScene, build_loop_scene
 
@@ -27,6 +28,7 @@ __all__ = [
     "LoopScene",
     "MedianBeats",
     "MplCanvas",
+    "SpeedGraph",
     "VcgLoopView",
     "build_loop_scene",
     "gl_available",

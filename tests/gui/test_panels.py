@@ -458,8 +458,10 @@ def test_vcg_page_controls(qapp: object) -> None:
 
 def test_speed_page_controls(qapp: object) -> None:
     page = SpeedPage(Controller())
+    # Blanking defaults mirror Annoparams.blanking_window_{q,t} (0 / 20 ms), so the
+    # graph's initial bands agree with the D3 readouts (E3).
     assert page.qon_blank_edit.text() == "0"
-    assert page.ton_blank_edit.text() == "0"
+    assert page.ton_blank_edit.text() == "20"
     assert page.refresh_speed_button.text() == "Refresh"
     assert page.graph_button.text() == "Graph"
     assert page.accel_check.text() == "dV/dt"

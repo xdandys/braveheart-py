@@ -4,18 +4,23 @@ The backend-neutral sink behind the chart-interaction contract (``PORTING-GUI.md
 which replaces every explicit Save button in the MATLAB GUI with a right-click menu
 item.
 
-Only the GL half exists so far, because the 3D VCG loop (E1) is the first chart to carry
-the contract. **G1 owes the matplotlib half**: fill in :func:`save_figure_png` and mix
-:class:`~braveheart.gui.plots.chart_menu.ChartMenuMixin` into ``MplCanvas``, and every
-2D canvas inherits the same menu.
+Two backends feed it. The GL views (E1) grab their on-screen framebuffer 1:1 and hand
+the resulting :class:`QImage` to :func:`save_qimage_png`. The matplotlib canvases (E3)
+re-render their :class:`~matplotlib.figure.Figure` off-screen at 600 DPI — genuinely
+more pixels, not just DPI metadata — via :func:`render_figure_qimage` /
+:func:`save_figure_png`. Both are WYSIWYG in the active theme (the MATLAB light→white
+print swap is not reproduced, matching the GL half).
 """
 
 from __future__ import annotations
 
+import io
 from typing import TYPE_CHECKING
 
+from PySide6.QtGui import QImage
+
 if TYPE_CHECKING:
-    from PySide6.QtGui import QImage
+    from matplotlib.figure import Figure
 
 #: MATLAB exports its figures at 600 DPI; the contract keeps that.
 SAVE_DPI = 600
@@ -38,4 +43,30 @@ def save_qimage_png(image: QImage, path: str) -> bool:
     return bool(image.save(path, "PNG"))  # type: ignore[call-overload]  # see above
 
 
-__all__ = ["SAVE_DPI", "save_qimage_png"]
+def render_figure_qimage(figure: Figure) -> QImage:
+    """Render a matplotlib figure to a 600-DPI :class:`QImage` off-screen.
+
+    ``savefig`` spins up its own Agg canvas, so this re-renders at print resolution
+    without disturbing the figure's live on-screen canvas or its DPI. The figure's
+    own face/edge colours are kept (WYSIWYG in the active theme).
+    """
+    buf = io.BytesIO()
+    figure.savefig(
+        buf,
+        format="png",
+        dpi=SAVE_DPI,
+        facecolor=figure.get_facecolor(),
+        edgecolor=figure.get_edgecolor(),
+    )
+    image = QImage()
+    image.loadFromData(buf.getvalue())  # format inferred from the PNG header
+    return image
+
+
+def save_figure_png(figure: Figure, path: str) -> bool:
+    """Render a figure at 600 DPI and write it to ``path``. True on success."""
+    image = render_figure_qimage(figure)
+    return not image.isNull() and save_qimage_png(image, path)
+
+
+__all__ = ["SAVE_DPI", "render_figure_qimage", "save_figure_png", "save_qimage_png"]
