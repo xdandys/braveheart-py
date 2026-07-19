@@ -54,10 +54,10 @@ if TYPE_CHECKING:
 #: Shown in place of the 3D canvas when OpenGL is unavailable.
 _NO_GL_MESSAGE = "3D view unavailable — OpenGL could not be initialized."
 
-#: Slack around the fitted bounding sphere — room for the axis names outside the box.
-_CAMERA_MARGIN = 1.25
-#: Oversampling for the right-click PNG export (a ~600-DPI equivalent of the view).
-_EXPORT_SCALE = 4
+#: Slack around the fitted bounding sphere. The sphere is the box's *diagonal*, so it
+#: already fits the box at any rotation; the names now live inside the box, so only a
+#: hair of slack is needed and the loop can sit larger in the viewport.
+_CAMERA_MARGIN = 0.8
 #: The face dot's size as a fraction of the edge dot behind it — this makes the rim.
 _MARKER_FACE_FRACTION = 0.65
 
@@ -191,7 +191,9 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._scene_items.append(item)
 
     def _add_polyline(self, line: Polyline) -> None:
-        from pyqtgraph.opengl import GLLinePlotItem, GLScatterPlotItem
+        from pyqtgraph.opengl import GLLinePlotItem
+
+        from braveheart.gui.plots.gl_scatter import RingScatterPlotItem
 
         points = np.ascontiguousarray(line.points, dtype=np.float32)
         color = (*line.color, 1.0)
@@ -207,8 +209,10 @@ class VcgLoopView(ChartMenuMixin, QWidget):
                 glOptions="translucent",
             )
         )
+        # Open rings (MATLAB's `MarkerFaceColor 'none'`), not filled dots — see
+        # `gl_scatter.RingScatterPlotItem`. The loop line shows through their centers.
         self._add(
-            GLScatterPlotItem(
+            RingScatterPlotItem(
                 pos=points,
                 color=color,
                 size=line.marker_size,
@@ -305,22 +309,21 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         return f"{stem}_vcg_loop"
 
     def export_image(self) -> QImage | None:
-        """Oversample the GL scene: the PNG must not be merely the on-screen pixels.
+        """Grab the on-screen framebuffer 1:1 — exactly what the view shows.
 
-        ``renderToArray`` re-renders the scene tile by tile at an arbitrary size, so the
-        export is resolution-independent rather than a blown-up screen grab. It hands
-        back ``(h, w, 4)`` BGRA bytes, already y-flipped — which is byte-for-byte what
-        ``Format_ARGB32`` expects on a little-endian machine.
+        A WYSIWYG capture, not an oversample: ``grabFramebuffer`` reads back the
+        widget's own render, so the loop, rings, axes box and the ``QPainter``-drawn
+        labels all come through at the size they appear (× the display's device-pixel
+        ratio). This sidesteps ``renderToArray`` entirely, which cannot render
+        :class:`GLTextItem` — that item paints through a ``QPainter`` that leaves the GL
+        context not-current, so every GL item drawn after it is silently dropped. For a
+        higher-resolution PNG, pop the view out (right-click → Pop Out) and enlarge the
+        window before saving.
         """
         if self._gl is None:
             return None
-        from PySide6.QtGui import QImage as _QImage
-
-        width = max(self._gl.width(), 1) * _EXPORT_SCALE
-        height = max(self._gl.height(), 1) * _EXPORT_SCALE
-        pixels = np.ascontiguousarray(self._gl.renderToArray((width, height)))
-        image = _QImage(pixels.data, width, height, _QImage.Format.Format_ARGB32)
-        return image.copy()  # detach from the numpy buffer before it is freed
+        image = self._gl.grabFramebuffer()
+        return image if not image.isNull() else None
 
     def pop_out(self) -> None:
         """Reopen the loop in its own resizable window (same menu, bigger canvas)."""

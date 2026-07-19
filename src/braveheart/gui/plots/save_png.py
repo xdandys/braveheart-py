@@ -27,11 +27,15 @@ def save_qimage_png(image: QImage, path: str) -> bool:
     """Write an already-rendered image, tagging it 600 DPI. True on success.
 
     The caller is responsible for rendering *large* — DPI metadata alone does not add
-    pixels. The GL views oversample via ``renderToArray`` before handing the image here.
+    pixels. The GL views capture the on-screen framebuffer 1:1 (WYSIWYG), so a bigger
+    PNG comes from popping the figure out and enlarging its window before saving.
     """
     image.setDotsPerMeterX(_DOTS_PER_METRE)
     image.setDotsPerMeterY(_DOTS_PER_METRE)
-    return bool(image.save(path, b"PNG"))
+    # Format as a `str`, not `bytes`: despite QImage.save's signature advertising
+    # `bytes | bytearray | memoryview | None`, this PySide6 build raises ValueError on a
+    # bytes literal and only accepts str (or None, which infers from the .png suffix).
+    return bool(image.save(path, "PNG"))  # type: ignore[call-overload]  # see above
 
 
 __all__ = ["SAVE_DPI", "save_qimage_png"]

@@ -26,7 +26,15 @@ from typing import TYPE_CHECKING
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 from pyqtgraph.opengl import GLLinePlotItem, GLTextItem
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont
+
+#: Center every label on its 3D anchor point. GLTextItem defaults to
+#: AlignLeft|AlignBottom, which grows the text up-and-right from `pos` — so an identical
+#: world-space nudge reads as "close to the axis" when it pushes the label toward the
+#: text's growth direction and "far" when it pushes it away. Centering makes clearance
+#: symmetric and direction-independent.
+_CENTER = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
 
 if TYPE_CHECKING:
     import numpy.typing as npt
@@ -35,18 +43,25 @@ if TYPE_CHECKING:
     from braveheart.gui.theme import RGB
 
 #: Target number of tick intervals per axis.
-_TICK_BINS = 5
+_TICK_BINS = 7
 #: Grid-line opacity on the back-walls — present but never competing with the loop.
 _GRID_ALPHA = 0.25
 #: Ruler opacity: the axes through the origin read as solid chrome.
 _RULER_ALPHA = 0.9
+#: Line widths, in px: the origin rulers a touch heavier than the faint grid.
+_GRID_WIDTH = 1.0
+_RULER_WIDTH = 1.6
 #: Tick label / axis name point sizes (MATLAB uses bold 14 for the names).
-_TICK_FONT_PT = 8
+_TICK_FONT_PT = 9
 _NAME_FONT_PT = 12
 #: Tick labels are nudged off their ruler by this fraction of the axis extent.
-_LABEL_OFFSET = 0.04
-#: Axis names sit this far past the positive end of their ruler.
-_NAME_OFFSET = 0.08
+_LABEL_OFFSET = 0.03
+#: Axis names sit near the positive end of their ruler, nudged off the axis line by this
+#: fraction of the extent (positively, so they clear the negatively-nudged tick labels).
+_NAME_OFFSET = 0.03
+#: ...and pulled this far *inside* the box from the positive end, so they read as part
+#: of the chart rather than floating at its very edge.
+_NAME_INSET = 0.05
 
 _AXIS_NAMES = ("X", "Y", "Z")
 
@@ -121,7 +136,11 @@ class GLAxesBox:
             for _ in range(3)
         ]
         self._names = [
-            GLTextItem(text=name, font=QFont("", _NAME_FONT_PT, QFont.Weight.Bold))
+            GLTextItem(
+                text=name,
+                font=QFont("", _NAME_FONT_PT, QFont.Weight.Bold),
+                alignment=_CENTER,
+            )
             for name in _AXIS_NAMES
         ]
         self._tick_labels: list[GLTextItem] = []
@@ -181,7 +200,9 @@ class GLAxesBox:
             for value, position in zip(tick_mv[axis], self._ticks[axis], strict=True):
                 if abs(value) < 1e-12:
                     continue  # the origin label would sit right on the rulers' crossing
-                item = GLTextItem(text=f"{value:g}", color=qcolor, font=font)
+                item = GLTextItem(
+                    text=f"{value:g}", color=qcolor, font=font, alignment=_CENTER
+                )
                 item.setData(pos=self._label_position(axis, float(position)))
                 self._view.addItem(item)
                 self._tick_labels.append(item)
@@ -202,9 +223,9 @@ class GLAxesBox:
         grid = (*color, _GRID_ALPHA)
         ruler = (*color, _RULER_ALPHA)
         for wall in self._walls:
-            wall.setData(color=grid, width=1.0)
+            wall.setData(color=grid, width=_GRID_WIDTH)
         for item in self._rulers:
-            item.setData(color=ruler, width=1.0)
+            item.setData(color=ruler, width=_RULER_WIDTH)
         qcolor = QColor.fromRgbF(*color)
         for name in self._names:
             name.setData(color=qcolor)
@@ -242,8 +263,11 @@ class GLAxesBox:
             end = np.zeros(3)
             start[axis], end[axis] = self._lo[axis], self._hi[axis]
             item.setData(pos=np.vstack((start, end)))
-            tip = np.zeros(3)
-            tip[axis] = self._hi[axis] + _NAME_OFFSET * extent
+            # Sit the name a little inside the positive box edge (not past it, not at
+            # it) and push it off the axis line along the other two axes so it clears
+            # the ruler; positive, to stay clear of the negatively-nudged ticks.
+            tip = np.full(3, _NAME_OFFSET * extent)
+            tip[axis] = self._hi[axis] - _NAME_INSET * extent
             name.setData(pos=tip)
 
     def clear(self) -> None:

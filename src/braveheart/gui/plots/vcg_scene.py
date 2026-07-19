@@ -40,10 +40,12 @@ if TYPE_CHECKING:
     from braveheart.core.vcg import VCG
     from braveheart.gui.theme import RGB, Palette
 
-#: Width of a loop's connecting polyline (MATLAB ``plot3(..., 'LineWidth', 2)``).
-LOOP_WIDTH = 2.0
+#: Width of a loop's connecting polyline (MATLAB ``plot3(..., 'LineWidth', 2)``, drawn
+#: a touch heavier here so it reads clearly against the denser grid).
+LOOP_WIDTH = 3.0
 #: Loop sample markers, in pixels (MATLAB ``scatter3(..., 20, ...)`` is an *area*).
-LOOP_MARKER_SIZE = 6.0
+#: Drawn as open rings (``gl_scatter``), so a bigger diameter reads clearly, not filled.
+LOOP_MARKER_SIZE = 8.5
 #: The QRS-End / Origin dots, in pixels (MATLAB area 60 — three times the loop's).
 DOT_SIZE = 12.0
 

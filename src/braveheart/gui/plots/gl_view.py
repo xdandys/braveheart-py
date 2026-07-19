@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from pyqtgraph.opengl import GLViewWidget
 from PySide6.QtCore import QTimer, Signal
-from PySide6.QtGui import QQuaternion, QVector3D
+from PySide6.QtGui import QMatrix4x4, QQuaternion, QVector3D
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QWheelEvent
@@ -49,6 +49,43 @@ class CameraGLView(GLViewWidget):  # type: ignore[misc]
         self._coalesce.setSingleShot(True)
         self._coalesce.setInterval(_COALESCE_MS)
         self._coalesce.timeout.connect(self.camera_changed)
+
+    # -- projection ------------------------------------------------------------------
+
+    def projectionMatrix(self, region: Any, viewport: Any) -> QMatrix4x4:  # noqa: N802
+        """An **orthographic** projection, not pyqtgraph's default perspective frustum.
+
+        MATLAB's 3D axes default to ``Projection='orthographic'`` (parallel
+        projection): no foreshortening, so a plane-aligned view (the Frontal /
+        Transverse / L-Sagital presets) renders a perfectly flat 2D grid — which is
+        exactly the look the loop is being matched against. pyqtgraph's stock
+        ``projectionMatrix`` builds a perspective ``frustum``, giving the box a
+        vanishing-point skew that reads wrong at those views.
+
+        The half-extent ``r`` is the perspective camera's view half-width *at the
+        scene center* (``distance * tan(fov/2)``), so the loop keeps the same
+        on-screen size and wheel-zoom — which scales ``fov``/``distance`` — still
+        zooms exactly as before. The ``region``-vs-``viewport`` tiling math is kept
+        verbatim so hi-res PNG export (which paints the scene in sub-tiles) stays
+        correct.
+        """
+        x0, y0, w, h = viewport
+        dist = self.opts["distance"]
+        fov = self.opts["fov"]
+        near_clip = dist * 0.001
+        far_clip = dist * 1000.0
+
+        r = dist * math.tan(0.5 * math.radians(fov))
+        t = r * h / w
+
+        left = r * ((region[0] - x0) * (2.0 / w) - 1)
+        right = r * ((region[0] + region[2] - x0) * (2.0 / w) - 1)
+        bottom = t * ((region[1] - y0) * (2.0 / h) - 1)
+        top = t * ((region[1] + region[3] - y0) * (2.0 / h) - 1)
+
+        tr = QMatrix4x4()
+        tr.ortho(left, right, bottom, top, near_clip, far_clip)
+        return tr
 
     # -- every pyqtgraph path that moves the camera ---------------------------------
 
