@@ -18,6 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 from PySide6.QtCore import QObject, Signal
 
 from braveheart.core import ECG12, VCG, Annoparams, Beats
@@ -561,6 +562,121 @@ class Controller(QObject):
             return
         self._store_results(removed, removed.beats_final, aps, qps, flags)
         self.state_changed.emit()
+
+    # -- manual beat editing (F2) ----------------------------------------------
+
+    def _recompute_ovrbeats(self, beats: Beats, *, reflag: bool) -> None:
+        """Recompute every metric off a manually-edited beat set and emit once.
+
+        Ports the shared tail of the delete/add/update button wrappers
+        (``braveheart_gui.m:1250-1475``) and ``import_fidpts_button_Callback``: run
+        ``batch_calc`` with the edited ``beats`` as ``ovrbeats`` (so it re-derives the
+        median beat + every module off exactly these beats, skipping auto detection)
+        and with removal forced off — MATLAB's loop prevention (``:1274-1276``), so the
+        internal ``batch_calc`` cannot delete again.
+
+        ``reflag`` re-runs ``find_outliers``/``find_pvcs`` on the result so the beat
+        list's ``**``/``#`` column and the rhythm-strip glyphs track the edit (the
+        Section-8 edit buttons, = the inner ``*_beat_GUI.m`` re-flag). Import passes
+        ``reflag=False``: ``import_fidpts`` sets the beats verbatim and never flags.
+        """
+        state = self._state
+        assert state.ecg_raw is not None  # noqa: S101 - callers guard (beats ⇒ loaded)
+        aps = self._widget_aps()
+        qps = Qualparams()
+        flags = state.module_flags or ModuleFlags()
+        calc_aps = dataclasses.replace(aps, pvc_removal=0, outlier_removal=0)
+        batchout = batch_calc(state.ecg_raw, calc_aps, qps, ovrbeats=beats)
+        final = batchout.beats_final
+        if reflag:
+            final = final.find_outliers(batchout.filtered_vcg, aps).find_pvcs(
+                batchout.filtered_vcg, aps
+            )
+        self._store_results(batchout, final, aps, qps, flags)
+        self.state_changed.emit()
+
+    def delete_beat(self) -> None:
+        """Delete the selected beat and recompute — MATLAB ``remove_selectbeat_button``.
+
+        A no-op (no signal) with no beats or only one left: MATLAB's
+        ``if length(handles.beats.Q) > 1`` guard (``braveheart_gui.m:1251``) keeps at
+        least one beat, and ``Beats.delete`` would refuse to empty the set anyway. The
+        removed R-peak is logged into ``QRS_rem_manual`` (the default flag), which the
+        summary figure (G2) later reads.
+
+        Reproduces the stale-selection guard: after the delete the previously-selected
+        index may point past the shorter list, so it is clamped into range (MATLAB's
+        ``active_beat_number`` reset, ``remove_outliers_GUI.m:70``).
+        """
+        state = self._state
+        beats = state.beats
+        if beats is None or beats.length() <= 1:
+            return
+        sel = max(0, min(state.selection or 0, beats.length() - 1))
+        edited = beats.delete(sel)
+        state.selection = min(sel, edited.length() - 1)
+        self._recompute_ovrbeats(edited, reflag=True)
+
+    def add_beat(self, newbeat: npt.ArrayLike) -> None:
+        """Append a beat ``[Q QRS S Tend]`` (0-based) and recompute — ``add_beat_GUI``.
+
+        ``newbeat`` is the four 0-based fiducial samples the view parsed from the
+        Beat-Selection textbox. ``Beats.add`` appends it at the end (T-peak 0) **without
+        sorting** — MATLAB does the same (``Beats.m:306``), so a beat entered out of
+        temporal order stays last in the list. A no-op with no beats (the button is
+        meaningless before Calculate). The selection is left where it was (MATLAB keeps
+        ``active_beat_number``).
+        """
+        beats = self._state.beats
+        if beats is None:
+            return
+        self._recompute_ovrbeats(beats.add(newbeat), reflag=True)
+
+    def update_beat(self, newbeat: npt.ArrayLike) -> None:
+        """Overwrite the selected beat's ``[Q QRS S Tend]`` — ``update_select_beat``.
+
+        ``newbeat`` is the four 0-based fiducials from the textbox; ``Beats.change``
+        writes them into the selected beat, leaving its T-peak untouched. A no-op with
+        no beats or no selection.
+        """
+        state = self._state
+        beats = state.beats
+        if beats is None or state.selection is None:
+            return
+        self._recompute_ovrbeats(beats.change(state.selection, newbeat), reflag=True)
+
+    def read_anno(self, path: str) -> tuple[Annoparams, Beats | None]:
+        """Parse an ``.anno`` sidecar → ``(aps, beats)`` — the Import file half.
+
+        Wraps ``Annoparams.from_file`` (the only library call, kept out of the widgets)
+        and forces ``outlier_removal = pvc_removal = 0`` on the returned params: the
+        beats are a manual annotation, so auto removal is disabled
+        (``braveheart_gui.m:2640-2643``). The caller pushes ``aps`` onto the widgets and
+        then hands ``beats`` to :meth:`set_manual_beats`.
+        """
+        aps, beats = Annoparams.from_file(path)
+        aps.outlier_removal = 0
+        aps.pvc_removal = 0
+        return aps, beats
+
+    def set_manual_beats(self, beats: Beats | None) -> None:
+        """Adopt imported beats and recompute — the Import recompute half.
+
+        Ports the tail of ``import_fidpts_button_Callback``: with beats present, run the
+        same ``ovrbeats`` recompute as an Add (but ``reflag=False`` — import does not
+        flag). With no beats (a params-only ``.anno``) or nothing loaded, drop the stale
+        results and emit, matching MATLAB's clear-then-return.
+
+        Must be called *after* the file's params are pushed onto the widgets: the
+        recompute reads them back through the C1 ``_widget_aps`` provider, exactly as
+        MATLAB's ``push_guiparams`` precedes the ``batch_calc``.
+        """
+        state = self._state
+        if beats is None or state.ecg_raw is None:
+            self._clear_results()
+            self.state_changed.emit()
+            return
+        self._recompute_ovrbeats(beats, reflag=False)
 
 
 __all__ = ["Controller"]

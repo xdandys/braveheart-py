@@ -19,9 +19,11 @@ from __future__ import annotations
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -125,6 +127,10 @@ class MainWindow(QMainWindow):
         # panels, so they are wired here rather than inside a single panel).
         self.annotation_panel.preset_combo.activated.connect(self._apply_preset)
         self.annotation_panel.reset_button.clicked.connect(self._on_reset)
+        # F2 Import (.anno): spans Section 3 (Import button + All-Auto) and Section 9
+        # (Auto boxes, pushed via from_annoparams), so it is wired here like the other
+        # cross-panel handlers rather than inside a single panel.
+        self.annotation_panel.import_button.clicked.connect(self._on_import)
         # Demographics auto-fill: push the file's age/sex/race onto the Utilities page.
         # On `file_loaded`, NOT `state_changed` — these are user-editable inputs, and
         # Calculate/removal also emit state_changed, which would overwrite whatever the
@@ -249,6 +255,35 @@ class MainWindow(QMainWindow):
         self.annotation_panel.refresh_autowidth_enable()
         # activated (not currentIndexChanged) → this does not re-apply a preset.
         self.annotation_panel.preset_combo.setCurrentIndex(0)
+
+    def _on_import(self) -> None:
+        """Import an ``.anno`` sidecar — MATLAB ``import_fidpts_button_Callback``.
+
+        Parse the file (``read_anno`` forces the removal flags off), push its params
+        onto the Section-1/3/9 widgets, uncheck All-Auto, then adopt any beats it
+        carries. The push must precede ``set_manual_beats`` — the recompute reads the
+        params back through the C1 provider, so the widgets have to hold the file's
+        values first (MATLAB's ``push_guiparams`` precedes its ``batch_calc``).
+        ``from_annoparams`` already unchecks the Section-9 Auto boxes (the pushed
+        ``outlier_removal``/``pvc_removal`` are 0); All-Auto is a UI meta-control with
+        no ``Annoparams`` field, so it is unchecked explicitly (``:2644``).
+        """
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Annotations", "", "Annotation files (*.anno);;All files (*)"
+        )
+        if not path:  # user cancelled
+            return
+        try:
+            aps, beats = self.controller.read_anno(path)
+            params.from_annoparams(
+                aps, self.load_panel, self.annotation_panel, self.removal_panel
+            )
+            self.annotation_panel.all_auto_check.setChecked(False)
+            self.controller.set_manual_beats(beats)
+        except Exception as exc:  # noqa: BLE001 (parse/format/OS errors → dialog)
+            QMessageBox.critical(
+                self, "Import failed", f"Could not import annotations:\n{exc}"
+            )
 
     def _refresh_demographics(self) -> None:
         """Auto-fill the Utilities-page demographics from the loaded file (C2)."""

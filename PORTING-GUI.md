@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), and F1 are complete.**
+> **Phases A, B, C, D, all of Phase E (E1–E4), and F1–F2 are complete.**
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. Live work resumes at **F2** (delete/add/update beat + Import(.anno)).
+> repeated here. Live work resumes at **F3** (shift fiducials — individual + median).
 
 ---
 
@@ -478,21 +478,8 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
   rhythm + median panels. New `Controller.selection_changed` + `select_beat`. Detail:
   code + comments + git + the §9 log.
 
-- **F2 — Delete / Add / Update beat (textbox) + recompute.**
-  **Scope:** Delete (`Beats.delete`), Add (`Beats.add` from the 4-number textbox),
-  Update (`Beats.change`); each → `find_outliers`/`find_pvcs` → full
-  `batch_calc(ovrbeats=beats)` + `module_output` → redraw (= `delete_beat_GUI.m`,
-  `add_beat_GUI.m`, `update_select_beat_GUI.m` + their wrappers). Reproduce the
-  stale-selection guard after batch delete. **Also: Import (.anno)** — the Section-3
-  `import_button` (= `import_fidpts_button_Callback`): file dialog → `Annoparams.from_file`
-  (returns aps + optional beats) → `from_annoparams` push; if the file carries beats,
-  `batch_calc(ovrbeats=beats)` + `module_output` (the same path as Add), else params-only.
-  Disable outlier/PVC removal + uncheck All-Auto (`braveheart_gui.m:2644-2647`). Lands here
-  because it reuses this stage's `ovrbeats` machinery.
-  **Builds on:** F1, D1.
-  **Eye-test:** delete removes a beat and metrics update; add/update via textbox
-  insert/replace and re-sort; deleting the last beat doesn't crash. **Auto:**
-  post-edit metrics equal the CLI with the same manual `.anno`.
+- **F2 ✅ DONE (2026-07-19)** — Delete / Add / Update beat (textbox) + Import(.anno) +
+  recompute. Detail: code + comments + git + the §9 ledger. **Builds on:** F1, D1.
 
 - **F3 — Shift fiducials (buttons; individual + median).**
   **Scope:** ±1 nudges + Qon/Rpk/Qoff/Toff shift-by-N (= `shift_annotations_GUI.m`
@@ -641,7 +628,7 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 | E3 | speed graph (+ chart contract's matplotlib half) ✅ | D1 | eye + auto |
 | E4 | VCG morphology plane ✅ | E1 | eye + auto |
 | F1 | selection + selected-beat viewer (read-only) ✅ | D2 | eye |
-| F2 | delete/add/update beat + Import(.anno) + recompute | F1,D1 | eye + auto |
+| F2 | delete/add/update beat + Import(.anno) + recompute ✅ | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) | F2 | eye + auto |
 | F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) | F2,D2 | eye |
 | F5 | draggable fiducial lines | F1,F2 | eye |
@@ -666,6 +653,20 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **F2 — DONE (2026-07-19).** Delete / Add / Update beat + Import(.anno) + recompute, = the
+  `remove/add/update_selectbeat` wrappers + `import_fidpts_button_Callback`. New `Controller`
+  `delete_beat`/`add_beat`/`update_beat`/`read_anno`/`set_manual_beats`, all through one
+  `_recompute_ovrbeats(beats, *, reflag)` = `calculate()` minus the auto-removal loop. 816
+  passed +1 skipped (+11, `test_beat_edit.py`). **Facts to not re-derive:**
+  - **Add appends *unsorted*** (MATLAB `Beats.m:306`); the eye-test's "re-sort" was wrong.
+  - **Edits reflag, Import does not** — the buttons re-run `find_outliers`/`find_pvcs` so
+    `**`/`#` track the edit; `import_fidpts` sets beats verbatim (`reflag=False`).
+  - **Import pushes params to the widgets *before* recompute** — `_recompute_ovrbeats` reads
+    them back via the C1 `_widget_aps` provider; `from_annoparams` unchecks the Section-9 Auto
+    boxes (pushed removals = 0), All-Auto (no `Annoparams` field) unchecked explicitly.
+  - **Delete** clamps `state.selection` and no-ops at one beat (`length(...Q) > 1` gate).
+  - **`beat_stats` RR% divide** is `np.errstate`-guarded: coincident R-peaks (a beat re-added
+    onto its own `QRS_rem_*` marker) give a zero RR → Inf, matching MATLAB; only numpy warned.
 - **F1 — DONE (2026-07-19).** Selection + Selected-Beat Viewer (read-only), = the read path of
   `activebeats_list_Callback`. New `Controller.selection_changed` + `select_beat(index)`; new
   `plots/selected_beat.py` `SelectedBeatViewer` (VM windowed to `[Qon-50, Toff+50]`, 4 colored

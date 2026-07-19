@@ -99,16 +99,20 @@ class HRVCalc:
         rr_n = rr_n_samp * sample_time if rr_n_samp.size else empty
 
         if rr.size > 1:
-            rr_pct = np.zeros(rr.size)
-            rr_pct[1:] = 100.0 * (rr[1:] - rr[:-1]) / rr[:-1]
-            rr_pct = _round3(rr_pct)
+            # A zero RR interval (two R-peaks on the same sample — e.g. a beat added
+            # back onto its own QRS_rem_* removal marker) gives Inf here. That matches
+            # MATLAB exactly; only numpy is loud about it, so silence the divide.
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rr_pct = np.zeros(rr.size)
+                rr_pct[1:] = 100.0 * (rr[1:] - rr[:-1]) / rr[:-1]
+                rr_pct = _round3(rr_pct)
 
-            if rr_n.size > 1:
-                rr_pct_n = np.zeros(rr_n.size)
-                rr_pct_n[1:] = 100.0 * (rr_n[1:] - rr_n[:-1]) / rr_n[:-1]
-                rr_pct_n = _round3(rr_pct_n)
-            else:
-                rr_pct_n = empty
+                if rr_n.size > 1:
+                    rr_pct_n = np.zeros(rr_n.size)
+                    rr_pct_n[1:] = 100.0 * (rr_n[1:] - rr_n[:-1]) / rr_n[:-1]
+                    rr_pct_n = _round3(rr_pct_n)
+                else:
+                    rr_pct_n = empty
 
             rr_sd_n = np.concatenate([[0.0], np.diff(rr_n)]) if rr_n.size > 1 else empty
             rr_sd = np.concatenate([[0.0], np.diff(rr)])

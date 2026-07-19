@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -155,6 +157,13 @@ class BeatEditor(QGroupBox):
         self.next_button.clicked.connect(lambda: self._step(1))
         controller.selection_changed.connect(self._on_selection_changed)
 
+        # F2 beat editing (= remove/add/update_selectbeat button callbacks). Each
+        # mutates the beat set through the controller, which recomputes and re-emits
+        # state_changed — refresh_beats then re-fills list/textbox/selection (F1 path).
+        self.remove_beat_button.clicked.connect(controller.delete_beat)
+        self.add_beat_button.clicked.connect(self._on_add_beat)
+        self.update_beat_button.clicked.connect(self._on_update_beat)
+
     # -- annotated-beat list ---------------------------------------------------
 
     def _build_beat_list(self) -> QWidget:
@@ -241,6 +250,42 @@ class BeatEditor(QGroupBox):
             return
         row = beats.beatmatrix()[sel]
         self.beat_selection_edit.setText(" ".join(_sample(value) for value in row))
+
+    # -- beat editing (F2 = add/update button callbacks) -----------------------
+
+    def _parse_selection_textbox(self) -> np.ndarray | None:
+        """The textbox as a 0-based ``[Q QRS S Tend]`` array, or ``None`` if malformed.
+
+        The box shows 1-based samples (the ``_sample`` +1 convention); the −1 back to
+        0-based ``Beats`` coordinates lives here, in the view, and nowhere else.
+        Malformed input (not four numbers, = MATLAB's ``str2num`` returning ``[]``)
+        warns and returns ``None`` so the caller aborts. ``NaN`` is an accepted Tend.
+        """
+        tokens = self.beat_selection_edit.text().split()
+        try:
+            values = np.array([float(t) for t in tokens], dtype=float)
+        except ValueError:
+            values = np.array([], dtype=float)
+        if values.size != 4:
+            QMessageBox.warning(
+                self,
+                "Invalid beat",
+                "Enter exactly four numbers: Qon Rpk Qoff Toff.",
+            )
+            return None
+        return values - 1.0  # 1-based display -> 0-based Beats
+
+    def _on_add_beat(self) -> None:
+        """Add a beat from the textbox (= ``add_newbeat_button_Callback``)."""
+        newbeat = self._parse_selection_textbox()
+        if newbeat is not None:
+            self.controller.add_beat(newbeat)
+
+    def _on_update_beat(self) -> None:
+        """Replace the selected beat from the textbox (= update_selectbeat_button)."""
+        newbeat = self._parse_selection_textbox()
+        if newbeat is not None:
+            self.controller.update_beat(newbeat)
 
     # -- Selected Beat Viewer --------------------------------------------------
 
