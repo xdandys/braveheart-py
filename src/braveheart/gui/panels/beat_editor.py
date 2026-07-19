@@ -12,6 +12,7 @@ The runtime title becomes ``Annotated Beats (N)`` once beats exist (``calc_plot.
 from __future__ import annotations
 
 import math
+from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -55,6 +56,14 @@ _FIDUCIAL_COLOR = {
     "qoff": "blue_text",
     "toff": "fiducial_toff",
 }
+
+#: Shift-button column key → internal fiducial name passed to the controller. The
+#: Qoff→"S" / Toff→"Tend" mapping is load-bearing (shift_annotations_GUI.m cases).
+_SHIFT_PT = {"qon": "Q", "rpk": "R", "qoff": "S", "toff": "Tend"}
+
+#: Individual-mode ±1 nudge → the Beat-Selection textbox column it bumps (0-based
+#: [Qon Rpk Qoff Toff]), the F2 textbox the user then commits via Update.
+_TEXTBOX_IDX = {"qon": 0, "rpk": 1, "qoff": 2, "toff": 3}
 
 #: The beat-list column header (text171 in the .fig). Monospace so the sample columns
 #: line up with it. Single-space gaps keep the far-right column narrow (the fixed
@@ -163,6 +172,23 @@ class BeatEditor(QGroupBox):
         self.remove_beat_button.clicked.connect(controller.delete_beat)
         self.add_beat_button.clicked.connect(self._on_add_beat)
         self.update_beat_button.clicked.connect(self._on_update_beat)
+
+        # F3 shift fiducials (= the *_shift_button / *_plus/minus_button callbacks +
+        # shift_median_checkbox). The big buttons always call the controller (which
+        # branches on `median`); each ±1 nudge either shifts the median or — in
+        # individual mode — bumps the F2 Beat-Selection textbox (committed by Update).
+        for key, pt in _SHIFT_PT.items():
+            getattr(self, f"{key}_shift_button").clicked.connect(
+                partial(self._on_shift, pt)
+            )
+            getattr(self, f"{key}_minus_button").clicked.connect(
+                partial(self._on_nudge, key, pt, -1)
+            )
+            getattr(self, f"{key}_plus_button").clicked.connect(
+                partial(self._on_nudge, key, pt, 1)
+            )
+        self.shift_median_check.toggled.connect(self._on_median_toggled)
+        self._on_median_toggled(self.shift_median_check.isChecked())
 
     # -- annotated-beat list ---------------------------------------------------
 
@@ -286,6 +312,70 @@ class BeatEditor(QGroupBox):
         newbeat = self._parse_selection_textbox()
         if newbeat is not None:
             self.controller.update_beat(newbeat)
+
+    # -- shift fiducials (F3 = *_shift_button / *_plus/minus_button callbacks) --
+
+    def _shift_amount(self) -> int | None:
+        """The Shift-amount textbox as a signed integer, or ``None`` if empty/malformed.
+
+        MATLAB reads it with ``str2num`` (any number); shifts are whole samples, so the
+        value is rounded to an int. A blank or non-numeric box aborts the shift.
+        """
+        text = self.shift_edit.text().strip()
+        try:
+            return int(round(float(text)))
+        except ValueError:
+            return None
+
+    def _on_shift(self, pt: str) -> None:
+        """Shift-by-N button: move ``pt`` by the textbox amount in the current mode."""
+        shift = self._shift_amount()
+        if shift is None:
+            return
+        self.controller.shift_fiducial(
+            pt, shift, median=self.shift_median_check.isChecked()
+        )
+
+    def _on_nudge(self, key: str, pt: str, delta: int) -> None:
+        """±1 nudge: shift the median in median mode; else bump the textbox (F2).
+
+        In individual mode the nudge is deliberately view-only — it edits the
+        Beat-Selection textbox that the F2 Update button commits (the drag→textbox→
+        Update decoupling F5 also relies on), never the beat set directly.
+        """
+        if self.shift_median_check.isChecked():
+            self.controller.shift_fiducial(pt, delta, median=True)
+        else:
+            self._nudge_textbox(key, delta)
+
+    def _nudge_textbox(self, key: str, delta: int) -> None:
+        """Bump one Beat-Selection textbox column by ``delta``, clamped to ``[1, len]``.
+
+        Ports the individual-mode branch of ``qon_plus_button_Callback`` et al.: the
+        box shows 1-based samples, so the clamp floor is 1 and the ceiling is the
+        signal length. A no-op if the box is not four valid numbers.
+        """
+        tokens = self.beat_selection_edit.text().split()
+        try:
+            values = [int(round(float(t))) for t in tokens]
+        except ValueError:
+            return
+        if len(values) != 4:
+            return
+        vcg = self.controller.state.vcg
+        hi = len(vcg.VM) if vcg is not None else values[_TEXTBOX_IDX[key]]
+        idx = _TEXTBOX_IDX[key]
+        values[idx] = min(max(values[idx] + delta, 1), hi)
+        self.beat_selection_edit.setText(" ".join(str(v) for v in values))
+
+    def _on_median_toggled(self, checked: bool) -> None:  # noqa: FBT001
+        """Disable the R-peak shift controls in median mode (= shift_median_checkbox).
+
+        R-peak cannot be shifted on the median beat, so its named + ±1 buttons are
+        greyed while Median is checked and re-enabled for individual editing.
+        """
+        for name in ("rpk_shift_button", "rpk_minus_button", "rpk_plus_button"):
+            getattr(self, name).setEnabled(not checked)
 
     # -- Selected Beat Viewer --------------------------------------------------
 

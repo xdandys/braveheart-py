@@ -481,15 +481,8 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 - **F2 ✅ DONE (2026-07-19)** — Delete / Add / Update beat (textbox) + Import(.anno) +
   recompute. Detail: code + comments + git + the §9 ledger. **Builds on:** F1, D1.
 
-- **F3 — Shift fiducials (buttons; individual + median).**
-  **Scope:** ±1 nudges + Qon/Rpk/Qoff/Toff shift-by-N (= `shift_annotations_GUI.m`
-  + wrapper). Median mode shifts `medianbeat` **and recomputes T-peak** via
-  `twave_values` (numeric-parity-sensitive); individual mode shifts all beats +
-  re-averages. Preserve the button→fiducial name mapping (Qoff→`S`, Toff→`Tend`).
-  **Builds on:** F2.
-  **Eye-test:** shift buttons move the chosen fiducial; median mode's T-peak
-  follows; individual mode re-averages. **Auto:** shifted-median metrics equal
-  the CLI equivalent.
+- **F3 ✅ DONE (2026-07-19)** — Shift fiducials (buttons; individual + median).
+  Detail: code + comments + git + the §9 ledger. **Builds on:** F2.
 
 - **F4 — Remove Outliers / Remove PVCs: the leftovers.**
   **Scope: mostly landed in D2** — the batch-delete of flagged beats
@@ -629,7 +622,7 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 | E4 | VCG morphology plane ✅ | E1 | eye + auto |
 | F1 | selection + selected-beat viewer (read-only) ✅ | D2 | eye |
 | F2 | delete/add/update beat + Import(.anno) + recompute ✅ | F1,D1 | eye + auto |
-| F3 | shift fiducials (individual + median) | F2 | eye + auto |
+| F3 | shift fiducials (individual + median) ✅ | F2 | eye + auto |
 | F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) | F2,D2 | eye |
 | F5 | draggable fiducial lines | F1,F2 | eye |
 | G1 | Section-7 viewers (Save-PNG helper landed in E3) | B1,D1 | eye |
@@ -653,6 +646,24 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **F3 — DONE (2026-07-19).** Shift fiducials (individual + median), = `shift_annotations_GUI.m`
+  + the `shift_annotations` wrapper. New `Controller.shift_fiducial(pt, shift, *, median)`
+  (+ `_recompute_median_metrics`) + Section-8 button wiring; the UI shell already existed.
+  **No new §3 compute-escape** (reuses golden `Beats.shift_*` + `twave_values`). 828 green (+12).
+  **Facts to not re-derive:**
+  - **Two paths.** `median=False` shifts *all* beats then reuses F2's `_recompute_ovrbeats`
+    (batch_calc re-averages + reflags). `median=True` shifts only `medianbeat`, recomputes the
+    T-peak, re-derives correlation/geh/lead_morph/vcg_morph/quality **without** batch_calc (no
+    re-averaging — the manual median edit must survive); beats/beat_stats/qrs/median_vcg untouched.
+  - **Button→fiducial ≠ label:** Qon→`Q`, Rpk→`R`, **Qoff→`S`**, **Toff→`Tend`** (`_SHIFT_PT`).
+  - **T recompute is 1↔0-based:** `twave_values` 1-based, `Beats` 0-based; the +1/−1 cancel in the
+    additive `delta`. Port `twave_values` *raises* on a <3-sample T window (MATLAB→NaN) — caught,
+    T left unchanged (a normal ±N shift never collapses it).
+  - **±1 nudges are dual-mode:** median → `shift_fiducial(±1, median=True)`; **individual →
+    view-only** bump of the F2 Beat-Selection textbox, committed by **Update** (**F5 reuses** this).
+  - **Rpk shift disabled only in median mode** (`_on_median_toggled`); shifts all R-peaks otherwise.
+  - **Three new `AppState` fields** (`median_12l`/`noise`/`nqrs_orig`) let the median branch rebuild
+    `module_output`/`Quality` without batch_calc (`state.hr` already covered the rest).
 - **F2 — DONE (2026-07-19).** Delete / Add / Update beat + Import(.anno) + recompute, = the
   `remove/add/update_selectbeat` wrappers + `import_fidpts_button_Callback`. New `Controller`
   `delete_beat`/`add_beat`/`update_beat`/`read_anno`/`set_manual_beats`, all through one

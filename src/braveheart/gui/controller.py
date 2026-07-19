@@ -21,6 +21,7 @@ import numpy as np
 import numpy.typing as npt
 from PySide6.QtCore import QObject, Signal
 
+from braveheart.annotate import median_fit
 from braveheart.core import ECG12, VCG, Annoparams, Beats
 from braveheart.gui.state import AppState, Demographics
 from braveheart.gui.theme import Theme
@@ -29,10 +30,12 @@ from braveheart.metrics import (
     AbnormalVals,
     ModuleFlags,
     NormalVals,
+    Quality,
     Qualparams,
     VCGCalc,
     VcgSpeed,
     module_output,
+    twave_values,
     vcg_speed,
 )
 from braveheart.pipeline import BatchOutput, batch_calc
@@ -223,7 +226,10 @@ class Controller(QObject):
         state.beats = None
         state.medianbeat = None
         state.median_vcg = None
+        state.median_12l = None
         state.beatsig_vcg = None
+        state.nqrs_orig = None
+        state.noise = None
         state.geh = None
         state.lead_morph = None
         state.vcg_morph = None
@@ -395,10 +401,14 @@ class Controller(QObject):
         state.qrs = np.asarray(beats.QRS, dtype=np.intp)
         state.medianbeat = batchout.medianbeat
         state.median_vcg = batchout.medianvcg1
+        state.median_12l = batchout.median_12L
         state.beatsig_vcg = batchout.beatsig_vcg
         state.correlation_test = batchout.correlation_test
         state.beat_stats = batchout.beat_stats
         state.quality = batchout.quality
+        # Stashed for F3's median-mode shift (recomputes Quality without batch_calc).
+        state.nqrs_orig = batchout.NQRS_orig
+        state.noise = batchout.noise
         state.geh = geh
         state.lead_morph = lead_morph
         state.vcg_morph = vcg_morph
@@ -677,6 +687,115 @@ class Controller(QObject):
             self.state_changed.emit()
             return
         self._recompute_ovrbeats(beats, reflag=False)
+
+    # -- shift fiducials (F3) ---------------------------------------------------
+
+    def shift_fiducial(self, pt: str, shift: int, *, median: bool) -> None:
+        """Shift one fiducial — ``shift_annotations_GUI.m`` + its wrapper.
+
+        ``pt`` is the internal fiducial name, **not** the button label: ``"Q"``
+        (Qon), ``"R"`` (R-peak/QRS), ``"S"`` (Qoff), ``"Tend"`` (Toff) — the
+        load-bearing Qoff→``S`` / Toff→``Tend`` mapping. A no-op (no signal) before
+        Calculate, on a zero/unknown shift, or when the target beat is missing.
+
+        - ``median=False`` (individual): shift every beat's chosen fiducial, then
+          reuse the F2 ``_recompute_ovrbeats`` path — ``batch_calc`` re-averages the
+          median off the shifted beats and outliers/PVCs are re-flagged
+          (``braveheart_gui.m:4679-4713``).
+        - ``median=True``: shift only the ``medianbeat`` fiducial, recompute its
+          T-peak via :func:`twave_values`, then recompute the median-only metrics
+          **without** re-averaging (``:4650-4677``) — the manual median edit is kept.
+        """
+        state = self._state
+        method = _SHIFT_METHOD.get(pt)
+        if method is None or shift == 0:
+            return
+        if median:
+            mb = state.medianbeat
+            if mb is None or state.median_vcg is None:
+                return
+            mb = getattr(mb, method)(shift)
+            # Recompute the T-peak on the median VM. twave_values is 1-based and
+            # Beats fiducials are 0-based, so lift +1 in and -1 out; the offsets
+            # cancel in the additive delta, matching MATLAB exactly. A collapsed
+            # (<3-sample) T window raises here (unlike MATLAB's NaN) — leave T as-is.
+            q, s, tend = float(mb.Q[0]), float(mb.S[0]), float(mb.Tend[0])
+            try:
+                _, new_t = twave_values(
+                    state.median_vcg.VM,
+                    state.median_vcg.hz,
+                    [q + 1.0, 0.0, s + 1.0, tend + 1.0],
+                    0.0,
+                )
+            except ValueError:
+                new_t = float("nan")
+            if not np.isnan(new_t):
+                delta = (new_t - 1.0) - float(mb.T[0])
+                if delta != 0:
+                    mb = mb.shift_t(delta)
+            state.medianbeat = mb
+            self._recompute_median_metrics()
+            self.state_changed.emit()
+        else:
+            beats = state.beats
+            if beats is None:
+                return
+            self._recompute_ovrbeats(getattr(beats, method)(shift), reflag=True)
+
+    def _recompute_median_metrics(self) -> None:
+        """Recompute the median-only metrics after a median-mode shift (no signal).
+
+        Mirrors the median branch of ``shift_annotations`` (``:4650-4677``): the
+        median VCG/beatsig are untouched (no re-averaging, no ``batch_calc``), so only
+        the correlation test, the metric modules, and Quality are re-derived off the
+        edited ``medianbeat``; ``beats``/``beat_stats``/``qrs`` stay as they were.
+        """
+        state = self._state
+        mb = state.medianbeat
+        assert mb is not None  # noqa: S101 - shift_fiducial guards median presence
+        assert state.median_vcg is not None  # noqa: S101
+        assert state.median_12l is not None  # noqa: S101
+        assert state.beatsig_vcg is not None  # noqa: S101
+        assert state.ecg_raw is not None and state.beats is not None  # noqa: S101
+        # Stashed by _store_results at Calculate; median shift is unreachable before.
+        assert state.nqrs_orig is not None and state.noise is not None  # noqa: S101
+        assert state.hr is not None  # noqa: S101
+        aps = self._widget_aps()
+        calc_aps = dataclasses.replace(aps, pvc_removal=0, outlier_removal=0)
+        qps = state.qps or Qualparams()
+        flags = state.module_flags or ModuleFlags()
+        bs = state.beatsig_vcg
+        corr = median_fit(
+            {"X": bs.X, "Y": bs.Y, "Z": bs.Z},
+            float(mb.Q[0]),
+            float(mb.S[0]),
+            float(mb.Tend[0]),
+        )
+        geh, lead_morph, vcg_morph = module_output(
+            state.median_12l, state.median_vcg, mb, calc_aps, flags
+        )
+        quality = Quality.from_beats(
+            state.median_vcg,
+            state.ecg_raw,
+            state.beats,
+            mb,
+            state.hr,
+            state.nqrs_orig,
+            corr,
+            state.noise,
+            calc_aps,
+            qps,
+        )
+        state.correlation_test = corr
+        state.geh = geh
+        state.lead_morph = lead_morph
+        state.vcg_morph = vcg_morph
+        state.quality = quality
+        state.aps = aps
+        self._classify_normal(geh)
+
+
+_SHIFT_METHOD = {"Q": "shift_q", "R": "shift_r", "S": "shift_s", "Tend": "shift_tend"}
 
 
 __all__ = ["Controller"]

@@ -79,6 +79,11 @@ class AppState:
     #: later phases only; MATLAB's ``hr_txt`` is a hidden ``.fig`` control the live
     #: app never renders, so there is no visible HR readout (B3).
     hr: float | None = None
+    #: Number of initial beats (``batchout.NQRS_orig``) and the ``[hf, lf]`` noise
+    #: pair (``batchout.noise``), stashed at Calculate so F3's median-mode shift can
+    #: reconstruct ``Quality.from_beats`` without re-running ``batch_calc``.
+    nqrs_orig: int | None = None
+    noise: npt.NDArray[np.float64] | None = None
 
     # -- directory browsing (Load-Dir / arrows) --------------------------------
     file_list: list[str] = field(default_factory=list)
@@ -88,6 +93,10 @@ class AppState:
     beats: Beats | None = None
     medianbeat: Beats | None = None
     median_vcg: VCG | None = None
+    #: The 12-lead median beat (``batchout.median_12L``). Kept alongside
+    #: ``median_vcg`` because ``module_output`` needs it, and F3's median-mode
+    #: shift recomputes the metric modules directly (no ``batch_calc``).
+    median_12l: ECG12 | None = None
     #: Constituent-beat stacks (N beats × M samples per lead) that the median was
     #: averaged from; drawn dotted behind each median and used for its y-scale
     #: (display_medianbeats.m). ``None`` until Calculate.
