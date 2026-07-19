@@ -76,6 +76,9 @@ class Palette:
     # with a black rim, Origin a black dot with a yellow rim.
     loop_qrs_end: RGB  # yellow face of the QRS-End dot (its edge = loop_origin)
     loop_origin: RGB  # black face of the origin dot (its edge = loop_qrs_end)
+    # VCG-loop overlay signifiers (plot_vcg_gui.m). Theme-invariant, like the loops.
+    loop_prop_start: RGB  # green fill of the Propagation start-QRS dots
+    loop_vector_svg: RGB  # green Peak/Area SVG vectors ([0 0.7 0], not metric_svg)
     loop_main: RGB  # black primary loop (morphology figure)
     loop_secondary: RGB  # gray secondary loop
     loop_projected: RGB  # red projected loop
@@ -107,6 +110,8 @@ _SHARED = dict(
     loop_t=(1.0, 0.0, 0.0),
     loop_qrs_end=(1.0, 1.0, 0.0),  # 'y'
     loop_origin=(0.0, 0.0, 0.0),  # 'k'
+    loop_prop_start=(0.0, 1.0, 0.0),  # 'g' — propagation start-QRS dots
+    loop_vector_svg=(0.0, 0.7, 0.0),  # [0 0.7 0] — SVG peak/area vectors
     loop_main=(0.0, 0.0, 0.0),  # 'k'
     loop_secondary=(0.6, 0.6, 0.6),
     loop_projected=(1.0, 0.0, 0.0),  # 'r'

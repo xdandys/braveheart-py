@@ -122,6 +122,26 @@ def wall_segments(
     return np.asarray(segments, dtype=float)
 
 
+def ruler_endpoints(
+    axis: int,
+    lo: npt.NDArray[np.float64],
+    hi: npt.NDArray[np.float64],
+    cross_uv: tuple[float, float],
+) -> npt.NDArray[np.float64]:
+    """The ``(2, 3)`` line for the ruler along ``axis``, ``lo[axis]``→``hi[axis]``.
+
+    ``cross_uv`` are the coordinates on the other two axes the ruler passes through —
+    ``(0, 0)`` for the origin-crossing rulers, or a box-edge corner for the edge rulers.
+    """
+    u, v = (i for i in range(3) if i != axis)
+    start = np.zeros(3)
+    end = np.zeros(3)
+    start[axis], end[axis] = lo[axis], hi[axis]
+    start[u] = end[u] = cross_uv[0]
+    start[v] = end[v] = cross_uv[1]
+    return np.vstack((start, end))
+
+
 class GLAxesBox:
     """The gridded box + origin rulers + tick labels for one :class:`CameraGLView`."""
 
@@ -143,7 +163,9 @@ class GLAxesBox:
             )
             for name in _AXIS_NAMES
         ]
-        self._tick_labels: list[GLTextItem] = []
+        # Tick labels as (axis, display-position-along-axis, item); positioning is done
+        # per-camera in `relayout`, since in edge mode the labels follow the far wall.
+        self._tick_items: list[tuple[int, float, GLTextItem]] = []
         for item in (*self._walls, *self._rulers, *self._names):
             view.addItem(item)
 
@@ -152,8 +174,26 @@ class GLAxesBox:
         self._hi = np.zeros(3)
         self._ticks: tuple[npt.NDArray[np.float64], ...] = (np.zeros(0),) * 3
         self._empty = True
+        # Axes-at-Origin: True = rulers cross at (0,0,0) (.fig default, E1's render);
+        # False = rulers at the box edges (E2's checkbox off). Tick text + color cached
+        # so a mode toggle can re-run without new data.
+        self._origin_axes = True
+        self._tick_mv: tuple[npt.NDArray[np.float64], ...] = (np.zeros(0),) * 3
+        self._color: RGB = (0.0, 0.0, 0.0)
 
         view.camera_changed.connect(self.relayout)
+
+    def set_axes_at_origin(self, enabled: bool) -> None:
+        """Toggle rulers between crossing at the origin and sitting on the box edges.
+
+        Pure axis chrome — no scene rebuild. A no-op offscreen (the whole box is; its
+        owner guards on ``self._axes is not None``)."""
+        if enabled == self._origin_axes:
+            return
+        self._origin_axes = enabled
+        if not self._empty:
+            self._rebuild_text(self._tick_mv, self._color)
+            self.relayout()
 
     # -- data ------------------------------------------------------------------------
 
@@ -179,6 +219,8 @@ class GLAxesBox:
         self._lo = lo_mv * scale
         self._hi = hi_mv * scale
         self._empty = bool(np.allclose(self._hi, self._lo))
+        self._tick_mv = tick_mv
+        self._color = color
 
         self._rebuild_text(tick_mv, color)
         self._recolor(color)
@@ -187,10 +229,11 @@ class GLAxesBox:
     def _rebuild_text(
         self, tick_mv: tuple[npt.NDArray[np.float64], ...], color: RGB
     ) -> None:
-        """Tick labels are per-tick items, so a new tick set means new items."""
-        for item in self._tick_labels:
+        """Tick labels are per-tick items, so a new tick set (or mode change) means new
+        items. Positioning is deferred to :meth:`relayout` (mode/camera dependent)."""
+        for _, _, item in self._tick_items:
             self._view.removeItem(item)
-        self._tick_labels = []
+        self._tick_items = []
         if self._empty:
             return
 
@@ -198,25 +241,40 @@ class GLAxesBox:
         font = QFont("", _TICK_FONT_PT)
         for axis in range(3):
             for value, position in zip(tick_mv[axis], self._ticks[axis], strict=True):
-                if abs(value) < 1e-12:
-                    continue  # the origin label would sit right on the rulers' crossing
+                # In origin mode the 0 label would sit right on the rulers' crossing, so
+                # it is dropped; on the box edge it is an ordinary tick and is kept.
+                if self._origin_axes and abs(value) < 1e-12:
+                    continue
                 item = GLTextItem(
                     text=f"{value:g}", color=qcolor, font=font, alignment=_CENTER
                 )
-                item.setData(pos=self._label_position(axis, float(position)))
                 self._view.addItem(item)
-                self._tick_labels.append(item)
+                self._tick_items.append((axis, float(position), item))
 
-    def _label_position(self, axis: int, position: float) -> npt.NDArray[np.float64]:
-        """A tick label sits on its ruler, pushed clear of it.
+    def _label_position(
+        self,
+        axis: int,
+        position: float,
+        cross: tuple[float, float],
+        far: tuple[int, ...],
+    ) -> npt.NDArray[np.float64]:
+        """Where a tick label sits on its ruler, pushed clear of it.
 
-        Nudged negatively along *both* of the other two axes, so it moves diagonally
-        away from the rulers' crossing. Offsetting along a single axis instead stacks
-        the three axes' near-origin labels on top of each other.
+        Origin mode: nudged negatively along *both* other axes, so it moves diagonally
+        off the rulers' crossing (a single-axis nudge would stack the three axes'
+        near-origin labels). Edge mode: it sits on the edge ruler, nudged *outward*
+        (away from the box, toward the far wall it rides) along the other two axes.
         """
         extent = float(np.max(self._hi - self._lo))
-        point = np.full(3, -_LABEL_OFFSET * extent)
+        if self._origin_axes:
+            point = np.full(3, -_LABEL_OFFSET * extent)
+            point[axis] = position
+            return point
+        point = np.zeros(3)
         point[axis] = position
+        for coord, other in zip(cross, (i for i in range(3) if i != axis), strict=True):
+            nudge = _LABEL_OFFSET * extent
+            point[other] = coord + (nudge if far[other] else -nudge)
         return point
 
     def _recolor(self, color: RGB) -> None:
@@ -254,25 +312,50 @@ class GLAxesBox:
                 pos=wall_segments(axis, float(at), self._lo, self._hi, self._ticks)
             )
 
-        # The rulers cross at the origin and the names cap their positive ends.
+        # Rulers cross at the origin (origin mode) or ride the far box edge (edge mode);
+        # names cap their positive ends, nudged clear of the ruler.
         extent = float(np.max(self._hi - self._lo))
         for axis, (item, name) in enumerate(
             zip(self._rulers, self._names, strict=True)
         ):
-            start = np.zeros(3)
-            end = np.zeros(3)
-            start[axis], end[axis] = self._lo[axis], self._hi[axis]
-            item.setData(pos=np.vstack((start, end)))
-            # Sit the name a little inside the positive box edge (not past it, not at
-            # it) and push it off the axis line along the other two axes so it clears
-            # the ruler; positive, to stay clear of the negatively-nudged ticks.
-            tip = np.full(3, _NAME_OFFSET * extent)
+            cross = self._cross_uv(axis, far)
+            item.setData(pos=ruler_endpoints(axis, self._lo, self._hi, cross))
+            tip = np.zeros(3)
             tip[axis] = self._hi[axis] - _NAME_INSET * extent
+            for coord, other in zip(
+                cross, (i for i in range(3) if i != axis), strict=True
+            ):
+                nudge = _NAME_OFFSET * extent
+                # Origin mode: positive nudge (clears the negatively-nudged ticks). Edge
+                # mode: outward, toward the wall the ruler rides.
+                sign = 1.0 if self._origin_axes or far[other] else -1.0
+                tip[other] = coord + sign * nudge
             name.setData(pos=tip)
+
+        for axis, position, item in self._tick_items:
+            item.setData(
+                pos=self._label_position(axis, position, self._cross_uv(axis, far), far)
+            )
+
+    def _cross_uv(self, axis: int, far: tuple[int, ...]) -> tuple[float, float]:
+        """The (u, v) the ``axis`` ruler passes through: the origin, or the far wall."""
+        if self._origin_axes:
+            return (0.0, 0.0)
+        u, v = (i for i in range(3) if i != axis)
+        return (
+            float(self._hi[u] if far[u] else self._lo[u]),
+            float(self._hi[v] if far[v] else self._lo[v]),
+        )
 
     def clear(self) -> None:
         """Blank the box (no data)."""
         self.set_bounds(np.zeros((2, 3)), np.ones(3), (0.0, 0.0, 0.0))
 
 
-__all__ = ["GLAxesBox", "far_faces", "tick_values", "wall_segments"]
+__all__ = [
+    "GLAxesBox",
+    "far_faces",
+    "ruler_endpoints",
+    "tick_values",
+    "wall_segments",
+]

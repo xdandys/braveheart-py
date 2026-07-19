@@ -17,11 +17,16 @@ from braveheart.gui.controller import Controller
 from braveheart.gui.plots.vcg_scene import (
     DEFAULT_VIEW,
     FRONTAL_VIEW,
+    PROP_QRS_SAMPLES,
+    PROP_T_SAMPLES,
     SAGITAL_VIEW,
+    SPEED_COLORMAP,
     TRANSVERSE_VIEW,
+    OverlayOptions,
     build_full_vcg_scene,
     build_loop_scene,
     matlab_view,
+    speed_color_index,
 )
 from braveheart.gui.theme import Theme, palette_for
 from braveheart.math import shift_xyz
@@ -40,7 +45,12 @@ def _calculated() -> Controller:
 
 
 def _scene(
-    controller: Controller, *, square_axes: bool = True, theme: Theme = Theme.LIGHT
+    controller: Controller,
+    *,
+    square_axes: bool = True,
+    theme: Theme = Theme.LIGHT,
+    options: OverlayOptions | None = None,
+    with_geh: bool = True,
 ):
     state = controller.state
     return build_loop_scene(
@@ -49,6 +59,8 @@ def _scene(
         state.aps,
         palette_for(theme),
         square_axes=square_axes,
+        geh=state.geh if with_geh else None,
+        options=options or OverlayOptions(),
     )
 
 
@@ -69,6 +81,16 @@ def _qs(controller: Controller) -> tuple[int, int]:
     mb = controller.state.medianbeat
     assert mb is not None
     return int(np.asarray(mb.Q).ravel()[0]), int(np.asarray(mb.S).ravel()[0])
+
+
+def _qst(controller: Controller) -> tuple[int, int, int]:
+    mb = controller.state.medianbeat
+    assert mb is not None
+    return (
+        int(np.asarray(mb.Q).ravel()[0]),
+        int(np.asarray(mb.S).ravel()[0]),
+        int(np.asarray(mb.Tend).ravel()[0]),
+    )
 
 
 # -- the blank-until-Calculate gate --------------------------------------------------
@@ -218,6 +240,214 @@ def test_full_vcg_scene_is_one_unsplit_loop_with_y_reversed() -> None:
 
 def test_full_vcg_scene_is_none_without_a_vcg() -> None:
     assert build_full_vcg_scene(None, palette_for(Theme.LIGHT)) is None
+
+
+# -- E2 overlays: default off leaves E1 untouched -------------------------------------
+
+
+def test_no_overlays_by_default() -> None:
+    c = _calculated()
+    scene = _scene(c)
+    assert scene is not None
+    assert scene.dots == ()
+    assert scene.vectors == ()
+    assert scene.speed is None
+
+
+# -- Propagation overlay (plot_propagation) ------------------------------------------
+
+
+def test_propagation_start_dots_are_the_first_samples_of_each_loop() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(propagation=True))
+    assert scene is not None
+    points = _oracle(c)
+    q, s = _qs(c)
+
+    qrs_dots = next(d for d in scene.dots if d.name == "Start QRS Loop")
+    t_dots = next(d for d in scene.dots if d.name == "Start T Loop")
+    # MATLAB x(Q:Q+20) is 21 samples; x(S+1:S+20) is 20.
+    np.testing.assert_array_equal(qrs_dots.points, points[q : q + PROP_QRS_SAMPLES])
+    np.testing.assert_array_equal(t_dots.points, points[s + 1 : s + 1 + PROP_T_SAMPLES])
+    assert len(qrs_dots.points) == PROP_QRS_SAMPLES
+    assert len(t_dots.points) == PROP_T_SAMPLES
+
+
+def test_propagation_dots_use_the_matlab_face_edge_colors() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(propagation=True))
+    assert scene is not None
+    palette = palette_for(Theme.LIGHT)
+    qrs_dots = next(d for d in scene.dots if d.name == "Start QRS Loop")
+    t_dots = next(d for d in scene.dots if d.name == "Start T Loop")
+    # green over blue (QRS) / yellow over red (T).
+    assert (qrs_dots.face, qrs_dots.edge) == (palette.loop_prop_start, palette.loop_qrs)
+    assert (t_dots.face, t_dots.edge) == (palette.loop_qrs_end, palette.loop_t)
+
+
+# -- Vectors overlay (plot_vectors) --------------------------------------------------
+
+
+def test_vectors_read_the_peak_fields_verbatim_from_geh() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(vectors=True))
+    assert scene is not None
+    geh = c.state.geh
+    assert geh is not None
+
+    assert len(scene.vectors) == 6
+    by_name = {v.name: v for v in scene.vectors}
+    np.testing.assert_array_equal(
+        by_name["Peak QRS"].tip, [geh.XQ_peak, geh.YQ_peak, geh.ZQ_peak]
+    )
+    np.testing.assert_array_equal(
+        by_name["Peak T"].tip, [geh.XT_peak, geh.YT_peak, geh.ZT_peak]
+    )
+    # SVG peak = QRS peak + T peak (plot_vcg_gui.m).
+    np.testing.assert_allclose(
+        by_name["Peak SVG"].tip,
+        np.add(
+            [geh.XQ_peak, geh.YQ_peak, geh.ZQ_peak],
+            [geh.XT_peak, geh.YT_peak, geh.ZT_peak],
+        ),
+    )
+    # Peak vectors solid, area vectors dotted.
+    assert not any(by_name[n].dotted for n in ("Peak QRS", "Peak T", "Peak SVG"))
+    assert all(by_name[n].dotted for n in ("Area QRS", "Area T", "Area SVG"))
+
+
+def test_area_vectors_are_rescaled_by_the_shared_ratio() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(vectors=True))
+    assert scene is not None
+    geh = c.state.geh
+    assert geh is not None
+    by_name = {v.name: v for v in scene.vectors}
+
+    # Recompute the display ratio independently (plot_vcg_gui.m:261-263).
+    qrs_peak = np.array([geh.XQ_peak, geh.YQ_peak, geh.ZQ_peak])
+    t_peak = np.array([geh.XT_peak, geh.YT_peak, geh.ZT_peak])
+    svg_peak = qrs_peak + t_peak
+    qrs_area = np.array([geh.XQ_area, geh.YQ_area, geh.ZQ_area])
+    t_area = np.array([geh.XT_area, geh.YT_area, geh.ZT_area])
+    svg_area = np.array([geh.svg_x, geh.svg_y, geh.svg_z])
+    eps = float(np.finfo(float).eps)
+    ratio = min(
+        np.linalg.norm(qrs_peak) / max(np.linalg.norm(qrs_area), eps),
+        np.linalg.norm(t_peak) / max(np.linalg.norm(t_area), eps),
+        np.linalg.norm(svg_peak) / max(geh.svg_area_mag, eps),
+    )
+    # Direction is preserved; only the magnitude is scaled.
+    expected_svg = svg_area / np.linalg.norm(svg_area) * (geh.svg_area_mag * ratio)
+    np.testing.assert_allclose(by_name["Area SVG"].tip, expected_svg)
+
+
+def test_vectors_absent_without_geh() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(vectors=True), with_geh=False)
+    assert scene is not None
+    assert scene.vectors == ()
+    # ...and no vector rows leak into the legend.
+    assert not any(e.label.startswith(("Peak", "Area")) for e in scene.legend)
+
+
+# -- Speed overlay (plot_speed_colored) ----------------------------------------------
+
+
+def test_speed_replaces_the_loops_and_keeps_the_markers() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(speed=True))
+    assert scene is not None
+    assert scene.speed is not None
+    # The QRS/T loop lines are gone; the two dots remain.
+    names = {p.name for p in scene.polylines}
+    assert "QRS Loop" not in names and "T Loop" not in names
+    assert len(scene.markers) == 2
+    assert {e.label for e in scene.legend} & {"QRS Loop", "T Loop"} == set()
+
+
+def test_speed_segments_match_the_matlab_jet_mapping() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(speed=True))
+    assert scene is not None
+    speed = scene.speed
+    assert speed is not None
+    points = _oracle(c)
+    q, _, tend = _qst(c)
+
+    # Recompute speed_3d independently via the controller (the E3 escape).
+    aps = c.state.aps
+    assert aps is not None
+    trace = c.speed_trace(aps.blanking_window_q, aps.blanking_window_t)
+    assert trace is not None
+    speed_3d = trace.speed_3d
+    smax = float(np.nanmax(speed_3d[q + 1 :]))
+    assert math.isclose(speed.smax, smax, rel_tol=1e-12)
+
+    # One drawn segment per i in [q, tend] (guarding i+1 < n): endpoint pairs.
+    n = points.shape[0]
+    expected = sum(1 for i in range(q, tend + 1) if i + 1 < n)
+    assert speed.points.shape == (2 * expected, 3)
+
+    # Check the first drawn segment: endpoints + jet color.
+    np.testing.assert_array_equal(speed.points[0], points[q])
+    np.testing.assert_array_equal(speed.points[1], points[q + 1])
+    color = SPEED_COLORMAP[speed_color_index(float(speed_3d[q + 1]), smax)]
+    np.testing.assert_array_equal(speed.colors[0], color)
+    np.testing.assert_array_equal(speed.colors[1], color)
+
+
+def test_speed_color_index_clamps_to_the_colormap() -> None:
+    # round(0) -> 0 clamps up to index 1 (0-based 0); the top clamps to 255.
+    assert speed_color_index(0.0, 1.0) == 0
+    assert speed_color_index(1.0, 1.0) == 255
+    assert 0 <= speed_color_index(0.5, 1.0) <= 255
+
+
+# -- Legend order (build_legend / fieldnames(h)) -------------------------------------
+
+
+def test_legend_order_matches_matlab_insertion() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(propagation=True, vectors=True))
+    assert scene is not None
+    labels = [e.label for e in scene.legend]
+    assert labels == [
+        "QRS Loop",
+        "T Loop",
+        "QRS End",
+        "Origin",
+        "Start QRS Loop",
+        "Start T Loop",
+        "Peak QRS",
+        "Peak T",
+        "Peak SVG",
+        "Area QRS",
+        "Area T",
+        "Area SVG",
+    ]
+
+
+def test_legend_drops_loops_under_speed_and_vectors_when_off() -> None:
+    c = _calculated()
+    scene = _scene(c, options=OverlayOptions(speed=True))
+    assert scene is not None
+    # Speed on -> no loop labels; vectors off -> no vector labels; markers stay.
+    assert [e.label for e in scene.legend] == ["QRS End", "Origin"]
+
+
+# -- overlays expand the autoscale bounds --------------------------------------------
+
+
+def test_vectors_expand_the_data_bounds() -> None:
+    c = _calculated()
+    base = _scene(c)
+    with_vec = _scene(c, options=OverlayOptions(vectors=True))
+    assert base is not None and with_vec is not None
+    tips = np.vstack([v.tip for v in with_vec.vectors])
+    # Every vector tip lies inside the overlay scene's true-mV bounds.
+    lo, hi = with_vec.data_bounds
+    assert np.all(tips >= lo - 1e-9) and np.all(tips <= hi + 1e-9)
 
 
 # -- the camera mapping ---------------------------------------------------------------

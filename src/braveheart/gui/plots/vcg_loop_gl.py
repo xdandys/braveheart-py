@@ -36,12 +36,17 @@ from braveheart.gui.plots.chart_menu import ChartMenuMixin
 from braveheart.gui.plots.gl_support import GLPlaceholder, gl_available
 from braveheart.gui.plots.vcg_scene import (
     DEFAULT_VIEW,
+    DotCloud,
     LoopScene,
     LoopView,
     Marker,
+    OverlayOptions,
     Polyline,
+    SpeedOverlay,
+    Vector,
     build_full_vcg_scene,
     build_loop_scene,
+    dashed_segments,
 )
 from braveheart.gui.theme import palette_for
 
@@ -60,6 +65,11 @@ _NO_GL_MESSAGE = "3D view unavailable — OpenGL could not be initialized."
 _CAMERA_MARGIN = 0.8
 #: The face dot's size as a fraction of the edge dot behind it — this makes the rim.
 _MARKER_FACE_FRACTION = 0.65
+#: Dash length of the dotted (area) vectors, as a fraction of the box extent. GL has no
+#: native dash, so they are drawn as short on/off spans (`vcg_scene.dashed_segments`).
+_VECTOR_DASH_FRACTION = 0.02
+#: Inset (px) of the floating legend from the panel's top-right corner.
+_OVERLAY_MARGIN = 6
 
 
 @lru_cache(maxsize=1)
@@ -85,10 +95,19 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self.controller = controller
         self._scene: LoopScene | None = None
         self._square_axes = True
+        # Overlay toggles — defaults match braveheart_gui.fig (_VIS_OPTIONS_CHECKED):
+        # page re-asserts them once at construction, so these are only the fallback.
+        self._propagation = False
+        self._speed = False
+        self._vectors = True
+        self._legend = True
+        self._axes_at_origin = True
         self._view: LoopView = DEFAULT_VIEW
         self._had_data = False
         self._gl: Any | None = None
         self._axes: Any | None = None
+        self._legend_overlay: Any | None = None
+        self._colorbar_overlay: Any | None = None
         self._scene_items: list[
             Any
         ] = []  # only these get cleared; the box owns its own
@@ -116,10 +135,29 @@ class VcgLoopView(ChartMenuMixin, QWidget):
     def _build_gl(self) -> QWidget:
         from braveheart.gui.plots.gl_axes import GLAxesBox  # lazy: needs OpenGL
         from braveheart.gui.plots.gl_view import CameraGLView
+        from braveheart.gui.plots.vcg_overlays import ColorbarOverlay, LegendOverlay
 
         self._gl = CameraGLView()
         self._axes = GLAxesBox(self._gl)
+        # The legend + Speed colorbar float over the GL framebuffer as children of the
+        # view (a sibling would hide behind the native GL surface). The filter keeps
+        # them pinned to the corners as the view resizes.
+        self._legend_overlay = LegendOverlay(self._gl)
+        self._colorbar_overlay = ColorbarOverlay(self._gl)
+        self._legend_overlay.hide()
+        self._colorbar_overlay.hide()
+        self._gl.installEventFilter(self)
         return self._gl
+
+    def eventFilter(self, obj: Any, event: Any) -> bool:  # noqa: N802 (Qt override)
+        from PySide6.QtCore import QEvent
+
+        if obj is self._gl and event.type() in (
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+        ):
+            self._position_overlays()
+        return super().eventFilter(obj, event)
 
     # -- state ------------------------------------------------------------------------
 
@@ -141,6 +179,12 @@ class VcgLoopView(ChartMenuMixin, QWidget):
             state.aps,
             self.plot_palette,
             square_axes=self._square_axes,
+            geh=state.geh,
+            options=OverlayOptions(
+                propagation=self._propagation,
+                speed=self._speed,
+                vectors=self._vectors,
+            ),
         )
 
     def refresh(self) -> None:
@@ -176,6 +220,7 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         if scene is None:
             self._gl.setBackgroundColor(QColor.fromRgbF(*self.plot_palette.fig_bg))
             self._axes.clear()
+            self._update_overlays(None)
             return
 
         self._gl.setBackgroundColor(QColor.fromRgbF(*scene.bg))
@@ -183,7 +228,15 @@ class VcgLoopView(ChartMenuMixin, QWidget):
             self._add_polyline(line)
         for marker in scene.markers:
             self._add_marker(marker)
+        for cloud in scene.dots:
+            self._add_dot_cloud(cloud)
+        for vector in scene.vectors:
+            self._add_vector(vector, scene)
+        if scene.speed is not None:
+            self._add_speed(scene.speed)
         self._axes.set_bounds(scene.data_bounds, scene.scale, scene.axis_color)
+        self._axes.set_axes_at_origin(self._axes_at_origin)
+        self._update_overlays(scene)
 
     def _add(self, item: Any) -> None:
         assert self._gl is not None
@@ -242,6 +295,138 @@ class VcgLoopView(ChartMenuMixin, QWidget):
                     glOptions=options,
                 )
             )
+
+    def _add_dot_cloud(self, cloud: DotCloud) -> None:
+        """A Propagation start-dot cloud: *filled* discs with an edge (two stacked
+        scatters, like :meth:`_add_marker` but over the whole point array)."""
+        from pyqtgraph.opengl import GLScatterPlotItem
+
+        points = np.ascontiguousarray(cloud.points, dtype=np.float32)
+        for color, size, options in (
+            (cloud.edge, cloud.size, "translucent"),
+            (cloud.face, cloud.size * _MARKER_FACE_FRACTION, _overlay_gl_options()),
+        ):
+            self._add(
+                GLScatterPlotItem(
+                    pos=points,
+                    color=(*color, 1.0),
+                    size=size,
+                    pxMode=True,
+                    glOptions=options,
+                )
+            )
+
+    def _add_vector(self, vector: Vector, scene: LoopScene) -> None:
+        """One peak (solid) or area (dashed) vector, origin -> tip."""
+        from pyqtgraph.opengl import GLLinePlotItem
+
+        origin = np.zeros(3)
+        if vector.dotted:
+            extent = float(
+                np.max((scene.data_bounds[1] - scene.data_bounds[0]) * scene.scale)
+            )
+            dash = max(extent * _VECTOR_DASH_FRACTION, 1e-6)
+            pos = dashed_segments(origin, vector.tip, dash)
+            mode = "lines"
+        else:
+            pos = np.vstack((origin, vector.tip))
+            mode = "line_strip"
+        self._add(
+            GLLinePlotItem(
+                pos=np.ascontiguousarray(pos, dtype=np.float32),
+                color=(*vector.color, 1.0),
+                width=vector.width,
+                antialias=True,
+                mode=mode,
+                glOptions="translucent",
+            )
+        )
+
+    def _add_speed(self, speed: SpeedOverlay) -> None:
+        """The jet-colored speed loop: one line item, per-vertex color, hard segs."""
+        from pyqtgraph.opengl import GLLinePlotItem
+
+        self._add(
+            GLLinePlotItem(
+                pos=np.ascontiguousarray(speed.points, dtype=np.float32),
+                color=np.ascontiguousarray(speed.colors, dtype=np.float32),
+                width=speed.width,
+                antialias=True,
+                mode="lines",
+                glOptions="translucent",
+            )
+        )
+
+    # -- overlay toggles --------------------------------------------------------------
+
+    def set_propagation(self, enabled: bool) -> None:
+        """The Propagation checkbox — start-dot clouds (rebuilds the scene)."""
+        self._propagation = enabled
+        self.refresh()
+
+    def set_speed(self, enabled: bool) -> None:
+        """The Speed checkbox — jet-colored loop + colorbar (rebuilds the scene)."""
+        self._speed = enabled
+        self.refresh()
+
+    def set_vectors(self, enabled: bool) -> None:
+        """The Vectors checkbox — peak/area vectors (rebuilds the scene)."""
+        self._vectors = enabled
+        self.refresh()
+
+    def set_axes_at_origin(self, enabled: bool) -> None:
+        """The Axes-at-Origin checkbox — pure axis chrome, no scene rebuild."""
+        self._axes_at_origin = enabled
+        if self._axes is not None:
+            self._axes.set_axes_at_origin(enabled)
+
+    def set_legend(self, enabled: bool) -> None:
+        """The Legend checkbox — display-only, no scene rebuild."""
+        self._legend = enabled
+        self._update_overlays(self._scene)
+
+    # -- the legend + colorbar overlays -----------------------------------------------
+
+    def _update_overlays(self, scene: LoopScene | None) -> None:
+        if (
+            self._gl is None
+            or self._legend_overlay is None
+            or self._colorbar_overlay is None
+        ):
+            return
+        palette = self.plot_palette
+        show_legend = self._legend and scene is not None and bool(scene.legend)
+        if show_legend:
+            assert scene is not None
+            self._legend_overlay.set_entries(scene.legend, palette)
+        self._legend_overlay.setVisible(show_legend)
+
+        show_bar = scene is not None and scene.speed is not None
+        if show_bar:
+            assert scene is not None and scene.speed is not None
+            self._colorbar_overlay.set_data(scene.speed.smax, palette)
+        self._colorbar_overlay.setVisible(show_bar)
+        self._position_overlays()
+
+    def _position_overlays(self) -> None:
+        if (
+            self._gl is None
+            or self._legend_overlay is None
+            or self._colorbar_overlay is None
+        ):
+            return
+        width, height = self._gl.width(), self._gl.height()
+        right = width - _OVERLAY_MARGIN
+        if self._colorbar_overlay.isVisible():
+            bar_w = self._colorbar_overlay.width()
+            self._colorbar_overlay.setGeometry(width - bar_w, 0, bar_w, height)
+            right = width - bar_w - _OVERLAY_MARGIN
+        if self._legend_overlay.isVisible():
+            legend_w = self._legend_overlay.width()
+            self._legend_overlay.move(
+                max(right - legend_w, _OVERLAY_MARGIN), _OVERLAY_MARGIN
+            )
+            self._legend_overlay.raise_()
 
     # -- camera -----------------------------------------------------------------------
 

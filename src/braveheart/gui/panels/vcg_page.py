@@ -116,6 +116,19 @@ class VectorcardiogramPage(QWidget):
     def _connect(self) -> None:
         self.vis_checks["Square Axes"].toggled.connect(self.loop_view.set_square_axes)
 
+        # The five E2 overlay toggles. Sync each once so the .fig defaults
+        # (_VIS_OPTIONS_CHECKED) are the single source of truth for the view's flags.
+        overlay_setters = {
+            "Propagation": self.loop_view.set_propagation,
+            "Speed": self.loop_view.set_speed,
+            "Vectors": self.loop_view.set_vectors,
+            "Axes at Origin": self.loop_view.set_axes_at_origin,
+            "Legend": self.loop_view.set_legend,
+        }
+        for label, setter in overlay_setters.items():
+            self.vis_checks[label].toggled.connect(setter)
+            setter(self.vis_checks[label].isChecked())
+
         # MATLAB re-applies view(23,-45) on every redraw, so its Refresh already doubled
         # as "reset view". Here the camera survives a redraw (§4.1), leaving Refresh the
         # only way back to the default pose — so it keeps that job explicitly.

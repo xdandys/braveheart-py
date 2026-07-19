@@ -134,6 +134,67 @@ def test_square_axes_checkbox_restretches_the_scene(qapp: object) -> None:
     assert not np.allclose(scene.scale, 1.0)  # daspect('auto') stretched the axes
 
 
+def test_overlay_checkbox_defaults_match_the_fig(qapp: object) -> None:
+    page = VectorcardiogramPage(_calculated())
+    view = page.loop_view
+    # _VIS_OPTIONS_CHECKED: Vectors / Axes-at-Origin / Legend on; Prop / Speed off.
+    assert view._vectors and view._legend and view._axes_at_origin
+    assert not view._propagation and not view._speed
+
+
+def test_propagation_checkbox_adds_the_start_dots(qapp: object) -> None:
+    page = VectorcardiogramPage(_calculated())
+    assert page.loop_view.scene is not None
+    assert page.loop_view.scene.dots == ()
+
+    page.vis_checks["Propagation"].setChecked(True)
+    scene = page.loop_view.scene
+    assert scene is not None
+    assert {d.name for d in scene.dots} == {"Start QRS Loop", "Start T Loop"}
+
+
+def test_speed_checkbox_replaces_the_loop_with_the_speed_overlay(qapp: object) -> None:
+    page = VectorcardiogramPage(_calculated())
+    page.vis_checks["Speed"].setChecked(True)
+    scene = page.loop_view.scene
+    assert scene is not None
+    assert scene.speed is not None
+    assert {p.name for p in scene.polylines} == set()  # loop lines replaced
+
+
+def test_vectors_checkbox_toggles_the_geh_vectors(qapp: object) -> None:
+    page = VectorcardiogramPage(_calculated())
+    scene = page.loop_view.scene
+    assert scene is not None
+    assert len(scene.vectors) == 6  # on by default
+
+    page.vis_checks["Vectors"].setChecked(False)
+    scene = page.loop_view.scene
+    assert scene is not None
+    assert scene.vectors == ()
+
+
+def test_axes_and_legend_toggles_do_not_crash_on_the_fallback_path(
+    qapp: object,
+) -> None:
+    """Both are chrome/display-only and their GL targets are None offscreen."""
+    page = VectorcardiogramPage(_calculated())
+    view = page.loop_view
+    assert view._axes is None and view._legend_overlay is None
+
+    page.vis_checks["Axes at Origin"].setChecked(False)
+    assert not view._axes_at_origin
+    page.vis_checks["Legend"].setChecked(False)
+    assert not view._legend
+
+
+def test_all_overlays_on_still_renders_without_gl(qapp: object) -> None:
+    page = VectorcardiogramPage(_calculated())
+    for label in ("Propagation", "Speed", "Vectors", "Axes at Origin", "Legend"):
+        page.vis_checks[label].setChecked(True)
+    assert not page.loop_view.grab().isNull()
+
+
 def test_view_buttons_reach_the_loop(qapp: object) -> None:
     page = VectorcardiogramPage(_calculated())
     page.frontal_button.click()
