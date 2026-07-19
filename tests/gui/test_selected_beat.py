@@ -122,7 +122,9 @@ def test_prev_next_walk_and_clamp_at_the_ends(qapp: object) -> None:
 # -- selection survives a removal ----------------------------------------------------
 
 
-def test_selection_reclamps_after_removal_shrinks_the_beats(qapp: object) -> None:
+def test_selection_resets_to_first_beat_after_removal(qapp: object) -> None:
+    """F4 stale-selection guard: a batch removal lands on beat 1 (MATLAB
+    ``active_beat_number = 1``), and the list row + textbox follow it."""
     c = _controller()
     editor = BeatEditor(c)
     c.calculate()
@@ -131,9 +133,9 @@ def test_selection_reclamps_after_removal_shrinks_the_beats(qapp: object) -> Non
 
     c.remove_pvcs()  # drops beat 10 → 9 beats (indices 0..8)
     assert c.state.beats is not None and c.state.beats.length() == 9
-    assert c.state.selection == 8  # re-clamped to the new last beat
-    assert editor.beat_list.currentRow() == 8
-    assert editor.beat_selection_edit.text() == _expected_textbox(c, 8)
+    assert c.state.selection == 0  # reset to the first beat, not stranded OOB
+    assert editor.beat_list.currentRow() == 0
+    assert editor.beat_selection_edit.text() == _expected_textbox(c, 0)
 
 
 # -- the viewer canvas renders -------------------------------------------------------

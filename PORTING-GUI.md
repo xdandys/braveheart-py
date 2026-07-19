@@ -484,20 +484,16 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 - **F3 ✅ DONE (2026-07-19)** — Shift fiducials (buttons; individual + median).
   Detail: code + comments + git + the §9 ledger. **Builds on:** F2.
 
-- **F4 — Remove Outliers / Remove PVCs: the leftovers.**
-  **Scope: mostly landed in D2** — the batch-delete of flagged beats
-  (= `remove_outliers_GUI.m`, `remove_pvcs_GUI.m`), the `removed`-return gating, the
-  loop-prevention (`aps.pvc_removal=0`/`outlier_removal=0` before the wrapper's
-  `batch_calc`), the Auto-on-Calculate path and the two buttons are all in
-  `Controller._apply_removal` / `remove_pvcs` / `remove_outliers`. What remains:
-  the **stale-selection guard** after a batch delete (`active_beat_number = 1`, needs
-  F1's selection), the repeated-removal QRS-location accumulation for the summary
-  figure (`Beats.delete` already fills `QRS_rem_pvc`/`QRS_rem_outlier`; G2 must read
-  them), and the `used_outlieremoval` / "Success!" feedback flags.
-  **Builds on:** F2, D2.
-  **Eye-test:** `**`/`#` beats disappear on click (done, D2); deleting beats while one
-  is selected does not strand the selection; running removal twice accumulates without
-  an infinite loop.
+- **F4 ✅ DONE (2026-07-19)** — Remove Outliers / Remove PVCs: the leftovers.
+  Detail: code + comments + git + the §9 ledger. **Builds on:** F2, D2. **Scope was
+  mostly landed in D2** (batch-delete = `remove_outliers_GUI.m`/`remove_pvcs_GUI.m`,
+  `removed`-return gating, loop-prevention, Auto-on-Calculate path, both buttons);
+  F4 added only the **stale-selection guard** (`state.selection = 0` = MATLAB
+  `active_beat_number = 1`). The repeated-removal QRS accumulation already worked
+  (`Beats.delete` fills `QRS_rem_pvc`/`QRS_rem_outlier`, preserved through the
+  `ovrbeats` round-trip; **G2 is the consumer**); `used_outlieremoval`/`used_pvcremoval`/
+  `num_*emoved` and the removal "Success!" (`success_txt`) are **deliberately not
+  ported** (dead in MATLAB / export-only → H2).
 
 - **F5 — Draggable fiducial lines.**
   **Scope:** in the Selected-Beat Viewer, 4 movable bounded `pg.InfiniteLine`s
@@ -623,7 +619,7 @@ whole of §7's Phase-E record; the load-bearing detail — including the GL fact
 | F1 | selection + selected-beat viewer (read-only) ✅ | D2 | eye |
 | F2 | delete/add/update beat + Import(.anno) + recompute ✅ | F1,D1 | eye + auto |
 | F3 | shift fiducials (individual + median) ✅ | F2 | eye + auto |
-| F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) | F2,D2 | eye |
+| F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) ✅ | F2,D2 | eye |
 | F5 | draggable fiducial lines | F1,F2 | eye |
 | G1 | Section-7 viewers (Save-PNG helper landed in E3) | B1,D1 | eye |
 | G2 | summary figure | D2,F4 | eye + auto |
@@ -646,6 +642,14 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **F4 — DONE (2026-07-19).** Remove Outliers / Remove PVCs — pure "leftovers" after D2
+  (= `remove_outliers_GUI.m`/`remove_pvcs_GUI.m`). **Only real change:** the stale-selection
+  guard `state.selection = 0` in `Controller._remove_flagged` (MATLAB `active_beat_number = 1`,
+  `:70`/`:67`) — supersedes F1's clamp-to-*last*, which is now just the no-crash floor. 829 green.
+  **Not re-derived:** accumulation already worked (`Beats.delete` → `QRS_rem_pvc/outlier`,
+  preserved by the `ovrbeats` round-trip; **G2 consumes**); `used_*`/`num_*emoved` + removal
+  "Success!"/`success_txt` **not ported** (dead in MATLAB / export-only → H2); no re-flag of
+  survivors (keeps D2's flag-once design, so a second empty click stays inert).
 - **F3 — DONE (2026-07-19).** Shift fiducials (individual + median), = `shift_annotations_GUI.m`
   + the `shift_annotations` wrapper. New `Controller.shift_fiducial(pt, shift, *, median)`
   (+ `_recompute_median_metrics`) + Section-8 button wiring; the UI shell already existed.

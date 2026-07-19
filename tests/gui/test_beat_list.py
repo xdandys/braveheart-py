@@ -217,3 +217,28 @@ def test_remove_before_calculate_is_a_no_op(qapp: object) -> None:
     c.remove_outliers()
     assert fired == []
     assert c.state.beats is None
+
+
+def test_remove_accumulates_removed_qrs(qapp: object) -> None:
+    """Remove PVCs then outliers: both removed-R-peak lists accumulate on state.beats.
+
+    ``Beats.delete`` logs the removed R-peaks into ``QRS_rem_pvc`` / ``QRS_rem_outlier``
+    and the ``ovrbeats`` round-trip preserves them, so the summary figure (G2) sees the
+    full history of a repeated removal.
+    """
+    c = _controller(auto_removal=False)
+    c.calculate()
+    assert c.state.beats is not None
+
+    pvc_qrs = c.state.beats.QRS[np.flatnonzero(c.state.beats.pvc)].tolist()
+    c.remove_pvcs()
+    assert c.state.beats is not None
+    assert all(q in c.state.beats.QRS_rem_pvc.tolist() for q in pvc_qrs)
+
+    outlier_qrs = c.state.beats.QRS[np.flatnonzero(c.state.beats.outlier)].tolist()
+    c.remove_outliers()
+    assert c.state.beats is not None
+    # The PVC removals survive the second pass; the outlier R-peaks now accumulate too.
+    assert all(q in c.state.beats.QRS_rem_pvc.tolist() for q in pvc_qrs)
+    assert all(q in c.state.beats.QRS_rem_outlier.tolist() for q in outlier_qrs)
+    assert pvc_qrs and outlier_qrs  # both kinds were actually flagged

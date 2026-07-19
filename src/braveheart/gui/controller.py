@@ -557,8 +557,16 @@ class Controller(QObject):
         the widget params fresh, as MATLAB's removal callbacks do. A no-op that emits
         **no** signal when there is nothing to remove, so a second click is inert.
 
-        The re-run's ``removed``-return gating, the repeated-removal accumulation and
-        the stale-selection guard stay with F4 (the latter needs F1's selection).
+        ``Beats.delete`` accumulates the removed R-peaks into ``QRS_rem_pvc`` /
+        ``QRS_rem_outlier`` (preserved through the ``ovrbeats`` round-trip in
+        ``batch_calc``), so removing PVCs then outliers accumulates both into
+        ``state.beats`` for the summary figure (G2) to read.
+
+        MATLAB's ``used_outlieremoval`` / ``used_pvcremoval`` / ``num_*emoved`` handles
+        and the removal callbacks' ``success_txt`` interaction are deliberately **not**
+        ported: the first three are write-only/dead in MATLAB, and ``success_txt`` is
+        the *export*-success indicator (cleared here only so a stale "exported" flag
+        doesn't linger) — that belongs to the export stage (H2), not F4.
         """
         state = self._state
         if state.beats is None or state.ecg_raw is None:
@@ -570,6 +578,11 @@ class Controller(QObject):
         removed = self._apply_removal(state.beats, kind, calc_aps, qps)
         if removed is None:
             return
+        # Stale-selection guard: the prior selection may point past the now-shorter
+        # beat list. MATLAB resets to the first beat (active_beat_number = 1,
+        # remove_outliers_GUI.m:70 / remove_pvcs_GUI.m:67); refresh_beats then lands
+        # the list row + highlight + textbox on it.
+        state.selection = 0
         self._store_results(removed, removed.beats_final, aps, qps, flags)
         self.state_changed.emit()
 
