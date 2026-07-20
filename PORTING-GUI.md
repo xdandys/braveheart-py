@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1–G3
+> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1–G4
 > are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
 > ledger); the *how-it-was-built* detail lives in the code, its comments, and git —
-> intentionally not repeated here. Live work resumes at **G4** (Lead Morphology pop-out).
+> intentionally not repeated here. Live work resumes at **G5** (VCG Loops Section-7 figure).
 
 ---
 
@@ -525,12 +525,15 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
   `state.geh`, bands from `state.normal_vals`, red decision from `state.abnormal_vals`).
   Detail: §9 ledger + code + git.
 
-- **G4 — Lead Morphology pop-out.**
-  **Scope:** Section-6.3 pop-out (= `lead_morph` display): R/S/T amplitudes for all
-  16 leads (mV) + QRS frontal axis + values table.
-  **Builds on:** D3.
-  **Eye-test:** table matches MATLAB. **Auto:** equals the CLI lead-morphology
-  columns.
+- **G4 ✅ DONE** — Lead Morphology pop-out (= `view_lead_morph_fig.m` +
+  `lead_morph_uitable.m`). The Section-5 button (was an inert stub) opens **all four**
+  MATLAB windows: `plots/lead_morphology.py` — `LeadMorphologyCanvas` (4×4 median-beat
+  grid + **Fixed Y Axes** right-click toggle), `SuperimposedLeadsCanvas`, `FrontalAxisCanvas`
+  (polar QRS axis) — three direct `MplCanvas` subclasses; plus the first `dialogs/` module
+  `LeadMorphTableDialog` (native `QTableWidget`, 16×15). `chart_menu.py` gained an
+  `_extra_menu_actions` hook; `display_selector.py` wires the button (retention + `is_calculated`
+  gating). Pure view stage, no §3 compute-escape. 920 green (+18). Human eye-test open. Detail:
+  §9 ledger + code. **Builds on:** D3. **Auto:** equals the CLI lead-morphology columns.
 
 - **G5 — VCG Loops figure (Section-7).**
   **Scope:** the 8th Section-7 button (`view_vcgloops_button` → `view_vcgloops.m`),
@@ -640,7 +643,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | G1 | Section-7 viewers (12L/XYZ/Median ECG-paper figures + gridlines) ✅ | B1,D1 | eye |
 | G2 | summary figure ✅ | D2,F4 | eye + auto |
 | G3 | normal values + polar SVG ✅ | D3,C2 | eye |
-| G4 | lead morphology pop-out | D3 | eye + auto |
+| G4 | lead morphology pop-out (4 windows + Fixed-Y toggle + table dialog) ✅ | D3 | eye + auto |
 | G5 | VCG Loops figure (Section-7 8th button; `loop_rotation_dir` already ported) | D1,G3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
@@ -659,6 +662,30 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **G4 — DONE (2026-07-20).** Lead Morphology pop-out (= `view_lead_morph_fig.m` +
+  `lead_morph_uitable.m`). New `plots/lead_morphology.py` (`LeadMorphologyCanvas` /
+  `SuperimposedLeadsCanvas` / `FrontalAxisCanvas`, direct `MplCanvas` subclasses) + the first
+  `dialogs/` module (`LeadMorphTableDialog`). The Section-5 `lead_morph_button` stub is wired in
+  `display_selector.py` to open all four windows (retention + `is_calculated` gating); `chart_menu.py`
+  gained `_extra_menu_actions(menu)` (the Fixed-Y toggle rides it). 920 green (+18). Human eye-test open.
+  **Facts to not re-derive:**
+  - **Three lead orders.** Grid uses `lead` order `I,II,III,avF,avL,avR,V1..V6,X,Y,Z,VM`; the table
+    uses `avR,avL,avF` (`uitable.m:47`); the port's ECG12 index is `avR,avF,avL`. All access is by
+    *name*, never index. `LeadMorphology` prefixes `L1/L2/L3` ↔ signal attrs `I/II/III`; subplot
+    title = the ECG12 attr (MATLAB's `fn_sig{i+2}`).
+  - **Table VCG-row area cells come from `state.geh`, not `lead_morph`** (VCG leads carry no
+    `*_qrs_area`): X/Y/Z ← `geh.{}Q_area`/`{}T_area`/`svg_{x,y,z}` (QRST cell = the SVG component,
+    not a sum), VM ← `VMQ_area`/`VMT_area`/(sum) (`uitable.m:120-134`).
+  - **Frontal full circle:** `set_thetamin/max(±180)` must come AFTER `set_thetagrids` — the grids
+    otherwise pull theta to the tick span and render a half-circle (matplotlib-version-dependent).
+    `set_theta_direction(-1)` + zero `"E"` = ECG convention (+90° = inferior); band = one `fill_between`
+    wedge.
+  - **Fixed-Y toggle (`LM_scale_y`)** = one shared *height* per panel, each translated to re-center
+    its own signal (not a literal shared `set_ylim`); rides `_extra_menu_actions`, `_make_twin` copies
+    `_fixed_y` (class default `False`).
+  - **Table dialog** is a plain-Qt snapshot (no chart contract, native `QPalette`); Ctrl+C + right-click
+    "Copy to clipboard as CSV" do range/full-table copy (Qt's default grabs one cell). Tests must retain
+    the dialog ref or Qt deletes the C++ table.
 - **G3 — DONE (2026-07-20).** Normal Values + Polar SVG figures (= `normal_range_figure.m`
   / `polar_figures.m`). New `plots/normal_ranges.py` (`NormalRangesCanvas`) + `plots/polar_svg.py`
   (`PolarSvgCanvas`), both **direct `MplCanvas` subclasses** (like `SummaryCanvas`, no ECG-paper

@@ -19,7 +19,14 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 
+from braveheart.gui.dialogs import LeadMorphTableDialog
 from braveheart.gui.panels._widgets import set_bold
+from braveheart.gui.plots.lead_morphology import (
+    FrontalAxisCanvas,
+    LeadMorphologyCanvas,
+    SuperimposedLeadsCanvas,
+)
+from braveheart.gui.plots.mpl_canvas import open_figure_window
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -68,7 +75,8 @@ class DisplaySelector(QWidget):
             self.buttons[caption] = button
             row.addWidget(button)
             if key is None:
-                # Lead Morphology: a G4 pop-out, not a page — momentary + inert here.
+                # Lead Morphology: a G4 pop-out, not a page — momentary button that
+                # opens the four figure/table windows.
                 self.lead_morph_button = button
                 continue
             button.setCheckable(True)
@@ -79,6 +87,36 @@ class DisplaySelector(QWidget):
             )
 
         self.page_buttons[DEFAULT_PAGE].setChecked(True)
+
+        # Lead Morphology pop-out (G4): the button opens four windows (three figures +
+        # the values table), each retained here so Qt does not garbage-collect them.
+        # Gated on Calculate — the only Section-5 button disabled pre-Calculate.
+        self._figure_windows: list[QWidget] = []
+        self.lead_morph_button.clicked.connect(self._open_lead_morphology)
+        controller.state_changed.connect(self._update_enabled)
+        controller.file_loaded.connect(self._update_enabled)
+        self._update_enabled()
+
+    def _open_lead_morphology(self) -> None:
+        """Open the three Lead Morphology figures + the values table (G4)."""
+        self._retain(open_figure_window(LeadMorphologyCanvas(self.controller)))
+        self._retain(open_figure_window(SuperimposedLeadsCanvas(self.controller)))
+        self._retain(open_figure_window(FrontalAxisCanvas(self.controller)))
+        table = LeadMorphTableDialog(self.controller)
+        table.show()
+        self._retain(table)
+
+    def _retain(self, window: QWidget) -> None:
+        """Keep a launched window alive; drop it once the user closes it."""
+        self._figure_windows.append(window)
+        window.destroyed.connect(lambda: self._forget(window))
+
+    def _forget(self, window: QWidget) -> None:
+        if window in self._figure_windows:
+            self._figure_windows.remove(window)
+
+    def _update_enabled(self) -> None:
+        self.lead_morph_button.setEnabled(self.controller.state.is_calculated)
 
 
 __all__ = ["DisplaySelector", "SELECTOR_BUTTONS", "DEFAULT_PAGE"]

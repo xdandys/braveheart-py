@@ -46,12 +46,25 @@ class ChartMenuMixin(_Base):
     def pop_out(self) -> None:
         """Reopen this chart in its own resizable window."""
 
+    def _extra_menu_actions(self, menu: QMenu) -> None:
+        """Add chart-specific items to the right-click menu (subclasses override).
+
+        The default is a no-op, so every chart keeps the bare Save/Pop-Out contract.
+        A subclass with a display toggle (e.g. the Lead Morphology figure's *Fixed Y
+        Axes*) appends its own actions here — called after Save/Pop-Out, below a
+        separator.
+        """
+
     # -- the menu ---------------------------------------------------------------------
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
         menu = QMenu(self)
         menu.addAction("Save as .png…", self._save_png)
         menu.addAction("Pop Out", self.pop_out)
+        before = len(menu.actions())
+        self._extra_menu_actions(menu)
+        if len(menu.actions()) > before:  # a subclass added items → separate them
+            menu.insertSeparator(menu.actions()[before])
         menu.exec(event.globalPos())
 
     def _save_png(self) -> None:
