@@ -532,6 +532,32 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
   **Eye-test:** table matches MATLAB. **Auto:** equals the CLI lead-morphology
   columns.
 
+- **G5 — VCG Loops figure (Section-7).**
+  **Scope:** the 8th Section-7 button (`view_vcgloops_button` → `view_vcgloops.m`),
+  the one Section-7 figure not covered by G1–G3. A 2×3 report over the **median**
+  VCG (`state.median_vcg` + `state.medianbeat`): top row = the QRS/T loop drawn in
+  the three anatomical planes — **Frontal** (XY, view `[0 0 1]`, Y reversed),
+  **Transverse** (XZ, view `[0 -1 0]`, Z reversed), **Left Sagittal** (view
+  `[-1 0 0]`, Y/Z swapped) — each titled with its **QRS rotation direction**
+  (CW/CCW), plotted `Q:Tend` with black-start / green-S / red-Tend markers, a
+  `flipud(jet)` time-**progression** color overlay (toggleable), and dashed
+  zero-reference lines; bottom row = the Median **X/Y/Z** traces with Q/S/Tend
+  markers + QRSon/QRSoff/Toff legend. New `plots/vcg_loops.py` (a direct
+  `MplCanvas` subclass, like `SummaryCanvas`); `FigureBar.vcgloops_button` wired via
+  the Summary path, gated on `is_calculated`. Save-.png (`<name>_vcg_loops.png`) /
+  Pop-Out + the "Toggle Color" progression toggle.
+  **Builds on:** D1, G3.
+  **Pure view stage — NO §3 compute-escape:** the rotation directions come from the
+  **already-ported, golden-tested** `math.loop_rotation_dir` (called with the same
+  three plane bases as `view_vcgloops.m`); every sample is read from golden
+  `state.median_vcg`. The three planes are fixed-camera projections, so render them
+  as **2D** matplotlib axes (project onto each plane) rather than 3D — cosmetic/UX
+  latitude per §4.1.
+  **Eye-test:** the three loops + rotation-direction titles + progression coloring
+  and the Median X/Y/Z traces match the MATLAB `_vcg_loops.png` reference (capture
+  it from the R2026a app while the trial lasts). **Auto:** the CW/CCW rotation
+  labels equal `loop_rotation_dir` over `median_vcg[Q:S]` (already golden).
+
 ### Phase H — Diagnostics, utilities, animation, export, polish
 
 - **H1 — Diagnostic popups.**
@@ -615,6 +641,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | G2 | summary figure ✅ | D2,F4 | eye + auto |
 | G3 | normal values + polar SVG ✅ | D3,C2 | eye |
 | G4 | lead morphology pop-out | D3 | eye + auto |
+| G5 | VCG Loops figure (Section-7 8th button; `loop_rotation_dir` already ported) | D1,G3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
 | H3 | utilities panel | A3b-3,D3 | eye |
