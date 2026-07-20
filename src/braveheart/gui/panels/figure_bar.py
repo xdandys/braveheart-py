@@ -26,6 +26,7 @@ from braveheart.gui.plots.mpl_canvas import open_figure_window
 from braveheart.gui.plots.normal_ranges import NormalRangesCanvas
 from braveheart.gui.plots.polar_svg import PolarSvgCanvas
 from braveheart.gui.plots.summary import SummaryCanvas
+from braveheart.gui.plots.vcg_loops import VcgLoopsCanvas
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -104,6 +105,11 @@ class FigureBar(QGroupBox):
         self.polar_button.clicked.connect(
             lambda: self._retain(open_figure_window(PolarSvgCanvas(self.controller)))
         )
+        # VCG Loops (G5): 2×3 median-loop report, same report-style launch path. Gated
+        # on Calculate (needs median_vcg / medianbeat).
+        self.view_vcgloops_button.clicked.connect(
+            lambda: self._retain(open_figure_window(VcgLoopsCanvas(self.controller)))
+        )
 
         # State gate (PORTING-GUI.md §5): 12L/XYZ need a loaded signal, Med. Beats a
         # Calculate. Both file_loaded and state_changed can flip those, so watch each.
@@ -138,6 +144,7 @@ class FigureBar(QGroupBox):
         self.summary_button.setEnabled(state.is_calculated)
         self.normal_range_button.setEnabled(state.is_calculated)
         self.polar_button.setEnabled(state.is_calculated)
+        self.view_vcgloops_button.setEnabled(state.is_calculated)
 
 
 __all__ = ["FigureBar", "GRID_OPTIONS"]

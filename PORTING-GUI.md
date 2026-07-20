@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1–G4
-> are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
+> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and all of Phase G
+> (G1–G5) are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
 > ledger); the *how-it-was-built* detail lives in the code, its comments, and git —
-> intentionally not repeated here. Live work resumes at **G5** (VCG Loops Section-7 figure).
+> intentionally not repeated here. Live work resumes at **H1** (diagnostic popups).
 
 ---
 
@@ -535,31 +535,23 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
   gating). Pure view stage, no §3 compute-escape. 920 green (+18). Human eye-test open. Detail:
   §9 ledger + code. **Builds on:** D3. **Auto:** equals the CLI lead-morphology columns.
 
-- **G5 — VCG Loops figure (Section-7).**
-  **Scope:** the 8th Section-7 button (`view_vcgloops_button` → `view_vcgloops.m`),
-  the one Section-7 figure not covered by G1–G3. A 2×3 report over the **median**
-  VCG (`state.median_vcg` + `state.medianbeat`): top row = the QRS/T loop drawn in
-  the three anatomical planes — **Frontal** (XY, view `[0 0 1]`, Y reversed),
-  **Transverse** (XZ, view `[0 -1 0]`, Z reversed), **Left Sagittal** (view
-  `[-1 0 0]`, Y/Z swapped) — each titled with its **QRS rotation direction**
-  (CW/CCW), plotted `Q:Tend` with black-start / green-S / red-Tend markers, a
-  `flipud(jet)` time-**progression** color overlay (toggleable), and dashed
-  zero-reference lines; bottom row = the Median **X/Y/Z** traces with Q/S/Tend
-  markers + QRSon/QRSoff/Toff legend. New `plots/vcg_loops.py` (a direct
-  `MplCanvas` subclass, like `SummaryCanvas`); `FigureBar.vcgloops_button` wired via
-  the Summary path, gated on `is_calculated`. Save-.png (`<name>_vcg_loops.png`) /
-  Pop-Out + the "Toggle Color" progression toggle.
-  **Builds on:** D1, G3.
-  **Pure view stage — NO §3 compute-escape:** the rotation directions come from the
-  **already-ported, golden-tested** `math.loop_rotation_dir` (called with the same
-  three plane bases as `view_vcgloops.m`); every sample is read from golden
-  `state.median_vcg`. The three planes are fixed-camera projections, so render them
-  as **2D** matplotlib axes (project onto each plane) rather than 3D — cosmetic/UX
-  latitude per §4.1.
-  **Eye-test:** the three loops + rotation-direction titles + progression coloring
-  and the Median X/Y/Z traces match the MATLAB `_vcg_loops.png` reference (capture
-  it from the R2026a app while the trial lasts). **Auto:** the CW/CCW rotation
-  labels equal `loop_rotation_dir` over `median_vcg[Q:S]` (already golden).
+- **G5 ✅ DONE** — VCG Loops figure (= `view_vcgloops.m`). New `plots/vcg_loops.py`
+  (`VcgLoopsCanvas`, a direct `MplCanvas` subclass like `SummaryCanvas`): a 2×3 report over
+  the median VCG — top row = the QRS/T loop projected into the Frontal (XY) / Transverse (XZ)
+  / Left-Sagittal (ZY) planes as **2D** axes (fixed-camera projections, §4.1), each titled with
+  its `loop_rotation_dir` CW/CCW direction (bases verbatim from `view_vcgloops.m:26-32`, over
+  `median_vcg[Q:S]`), black-start/green-S/red-Tend markers, a `jet_r` progression scatter, and
+  dashed zero lines; bottom row = the Median X/Y/Z traces with Q/S/Tend markers + a
+  QRSon/QRSoff/Toff legend on Z. `FigureBar.view_vcgloops_button` wired via the Summary path,
+  gated on `is_calculated`. Save-.png (`<name>_vcg_loops.png`) / Pop-Out inherited; the MATLAB
+  "Toggle Color" button becomes a checkable right-click action (G4 `_extra_menu_actions`
+  pattern). **Pure view stage, no §3 compute-escape** (`loop_rotation_dir` already golden; every
+  sample from golden `state.median_vcg`). **§4.1 deviations:** 2D projections (not 3D
+  `plot3`+`view`); green S on the *true* S sample (MATLAB top-row `X(fp.S-fp.Q)` is one sample
+  early); Left-Sagittal loop line sliced `Q:Tend` for consistency. +11 tests. Human eye-test
+  open (needs the R2026a `_vcg_loops.png` reference; confirm progression direction + projection
+  orientation aren't mirrored). **Builds on:** D1, G3. **Auto:** CW/CCW labels equal
+  `loop_rotation_dir` over `median_vcg[Q:S]`.
 
 ### Phase H — Diagnostics, utilities, animation, export, polish
 
@@ -644,7 +636,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | G2 | summary figure ✅ | D2,F4 | eye + auto |
 | G3 | normal values + polar SVG ✅ | D3,C2 | eye |
 | G4 | lead morphology pop-out (4 windows + Fixed-Y toggle + table dialog) ✅ | D3 | eye + auto |
-| G5 | VCG Loops figure (Section-7 8th button; `loop_rotation_dir` already ported) | D1,G3 | eye + auto |
+| G5 | VCG Loops figure (Section-7 8th button; 2×3 loop-plane report + Toggle-Color) ✅ | D1,G3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
 | H3 | utilities panel | A3b-3,D3 | eye |
@@ -662,6 +654,27 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **G5 — DONE (2026-07-20).** VCG Loops figure (= `view_vcgloops.m`). New
+  `plots/vcg_loops.py` (`VcgLoopsCanvas`, direct `MplCanvas` subclass); the pre-existing but
+  inert `FigureBar.view_vcgloops_button` wired via the Summary launch path + `is_calculated`
+  gating. A 2×3 report: three plane projections (top) + three median traces (bottom). +11 tests.
+  Human eye-test open.
+  **Facts to not re-derive:**
+  - **Rotation-label bases are plane-specific and live in `view_vcgloops.m:26-32`** —
+    `(normal, horizontal, vertical)` = Frontal `([0 0 -1],[1 0 0],[0 -1 0])`, Transverse
+    `([0 -1 0],[1 0 0],[0 0 -1])`, Left-Sagittal `([1 0 0],[0 0 1],[0 -1 0])`, threshold `0.1`,
+    over `median_vcg[Q:S]`. These are **not** the `metrics/vcg_morphology.py` bases; don't reuse
+    those. The `[0 0 1]`/`[0 -1 0]`/`[-1 0 0]` triples in the §7 scope text are the 3D `view()`
+    *camera* angles, a different thing.
+  - **2D projection axis map:** Frontal = X (horiz) vs Y (invert-y); Transverse = X vs Z
+    (invert-y); Left-Sagittal = Z (invert-x) vs Y (invert-y). `set_aspect("equal")` per panel
+    (= MATLAB DataAspectRatio [1 1 1]) → panels render at unequal heights; that's faithful.
+  - **Progression scatter** = `cm.jet_r`, `c=linspace(1,256, S-Q)` over the QRS portion only
+    (MATLAB `flipud(jet)` + `round(linspace(1,256,n_points))`, `n_points=S-Q`); the three
+    `PathCollection`s are retained so the "Toggle Color" right-click action flips `set_visible`.
+  - **Fiducials via `plots/_fiducials.fiducial()`** (0-based); loop slice `X[q:tend+1]`
+    (MATLAB `Q:Tend` inclusive). Green S uses `slice[s-q]` = the true S sample — the natural
+    0-based index fixes MATLAB's top-row 1-sample-early `X(fp.S-fp.Q)` quirk (§4.1).
 - **G4 — DONE (2026-07-20).** Lead Morphology pop-out (= `view_lead_morph_fig.m` +
   `lead_morph_uitable.m`). New `plots/lead_morphology.py` (`LeadMorphologyCanvas` /
   `SuperimposedLeadsCanvas` / `FrontalAxisCanvas`, direct `MplCanvas` subclasses) + the first
