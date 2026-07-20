@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QGridLayout,
@@ -39,9 +41,23 @@ from braveheart.gui.panels._widgets import (
     tiny_title,
 )
 from braveheart.gui.theme import Theme
+from braveheart.math import azel2xyz, matlab_round, spatial_angle
+from braveheart.pipeline import detect_num_cores
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
+
+#: BRAVEHEART GitHub repo + the doc PDFs at its root (main branch); the info buttons
+#: open these instead of bundling the PDFs (H3).
+_REPO_URL = "https://github.com/BIVectors/BRAVEHEART"
+_DOC_URL = _REPO_URL + "/blob/main/{}"
+
+
+def _fmt_round(value: float, decimals: int) -> str:
+    """MATLAB-round then display, trimming a trailing ``.0`` (``round(x, n)``)."""
+    r = float(matlab_round(value, decimals=decimals))
+    return str(int(r)) if r.is_integer() else str(r)
+
 
 #: The two coordinate sub-panels of the angle converter — ``(title, tag_prefix)``. Each
 #: carries Magnitude/Azimuth/Elevation edits and computed X/Y/Z readouts
@@ -57,19 +73,27 @@ MODULE_FLAGS = [
     ("vcg_morph_option_check", "Calculate VCG Morphology"),
 ]
 
-#: The Information panel's PDF/web launchers — ``(attr, caption)``, in 3x2 grid order
-#: (Check Updates | Equations | Variables, then User Manual | Angle Info).
+#: The Information panel's web launchers — ``(attr, caption, url)``, in 3x2 grid order
+#: (Check Updates | Equations | Variables, then User Manual | Angle Info). Each opens
+#: the BRAVEHEART GitHub page in the browser (the doc PDFs live at the repo root);
+#: Check Updates opens the repo itself (= ``check_version_button``, a plain ``web``).
 INFO_BUTTONS = [
-    ("check_updates_button", "Check Updates"),
-    ("equations_button", "Equations"),
-    ("variables_button", "Variables"),
-    ("user_manual_button", "User Manual"),
-    ("angle_info_button", "Angle Info"),
+    ("check_updates_button", "Check Updates", _REPO_URL),
+    ("equations_button", "Equations", _DOC_URL.format("braveheart_equations.pdf")),
+    ("variables_button", "Variables", _DOC_URL.format("braveheart_variables.pdf")),
+    ("user_manual_button", "User Manual", _DOC_URL.format("braveheart_userguide.pdf")),
+    ("angle_info_button", "Angle Info", _DOC_URL.format("anglesfig.pdf")),
 ]
 
 
 class UtilitiesPage(ReadoutPage):
     """Center page 6.6: the Utilities grab-bag (Dark Mode button live)."""
+
+    # The module-flag checkboxes are created dynamically from MODULE_FLAGS via
+    # setattr; declare them so static tooling (and params.pull_module_flags) see them.
+    geh_option_check: QCheckBox
+    lead_morph_option_check: QCheckBox
+    vcg_morph_option_check: QCheckBox
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(controller, parent)
@@ -125,6 +149,7 @@ class UtilitiesPage(ReadoutPage):
         result = QHBoxLayout()
         result.setSpacing(6)
         self.calc_angle_button = QPushButton("Calculate Angle")
+        self.calc_angle_button.clicked.connect(self._on_calc_angle)
         angle_value = tiny(QLabel("0"))
         self.readouts["v1_v2_angle_txt"] = angle_value
         angle_caption = set_bold(tiny(QLabel("Angle:")))
@@ -174,6 +199,31 @@ class UtilitiesPage(ReadoutPage):
         grid.setColumnStretch(1, 1)
         return tiny_title(box)
 
+    def _on_calc_angle(self) -> None:
+        """Convert the two az/el vectors to X/Y/Z and their spatial angle.
+
+        Port of ``braveheart_gui.m:5333-5363``: read the six magnitude/azimuth/
+        elevation edits, convert each vector with :func:`azel2xyz` (the existing,
+        golden library function), show X/Y/Z at 3 decimals and the between-vectors
+        :func:`spatial_angle` at 2 — the ``round(...,3)`` / ``round(...,2)`` MATLAB
+        applies. Rounding/formatting is view logic; the vectors themselves come from
+        the library. Non-numeric input is a no-op (= MATLAB's ``str2num`` → empty).
+        """
+        coords: dict[str, tuple[float, float, float]] = {}
+        for _title, prefix in ANGLE_VECTORS:
+            try:
+                mag = float(self.inputs[f"{prefix}_mag_txt"].text())
+                az = float(self.inputs[f"{prefix}_az_txt"].text())
+                el = float(self.inputs[f"{prefix}_el_txt"].text())
+            except ValueError:
+                return
+            xyz = azel2xyz(mag, az, el)
+            coords[prefix] = xyz
+            for axis, value in zip("xyz", xyz, strict=True):
+                self.readouts[f"{prefix}_{axis}_txt"].setText(_fmt_round(value, 3))
+        angle = spatial_angle(coords["v1"], coords["v2"])
+        self.readouts["v1_v2_angle_txt"].setText(_fmt_round(angle, 2))
+
     # -- demographics ----------------------------------------------------------
 
     def _build_demographics(self) -> QGroupBox:
@@ -215,10 +265,14 @@ class UtilitiesPage(ReadoutPage):
         grid.setContentsMargins(6, 2, 6, 4)
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(3)
-        # Static placeholder count; H3 rebuilds the label and combo to the real core
-        # count via detect_num_cores() for parallel batch (num_par_workers).
-        self.cores_avail_label = tiny(QLabel("# Cores Available:"))
-        self.num_cores_combo = make_combo(["1"])
+        # Real core count via detect_num_cores() (= MATLAB's, braveheart_gui.m:189-199):
+        # the combo lists 1..N and defaults to N (all cores). H5's Batch reads it as
+        # num_par_workers. (MATLAB's GPU dropdown is a dead stub — not ported.)
+        n_cores = detect_num_cores()
+        self.cores_avail_label = tiny(QLabel(f"# Cores Available: {n_cores}"))
+        self.num_cores_combo = make_combo(
+            [str(i) for i in range(1, n_cores + 1)], current_index=n_cores - 1
+        )
         grid.addWidget(self.cores_avail_label, 0, 0, 1, 3)
         grid.addWidget(set_bold(tiny(QLabel("# Cores to Use:"))), 1, 0)
         grid.addWidget(self.num_cores_combo, 1, 1)  # content-narrow, not full width
@@ -268,6 +322,8 @@ class UtilitiesPage(ReadoutPage):
         layout.setContentsMargins(6, 2, 6, 4)
         layout.setSpacing(2)
         self.errorlog_check = set_bold(QCheckBox("Error Logging"))  # default off
+        # H3: a failed load/Calculate writes a timestamped log when this is on.
+        self.errorlog_check.toggled.connect(self.controller.set_error_logging)
         note = tiny(
             QLabel("Logs information on errors to braveheart_error_log_<date_time>.txt")
         )
@@ -331,9 +387,12 @@ class UtilitiesPage(ReadoutPage):
         grid.setContentsMargins(6, 2, 6, 4)
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(3)
-        for i, (attr, caption) in enumerate(INFO_BUTTONS):
+        for i, (attr, caption, url) in enumerate(INFO_BUTTONS):
             button = set_bold(QPushButton(caption))
             setattr(self, attr, button)
+            button.clicked.connect(
+                lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u))
+            )
             grid.addWidget(button, i // 3, i % 3)  # 3x2 grid, row-major
         for c in range(3):
             grid.setColumnStretch(c, 1)

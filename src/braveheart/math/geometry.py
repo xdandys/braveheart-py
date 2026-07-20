@@ -64,6 +64,19 @@ def dihedral(n1: npt.ArrayLike, n2: npt.ArrayLike) -> float:
     return float(di)
 
 
+def spatial_angle(v1: npt.ArrayLike, v2: npt.ArrayLike) -> float:
+    """Full angle (0-180 degrees) between two 3-vectors.
+
+    The numerically-robust ``rad2deg(atan2(norm(cross), dot))`` form used by the
+    GUI's spatial-angle converter (``braveheart_gui.m:5360``). Because it uses
+    ``norm(cross(...))`` (always >= 0) the result spans the full ``[0, 180]``,
+    unlike :func:`dihedral`, which takes ``abs(dot)`` and returns the acute angle.
+    """
+    a = np.asarray(v1, dtype=float)
+    b = np.asarray(v2, dtype=float)
+    return float(np.degrees(np.arctan2(np.linalg.norm(np.cross(a, b)), np.dot(a, b))))
+
+
 def center_of_mass(signal: npt.ArrayLike) -> int:
     """1-based weighted centroid (center of voltage) of a signal, rounded.
 

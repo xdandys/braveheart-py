@@ -21,16 +21,23 @@ _SYNTH = DEMO_DIR / "example_demographics.xml"
 
 
 def test_muse_examples_are_deidentified() -> None:
-    """The vendored MUSE examples carry no demographics -> all N/A."""
+    """The vendored MUSE examples carry no demographics -> all N/A but the filename."""
     for i in (1, 2, 3, 4):
         demo = load_demographics(MUSE_DIR / f"example{i}.xml", "muse_xml")
-        assert demo == EcgDemographics(age="N/A", sex="N/A", race="N/A")
+        # Filename is always set (MATLAB unconditionally); everything else stays N/A.
+        assert demo == EcgDemographics(filename=f"example{i}.xml")
 
 
 def test_muse_populated_fixture() -> None:
     """The synthetic MUSE XML's <PatientDemographics> is read verbatim."""
     demo = load_demographics(_SYNTH, "muse_xml")
-    assert demo == EcgDemographics(age="72", sex="MALE", race="Caucasian")
+    assert demo == EcgDemographics(
+        filename="example_demographics.xml",
+        patient_id="SYNTH-0001",
+        age="72",
+        sex="MALE",
+        race="Caucasian",
+    )
 
 
 def test_format_autodetect_by_extension() -> None:

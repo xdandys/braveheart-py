@@ -35,6 +35,7 @@ from braveheart.core import Annoparams
 from braveheart.gui import params, resources
 from braveheart.gui.controller import Controller
 from braveheart.gui.demographics import apply_demographics, pull_demographics
+from braveheart.gui.dialogs.demographics_data import DemographicsDataDialog
 from braveheart.gui.panels import (
     AnnotationPanel,
     BeatEditor,
@@ -138,6 +139,14 @@ class MainWindow(QMainWindow):
         # Calculate/removal also emit state_changed, which would overwrite whatever the
         # user typed. MATLAB fills them inside the load path only (:3357-3387).
         self.controller.file_loaded.connect(self._refresh_demographics)
+        # H3: Demographics "View Data" opens a metadata table (read_xml_metadata_button)
+        # — needs a loaded file, so it is gated on is_loaded like the export buttons.
+        self.info_stack.utilities_page.view_data_button.clicked.connect(
+            self._on_view_data
+        )
+        self.controller.file_loaded.connect(self._update_view_data_state)
+        self.controller.state_changed.connect(self._update_view_data_state)
+        self._update_view_data_state()
         # D1: Calculate runs the full analysis; the annotation panel's fiducial-point
         # statistics table fills from the resulting beat_stats (= update_gui_values.m).
         self.annotation_panel.calculate_button.clicked.connect(
@@ -149,6 +158,11 @@ class MainWindow(QMainWindow):
         # build this patient's normal ranges (= pull_gui_demographics.m).
         self.controller.set_demographics_provider(
             lambda: pull_demographics(self.info_stack.utilities_page)
+        )
+        # H3: Calculate reads the Utilities module checkboxes so a de-selected module
+        # is filled with NaN (= module_output's flags struct) instead of computed.
+        self.controller.set_module_flags_provider(
+            lambda: params.pull_module_flags(self.info_stack.utilities_page)
         )
         self.controller.state_changed.connect(self._refresh_calculations)
         # Unlike MATLAB, the Highlight checkbox is live (readouts._mark_out_of_range):
@@ -306,6 +320,19 @@ class MainWindow(QMainWindow):
         demo = self.controller.state.file_demographics
         if demo is not None:
             apply_demographics(self.info_stack.utilities_page, demo)
+
+    def _on_view_data(self) -> None:
+        """Open the demographics metadata table for the loaded file (H3)."""
+        demo = self.controller.state.file_demographics
+        if demo is None:
+            return
+        DemographicsDataDialog(demo, self).exec()
+
+    def _update_view_data_state(self) -> None:
+        """Enable "View Data" only once a file is loaded (it reads its metadata)."""
+        self.info_stack.utilities_page.view_data_button.setEnabled(
+            self.controller.state.is_loaded
+        )
 
     def _refresh_statistics(self) -> None:
         """Sync the Section-3 QRS/JT/QT × Med/Min/Max/IQR table to beat_stats (D1).

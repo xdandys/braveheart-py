@@ -34,11 +34,13 @@ from typing import TYPE_CHECKING
 
 from braveheart.core import Annoparams
 from braveheart.gui.panels.annotation_panel import VCG_ORIGIN, ZERO_REF
+from braveheart.metrics.module_output import ModuleFlags
 
 if TYPE_CHECKING:
     from braveheart.gui.panels.annotation_panel import AnnotationPanel
     from braveheart.gui.panels.load_panel import LoadPanel
     from braveheart.gui.panels.removal_panel import RemovalPanel
+    from braveheart.gui.panels.utilities_page import UtilitiesPage
 
 # -- dropdown display <-> Annoparams enum value (MATLAB zero_ref_list / vcg_origin_list)
 _ZERO_REF_TO_FLAG = dict(
@@ -192,4 +194,21 @@ def from_annoparams(
     removal.remove_pvcs_radio.setChecked(not aps.keep_pvc)
 
 
-__all__ = ["from_annoparams", "to_annoparams"]
+def pull_module_flags(util_page: UtilitiesPage) -> ModuleFlags:
+    """Read the Utilities-page module checkboxes into a :class:`ModuleFlags`.
+
+    Ports the ``flags`` struct the MATLAB GUI builds on every Calculate
+    (``braveheart_gui.m:866-877``): the three "ECG/VCG Processing Options"
+    checkboxes decide which of ``geh`` / ``lead_morph`` / ``vcg_morph`` are actually
+    computed vs. filled with NaN by ``module_output``. Unlike the parameter widgets
+    above these are **not** part of ``Annoparams`` — they are a separate config
+    object, so this lives beside (not inside) :func:`to_annoparams`.
+    """
+    return ModuleFlags(
+        vcg_calc_flag=util_page.geh_option_check.isChecked(),
+        lead_morph_flag=util_page.lead_morph_option_check.isChecked(),
+        vcg_morph_flag=util_page.vcg_morph_option_check.isChecked(),
+    )
+
+
+__all__ = ["from_annoparams", "pull_module_flags", "to_annoparams"]

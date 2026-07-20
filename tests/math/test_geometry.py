@@ -12,6 +12,7 @@ from braveheart.math.geometry import (
     dihedral,
     ecg_axis,
     loop_rotation_dir,
+    spatial_angle,
     vector,
     xyz2azel,
 )
@@ -54,6 +55,13 @@ def test_dihedral(func_goldens_layer0: dict[str, Any]) -> None:
     assert_close(
         dihedral(g["dihedral_n1"], g["dihedral_n2"]), g["dihedral"], TOL, "dihedral"
     )
+
+
+@pytest.mark.golden
+def test_spatial_angle(func_goldens_layer0: dict[str, Any]) -> None:
+    g = func_goldens_layer0
+    got = spatial_angle(g["spatial_angle_v1"], g["spatial_angle_v2"])
+    assert_close(got, g["spatial_angle"], TOL, "spatial_angle")
 
 
 @pytest.mark.golden

@@ -17,6 +17,7 @@ from braveheart.math.geometry import (
     dihedral,
     ecg_axis,
     loop_rotation_dir,
+    spatial_angle,
     vector,
     xyz2azel,
 )
@@ -76,6 +77,7 @@ __all__ = [
     "saiqrst",
     "sgolay_deriv1",
     "shift_xyz",
+    "spatial_angle",
     "stretch_x_query",
     "svd_canon",
     "vector",

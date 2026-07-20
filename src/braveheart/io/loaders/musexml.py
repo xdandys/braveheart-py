@@ -133,23 +133,36 @@ def _opt_text(elem: ET.Element, tag: str) -> str:
     return child.text.strip()
 
 
-def load_demographics(filename: str | Path) -> EcgDemographics:
-    """Read age / sex / race from a GE MUSE XML (``xml_demographics.m`` MUSE branch).
+def _opt_from(elem: ET.Element | None, tag: str) -> str:
+    """:func:`_opt_text` guarded on a possibly-absent parent block (→ ``MISSING``)."""
+    return _opt_text(elem, tag) if elem is not None else MISSING
 
-    Pulls the ``<PatientDemographics>`` children ``<PatientAge>`` / ``<Gender>`` /
-    ``<Race>``; any missing field (or a file with no ``<PatientDemographics>`` block —
-    e.g. the de-identified examples) stays ``MISSING``. The registry
-    (:func:`braveheart.io.registry.load_demographics`) discovers this function by name,
-    so MUSE demographics flow through the same format-agnostic entry point as every
-    other loader capability.
+
+def load_demographics(filename: str | Path) -> EcgDemographics:
+    """Read the patient metadata from a GE MUSE XML (``xml_demographics.m`` MUSE case).
+
+    Pulls the ``<PatientDemographics>`` children (``PatientID`` / ``PatientFirstName`` /
+    ``PatientLastName`` / ``DateofBirth`` / ``PatientAge`` / ``Gender`` / ``Race``) and
+    the ``<TestDemographics>`` acquisition ``Date`` / ``Time``; ``Filename`` is always
+    the file's basename (MATLAB sets it unconditionally). Any missing field — or a file
+    with no ``<PatientDemographics>`` block, e.g. the de-identified examples — stays
+    ``MISSING``. The registry (:func:`braveheart.io.registry.load_demographics`) finds
+    this function by name, so MUSE demographics flow through the same format-agnostic
+    entry point as every other loader capability.
     """
     root = ET.parse(filename).getroot()
     # Descendant search (= MATLAB getElementsByTagName), not just direct children.
     demo = root.find(".//PatientDemographics")
-    if demo is None:
-        return EcgDemographics()
+    test = root.find(".//TestDemographics")
     return EcgDemographics(
-        age=_opt_text(demo, "PatientAge"),
-        sex=_opt_text(demo, "Gender"),
-        race=_opt_text(demo, "Race"),
+        filename=Path(filename).name,
+        patient_id=_opt_from(demo, "PatientID"),
+        firstname=_opt_from(demo, "PatientFirstName"),
+        lastname=_opt_from(demo, "PatientLastName"),
+        dob=_opt_from(demo, "DateofBirth"),
+        age=_opt_from(demo, "PatientAge"),
+        sex=_opt_from(demo, "Gender"),
+        race=_opt_from(demo, "Race"),
+        date=_opt_from(test, "AcquisitionDate"),
+        time=_opt_from(test, "AcquisitionTime"),
     )

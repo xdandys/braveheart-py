@@ -33,6 +33,7 @@ from braveheart.gui.panels.figure_bar import GRID_OPTIONS
 from braveheart.gui.panels.morphology_page import MORPH_OPTIONS
 from braveheart.gui.panels.utilities_page import MODULE_FLAGS
 from braveheart.gui.panels.vcg_page import VIS_OPTIONS
+from braveheart.pipeline import detect_num_cores
 
 
 def _items(combo: QComboBox) -> list[str]:
@@ -630,8 +631,11 @@ def test_utilities_demographics_and_cores(qapp: object) -> None:
     assert _items(page.race_combo) == ["White", "Other", "N/A"]
     assert page.race_combo.currentText() == "N/A"
     assert page.view_data_button.text() == "View Data"
-    # Multiple Cores (parallel batch) kept; GPU Settings dropped.
-    assert _items(page.num_cores_combo) == ["1"]
+    # Multiple Cores (parallel batch) kept; GPU Settings dropped. H3 fills the combo
+    # with the real core count (1..N, default N) via detect_num_cores().
+    n_cores = detect_num_cores()
+    assert _items(page.num_cores_combo) == [str(i) for i in range(1, n_cores + 1)]
+    assert page.num_cores_combo.currentText() == str(n_cores)
 
 
 def test_utilities_flags_and_toggles(qapp: object) -> None:

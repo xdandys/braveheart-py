@@ -17,11 +17,13 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), all of Phase G
-> (G1–G5), H1, and H2 are complete** — H1's seven diagnostic popups all ship, and H2
+> (G1–G5), H1, H2, and H3 are complete** — H1's seven diagnostic popups all ship, H2
 > wires all five export controls (results CSV/XLSX, `.mat` bundle, XYZ/median
-> waveforms, `.anno`). Completed stages are collapsed to one-line pointers in §7 (+ a
-> terse §9 ledger); the *how-it-was-built* detail lives in the code, its comments, and
-> git — intentionally not repeated here. **Live work resumes at H3 (Utilities panel).**
+> waveforms, `.anno`), and H3 makes the Utilities panel functional (angle converter,
+> module flags, cores, View-Data, info links, error logging). Completed stages are
+> collapsed to one-line pointers in §7 (+ a terse §9 ledger); the *how-it-was-built*
+> detail lives in the code, its comments, and git — intentionally not repeated here.
+> **Live work resumes at H4 (Animated VCG).**
 
 ---
 
@@ -531,14 +533,10 @@ open (capture R2026a references while the trial lasts).
   byte-identical to `braveheart analyze`. Human eye-test open (Success! flash +
   append across two exports). Detail in §9.
 
-- **H3 — Utilities panel (Section 6.6).**
-  **Scope:** magnitude/azimuth/elevation → Cartesian converter + Calculate-Angle;
-  module-flag checkboxes (gate D-phase modules); GPU/CPU dropdowns + core count;
-  demographics View-Data chart; Safe Mode / Highlight / Error-Logging checkboxes;
-  info buttons (User Manual, Equations, Variables, Check Updates).
-  **Builds on:** A3b-3 (Section 6.6 shell), D3.
-  **Eye-test:** the angle converter computes correctly; toggling a module flag
-  then Calculate hides/shows that module's results.
+- **H3 ✅ DONE** — Utilities panel (Section 6.6): angle converter (`math.spatial_angle` +
+  the existing `azel2xyz`), module-flag gating (Controller `set_module_flags_provider`
+  → `calculate()`), real core count, demographics View-Data dialog, info→GitHub links,
+  functional Error Logging (`gui/error_log.py`). **Builds on:** A3b-3, D3. Detail in §9.
 
 - **H4 — Animated VCG.**
   **Scope:** `animated_vcg.py` (= `plot_animated_VCG.m`): 3×5 grid (GL 3D loop + 3
@@ -595,7 +593,7 @@ open (capture R2026a references while the trial lasts).
 | G5 | VCG Loops figure (Section-7 8th button; 2×3 loop-plane report + Toggle-Color) ✅ | D1,G3 | eye + auto |
 | H1 | diagnostic popups — noise/threshold/outlier/quality + offsets/xyz-stats/pvc-data ✅ | B1,D2,D3 | eye + auto |
 | H2 | export (CSV/XLSX/MAT/anno) ✅ | D3 | **auto** |
-| H3 | utilities panel | A3b-3,D3 | eye |
+| H3 | utilities panel (angle converter, module flags, cores, View-Data, info links, error log) ✅ | A3b-3,D3 | eye + auto |
 | H4 | animated VCG | E1 | eye |
 | H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
 
@@ -610,6 +608,39 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H3 — DONE (2026-07-20).** Utilities panel (Section 6.6) made functional. **§3
+  compute-escape:** new `math/geometry.py` `spatial_angle` (full 0–180° `atan2(norm(cross),
+  dot)` form — distinct from `dihedral`'s acute `abs(dot)`), golden vs R2026a via a
+  `func_goldens_layer0.mat` regen (`gen_goldens_layer0.m`, +3 keys, all shared values
+  bit-identical; `test_spatial_angle`). The A3b-3 "extract azel2xyz" note was **stale** —
+  `azel2xyz` shipped in Stage 2 already golden, so the converter just calls it. **Angle
+  converter** (`utilities_page._on_calc_angle`, = `braveheart_gui.m:5333-5363`): reads the
+  six mag/az/el edits, `azel2xyz` per vector (X/Y/Z at 3 dp), `spatial_angle` (2 dp); pure
+  view math, non-numeric input a no-op. **Module flags** — the one real controller change:
+  `calculate()` stopped hardcoding `ModuleFlags()` and now reads them via a new
+  `set_module_flags_provider` (mirrors the demographics provider), fed by
+  `params.pull_module_flags(util_page)` registered in MainWindow; a de-selected module falls
+  through to `module_output`'s `allnan()` (not `None`) exactly as MATLAB's `flags` struct,
+  so that page blanks and the numeric oracle is untouched with all-on. **Multiple Cores**
+  populated from `detect_num_cores()` (1..N, default N); GPU dropdown intentionally not
+  ported (dead MATLAB stub). **Demographics View-Data** — new `dialogs/demographics_data.py`
+  `DemographicsDataDialog` (name/value table over `state.file_demographics`, = the
+  `read_xml_metadata_button` uitable). To match MATLAB's full `M` struct, `EcgDemographics`
+  (`io/demographics.py`) grew from age/sex/race to the **10 display fields** (filename,
+  PatientID, first/last name, DOB, age, sex, race, acquisition date/time, declaration order
+  = MATLAB's), and `musexml.load_demographics` now reads them all (filename set
+  unconditionally; the covariate pull still uses only age/sex/race). Gated on `is_loaded`.
+  **Info buttons** open the
+  BRAVEHEART GitHub repo/doc-PDF blob URLs via `QDesktopServices` (**user revised** mid-stage
+  from bundling the PDFs to linking — no assets/`resources`/`pyproject` change).
+  **Error Logging** — new `gui/error_log.py` `write_error_log` (timestamped
+  `braveheart_error_log_*.txt` with FILE/DATE/OS header + `Annoparams` dump + traceback,
+  = `braveheart_gui.m:3282-3315`); `Controller.set_error_logging` + a `try/except` around
+  `calculate()` and the load `_process()` that logs then **re-raises** (log failure is
+  swallowed, never masks the real error). +13 tests (`tests/gui/test_utilities.py` ×12 +
+  `test_spatial_angle`; `test_panels`/`test_demographics` updated for the enriched cores
+  combo + demographics struct). Human eye-test open (angle result; module-flag toggle
+  blanks a page; View-Data metadata table).
 - **H2 — DONE (2026-07-20).** Export — all five controls wired (= `export_button_Callback`
   + `export_mat_data_button_Callback` + `export_xyz_waveform_button_Callback` +
   `export_medianbeat_waveform_button_Callback` + `export_csv_button_Callback`). **Library

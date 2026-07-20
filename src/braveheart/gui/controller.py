@@ -34,6 +34,7 @@ from braveheart.gui.diagnostics import (
     ThresholdDiagnostics,
     XyzStatsDiagnostics,
 )
+from braveheart.gui.error_log import write_error_log
 from braveheart.gui.state import AppState, Demographics
 from braveheart.gui.theme import Theme
 from braveheart.io import load_demographics
@@ -134,6 +135,13 @@ class Controller(QObject):
         #: demographics.pull_demographics). None → all-missing, so the normal-range
         #: regression falls back to its population means.
         self._demographics_provider: Callable[[], Demographics] | None = None
+        #: The same hook for the Utilities-page module flags (H3, set by MainWindow via
+        #: params.pull_module_flags). None → all modules on (the CLI default).
+        self._module_flags_provider: Callable[[], ModuleFlags] | None = None
+        #: When set (Utilities "Error Logging"), a failed load/Calculate writes a
+        #: timestamped braveheart_error_log_*.txt before re-raising (H3, set via
+        #: :meth:`set_error_logging`).
+        self._error_logging = False
 
     @property
     def state(self) -> AppState:
@@ -148,6 +156,20 @@ class Controller(QObject):
     ) -> None:
         """Register the widget→Demographics pull (D3); see :meth:`_classify_normal`."""
         self._demographics_provider = provider
+
+    def set_module_flags_provider(
+        self, provider: Callable[[], ModuleFlags] | None
+    ) -> None:
+        """Register the widget→ModuleFlags pull (H3); read by :meth:`calculate`."""
+        self._module_flags_provider = provider
+
+    def set_error_logging(self, on: bool) -> None:  # noqa: FBT001 - Qt slot
+        """Toggle the Utilities "Error Logging" flag (H3); see :meth:`_log_error`.
+
+        Persists on the controller and is consulted only when a load or Calculate
+        raises. Emits nothing — it changes no displayed data.
+        """
+        self._error_logging = bool(on)
 
     # -- theme -----------------------------------------------------------------
 
@@ -236,27 +258,31 @@ class Controller(QObject):
         Raises whatever the loader raises (bad path/format/parse); callers surface it.
         """
         aps = self._build_aps(cwt=cwt)
-        ecg_raw = ECG12.from_file(path, format=fmt)
-        state = self._state
+        try:
+            ecg_raw = ECG12.from_file(path, format=fmt)
+            state = self._state
 
-        lead_ispaced: dict[str, int] | None
-        hr: float | None
-        if state.safe_mode:
-            filtered, _highpass_lvl = ecg_raw.filter(float("nan"), aps)
-            vcg = VCG.from_ecg(filtered, aps)
-            qrs = vcg.peaks(aps)
-            lead_ispaced = None
-            hr = None
-        else:
-            calc_aps = dataclasses.replace(
-                aps, outlier_removal=0, pvc_removal=0, debug=0
-            )
-            batchout = batch_calc(ecg_raw, calc_aps, Qualparams())
-            filtered = batchout.filtered_ecg
-            vcg = batchout.filtered_vcg
-            qrs = np.asarray(batchout.beats_final.QRS, dtype=np.intp)
-            lead_ispaced = batchout.lead_ispaced
-            hr = batchout.hr_orig
+            lead_ispaced: dict[str, int] | None
+            hr: float | None
+            if state.safe_mode:
+                filtered, _highpass_lvl = ecg_raw.filter(float("nan"), aps)
+                vcg = VCG.from_ecg(filtered, aps)
+                qrs = vcg.peaks(aps)
+                lead_ispaced = None
+                hr = None
+            else:
+                calc_aps = dataclasses.replace(
+                    aps, outlier_removal=0, pvc_removal=0, debug=0
+                )
+                batchout = batch_calc(ecg_raw, calc_aps, Qualparams())
+                filtered = batchout.filtered_ecg
+                vcg = batchout.filtered_vcg
+                qrs = np.asarray(batchout.beats_final.QRS, dtype=np.intp)
+                lead_ispaced = batchout.lead_ispaced
+                hr = batchout.hr_orig
+        except Exception as exc:  # noqa: BLE001 - log then re-raise, never swallow
+            self._log_error(aps, exc, filename=Path(path).name)
+            raise
 
         state.filename = str(Path(path))
         state.ecg_format = fmt
@@ -271,6 +297,23 @@ class Controller(QObject):
         # format-agnostic registry entry point; a file with none yields all-N/A.
         state.file_demographics = load_demographics(path, fmt)
         self._clear_results()
+
+    def _log_error(
+        self, aps: Annoparams, exc: BaseException, *, filename: str | None = None
+    ) -> None:
+        """Write the error log if Error Logging is on; never mask the real error.
+
+        The log goes to the current working directory (= MATLAB's ``getcurrentdir``).
+        A failure *writing* the log is swallowed so the original exception still
+        propagates unchanged.
+        """
+        if not self._error_logging:
+            return
+        name = filename if filename is not None else (self._state.filename or "")
+        try:
+            write_error_log(Path.cwd(), name, aps, exc)
+        except OSError:
+            pass
 
     def _clear_results(self) -> None:
         """Drop every Calculate result so a fresh load/reload starts uncalculated.
@@ -867,28 +910,36 @@ class Controller(QObject):
         if state.ecg_raw is None:
             return
         aps = self._widget_aps()
-        qps = Qualparams()
-        flags = ModuleFlags()  # all modules on = CLI default; Utilities toggles → H3
-        calc_aps = dataclasses.replace(aps, pvc_removal=0, outlier_removal=0)
+        try:
+            qps = Qualparams()
+            flags = (  # Utilities module checkboxes (H3); default all-on = CLI default
+                self._module_flags_provider()
+                if self._module_flags_provider is not None
+                else ModuleFlags()
+            )
+            calc_aps = dataclasses.replace(aps, pvc_removal=0, outlier_removal=0)
 
-        batchout = batch_calc(state.ecg_raw, calc_aps, qps)
-        # Flag on the full beat set. MATLAB's order (outliers, then PVCs) is preserved
-        # though the two are independent — each reads only Q/QRS/S/Tend.
-        beats = batchout.beats_final.find_outliers(
-            batchout.filtered_vcg, aps
-        ).find_pvcs(batchout.filtered_vcg, aps)
+            batchout = batch_calc(state.ecg_raw, calc_aps, qps)
+            # Flag on the full beat set. MATLAB's order (outliers, then PVCs) is
+            # preserved though the two are independent — each reads only Q/QRS/S/Tend.
+            beats = batchout.beats_final.find_outliers(
+                batchout.filtered_vcg, aps
+            ).find_pvcs(batchout.filtered_vcg, aps)
 
-        for kind, removal in (
-            ("pvc", aps.pvc_removal),
-            ("outlier", aps.outlier_removal),
-        ):
-            if not removal:
-                continue
-            removed = self._apply_removal(beats, kind, calc_aps, qps)
-            if removed is not None:
-                batchout, beats = removed, removed.beats_final
+            for kind, removal in (
+                ("pvc", aps.pvc_removal),
+                ("outlier", aps.outlier_removal),
+            ):
+                if not removal:
+                    continue
+                removed = self._apply_removal(beats, kind, calc_aps, qps)
+                if removed is not None:
+                    batchout, beats = removed, removed.beats_final
 
-        self._store_results(batchout, beats, aps, qps, flags)
+            self._store_results(batchout, beats, aps, qps, flags)
+        except Exception as exc:  # noqa: BLE001 - log then re-raise, never swallow
+            self._log_error(aps, exc)
+            raise
         self.state_changed.emit()
 
     def remove_pvcs(self) -> None:

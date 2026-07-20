@@ -78,6 +78,11 @@ F.xyz2azel = [rr2 raz2 rel2];
 F.vector = [vel vaz vmag];
 F.dihedral_n1 = [1 0 0]; F.dihedral_n2 = [0.3 0.8 -0.2];
 F.dihedral = dihedral([1 0 0], [0.3 0.8 -0.2]);
+% spatial_angle: full 0-180 deg angle between two vectors, the GUI's
+% converter formula (braveheart_gui.m:5360) -- rad2deg(atan2(norm(cross),dot)).
+F.spatial_angle_v1 = [1 0 0]; F.spatial_angle_v2 = [0.3 0.8 -0.2];
+F.spatial_angle = rad2deg(atan2(norm(cross(F.spatial_angle_v1, F.spatial_angle_v2)), ...
+    dot(F.spatial_angle_v1, F.spatial_angle_v2)));
 F.center_of_mass = center_of_mass(VM);
 F.ecg_axis_args = [0.8 -0.3 0.6 -0.5];
 F.ecg_axis = ecg_axis(0.8, -0.3, 0.6, -0.5);
