@@ -17,13 +17,15 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), all of Phase G
-> (G1–G5), H1, H2, and H3 are complete** — H1's seven diagnostic popups all ship, H2
+> (G1–G5), H1, H2, H3, and H4 are complete** — H1's seven diagnostic popups all ship, H2
 > wires all five export controls (results CSV/XLSX, `.mat` bundle, XYZ/median
-> waveforms, `.anno`), and H3 makes the Utilities panel functional (angle converter,
-> module flags, cores, View-Data, info links, error logging). Completed stages are
-> collapsed to one-line pointers in §7 (+ a terse §9 ledger); the *how-it-was-built*
-> detail lives in the code, its comments, and git — intentionally not repeated here.
-> **Live work resumes at H4 (Animated VCG).**
+> waveforms, `.anno`), H3 makes the Utilities panel functional (angle converter,
+> module flags, cores, View-Data, info links, error logging), and H4 ships the Animated
+> VCG window (3D loop + walls/shadows/drop-lines + 6 side panels + Play + Save video).
+> Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
+> *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
+> repeated here. **Open stages: H4b (show-body orientation inset — H4's deferred face
+> avatar, on the loop + animation window) and H5 (batch/convert/split + shortcuts + polish).**
 
 ---
 
@@ -538,14 +540,35 @@ open (capture R2026a references while the trial lasts).
   → `calculate()`), real core count, demographics View-Data dialog, info→GitHub links,
   functional Error Logging (`gui/error_log.py`). **Builds on:** A3b-3, D3. Detail in §9.
 
-- **H4 — Animated VCG.**
-  **Scope:** `animated_vcg.py` (= `plot_animated_VCG.m`): 3×5 grid (GL 3D loop + 3
-  projection walls + 3 traces), QTimer-driven moving dot + synchronized
-  shadows/drop-lines/markers, Step control, Play, Save AVI (imageio-ffmpeg). Face
-  inset optional.
-  **Builds on:** E1.
-  **Eye-test:** the dot traverses the loop with all seven panels synchronized;
-  Play resets to sample 1; Save produces a playable video.
+- **H4 ✅ DONE** — Animated VCG window (= `plot_animated_VCG.m`). Standalone window: a GL
+  3D loop (`AnimatedVcgView`, subclass of E1's `VcgLoopView`) with three translucent
+  projection walls + gray shadow curves + a moving dot / shadow dots / drop-lines, beside a
+  matplotlib 6-panel canvas (`AnimatedProjections`: XY/XZ/YZ projections + X/Y/Z traces).
+  QTimer-driven Play; Save video (imageio-ffmpeg, MP4 default). Geometry is Qt-free in
+  `vcg_scene.build_animation_scene`/`animation_frame` (no §3 compute-escape — only golden
+  `shift_xyz`). Face inset **deferred to H4b**. **Builds on:** E1. Detail in §9. Human
+  eye-test open.
+
+- **H4b — Show-body orientation inset (`face_figure`).** The H4 leftover, split out as its
+  own stage (user request).
+  **Scope:** port `face_figure.m` + `toggle_face_figure.m` as a reusable **orientation
+  inset** — the little 3D avatar (blue sphere head, two black-sphere eyes, a blue-sphere
+  nose, a filled-semicircle mouth, a red cone; `axis off`, `[-1,1]³`) — rendered as a small
+  GL view pinned to a corner of the 3D loop and **slaved to the main camera pose** so it
+  shows which way the loop is being viewed. Wire the (currently inert) `show_body_button` on
+  the VCG page to toggle it on the main `VcgLoopView` (= `toggle_face_figure`, MATLAB
+  `face_flag`, default off), **and** add the same inset to the H4 `AnimatedVcgWindow` (MATLAB
+  draws it inline in `plot_animated_VCG.m`, upper-left, Z/Y-reversed to match the loop).
+  Optionally re-point the Move-Camera pad to drive both (E1's §4.1 note foresaw this: "if H4
+  ships the inset, they can drive both").
+  **Notes:** pure decorative chrome (§3 view-layer — no signal transform), so the geometry
+  (sphere/cylinder meshes) is built with pyqtgraph mesh primitives and tested lightly
+  (existence + toggle state, not pixels); GL-only, so it degrades to nothing on the
+  offscreen/`gl_available()`-false path. A shared `plots/face_inset.py` serves both the loop
+  and the animation window.
+  **Builds on:** E1, H4.
+  **Eye-test:** toggling **Show body** shows/hides the avatar; rotating the loop rotates the
+  avatar in sync; the animation window carries the same inset with matching orientation.
 
 - **H5 — Batch/convert/split dialogs, shortcuts, final polish.**
   **Scope:** Section-1 Batch → folder picker + output checkboxes → `run_batch`;
@@ -594,7 +617,8 @@ open (capture R2026a references while the trial lasts).
 | H1 | diagnostic popups — noise/threshold/outlier/quality + offsets/xyz-stats/pvc-data ✅ | B1,D2,D3 | eye + auto |
 | H2 | export (CSV/XLSX/MAT/anno) ✅ | D3 | **auto** |
 | H3 | utilities panel (angle converter, module flags, cores, View-Data, info links, error log) ✅ | A3b-3,D3 | eye + auto |
-| H4 | animated VCG | E1 | eye |
+| H4 | animated VCG (window: GL loop + walls/shadows + 6 side panels + Play + Save video) ✅ | E1 | eye |
+| H4b | show-body orientation inset (`face_figure`) on the loop + animation window | E1,H4 | eye |
 | H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
 
 **Critical path to a usable app:** A1→A2→A3a→A3b-1→A3b-2→A3b-3→B1→C1→D1→D2→D3 gives *open → set
@@ -608,6 +632,36 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H4 — DONE (2026-07-20).** Animated VCG window (= `plot_animated_VCG.m` +
+  `animate_vcg_button_Callback`). **No §3 compute-escape** — the only transform is the
+  already-golden `shift_xyz`, so the whole feature is view geometry. New Qt-free geometry in
+  `plots/vcg_scene.py`: `AnimationScene`/`FrameGeometry` dataclasses, `build_animation_scene`
+  (origin-shifts the median, places the three MATLAB projection walls at the loop's own
+  extremes — floor XY at `z=zmax`, back XZ at `y=ymin`, right YZ at `x=xmax` — as flat
+  translucent `PlaneMesh` quads, gray shadow polylines on each, four origin markers, then
+  reuses `_assemble` for the Square-Axes stretch), `animation_frame` (per-frame dot/shadow/
+  drop-line positions), `frame_indices` (= MATLAB `1:step:N`), and a shared `shift_median_loop`
+  helper. `PlaneMesh` gained a `draw_edges` flag (walls set it off → no grid; `_add_surface`
+  honors it, morph plane unchanged). New `plots/animated_vcg.py`: **`AnimatedVcgView`** (a
+  `VcgLoopView` subclass — inherits camera/axes-box/chart-menu/GL-fallback; overrides
+  `_build_scene`, and retains a moving dot + 3 shadow dots + 3 drop-lines as GL items updated
+  by `set_frame` rather than rebuilt, depth-off so the dot stays on top); **`AnimatedProjections`**
+  (an `MplCanvas` `GridSpec(3,2)` — the 3 tinted projections + 3 shared-scale traces, each with
+  a moving dot, all rendering headlessly); **`AnimatedVcgWindow`** (standalone `Window`, GL loop
+  stretch-3 + panels stretch-2 + Step/Play/Save controls; a QTimer walks the stepped spacing,
+  Play resets to sample 1, Save composites the GL framebuffer over `QWidget.grab` per frame and
+  encodes via `imageio_ffmpeg.write_frames`); and a pure **`write_video`** encoder. `vcg_page.py`
+  wires the `animate_button` → the window (gated on `state.median_vcg`, i.e. post-Calculate) and
+  seeds Step + Square-Axes from the page. **§4 deviations:** Save defaults to **MP4/H.264**
+  (`.avi` still offered) vs MATLAB's Motion-JPEG AVI; drop-lines are solid (GL has no native
+  dash); the loop keeps the E1/E2 orientation (no `YDir`/`ZDir` reverse) to match the main VCG
+  page; the **face/body inset is deferred to the new H4b stage** (user choice —
+  `show_body_button` stays inert for now). +17
+  tests (`tests/gui/test_animated_vcg.py`: Qt-free scene geometry, offscreen widgets, the
+  encoder on synthetic frames, page wiring). `imageio_ffmpeg` added to the mypy override list
+  (no dep change — it was already in the `gui` extra). Human eye-test open (dot traversal +
+  panel sync + Play reset + a playable saved video; capture the R2026a reference while the
+  trial lasts, §6 P0).
 - **H3 — DONE (2026-07-20).** Utilities panel (Section 6.6) made functional. **§3
   compute-escape:** new `math/geometry.py` `spatial_angle` (full 0–180° `atan2(norm(cross),
   dot)` form — distinct from `dihedral`'s acute `abs(dot)`), golden vs R2026a via a

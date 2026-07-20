@@ -332,7 +332,8 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         """The translucent, gridded best-fit plane (MATLAB ``surf(..., alpha 0.1)``).
 
         One :class:`GLMeshItem`: a translucent green interior with the depth test off
-        (so the piercing loops always show through), plus grid lines (``drawEdges``).
+        (so the piercing loops always show through), plus grid lines (``drawEdges``) —
+        unless ``mesh.draw_edges`` is off, as for the animation's flat projection walls.
         """
         from pyqtgraph.opengl import GLMeshItem
 
@@ -342,7 +343,7 @@ class VcgLoopView(ChartMenuMixin, QWidget):
                 faces=np.ascontiguousarray(mesh.faces, dtype=np.uint32),
                 color=(*mesh.color, _PLANE_ALPHA),
                 edgeColor=(*mesh.edge, _PLANE_EDGE_ALPHA),
-                drawEdges=True,
+                drawEdges=mesh.draw_edges,
                 drawFaces=True,
                 smooth=False,
                 computeNormals=False,

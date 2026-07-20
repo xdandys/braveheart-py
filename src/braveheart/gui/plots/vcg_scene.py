@@ -85,6 +85,20 @@ MORPH_PLANE_NY = 20
 #: agree.
 SPEED_COLORMAP: npt.NDArray[np.float64] = colormaps["jet"](np.linspace(0.0, 1.0, 256))
 
+#: Animated-VCG projection-wall / shadow colours (``plot_animated_VCG.m:35-37,102``),
+#: hard-coded there rather than themed. The floor (frontal XY plane) is yellow-green,
+#: the back wall (transverse XZ) green, the right wall (sagittal YZ) red; the projected
+#: shadow curves are mid-gray. Reused by the matplotlib side panels for tinted
+#: backgrounds (``ax.Color = wall*0.3 + white*0.7``).
+ANIM_FRONTAL_COLOR: RGB = (0.85, 0.95, 0.0)
+ANIM_TRANSVERSE_COLOR: RGB = (0.0, 1.0, 0.0)
+ANIM_SAG_COLOR: RGB = (1.0, 0.0, 0.0)
+ANIM_SHADOW_COLOR: RGB = (0.5, 0.5, 0.5)
+#: The 3D loop line colour (MATLAB ``[0 0.45 0.74]``), shared by loop + side scatters.
+ANIM_LOOP_COLOR: RGB = (0.0, 0.45, 0.74)
+#: The moving marker colour (MATLAB red ``'r'``).
+ANIM_DOT_COLOR: RGB = (1.0, 0.0, 0.0)
+
 
 @dataclass(frozen=True)
 class Polyline:
@@ -179,6 +193,10 @@ class PlaneMesh:
     color: RGB  # face colour (drawn translucent)
     edge: RGB  # grid-line colour
     name: str  # legend label
+    #: Whether the renderer draws the grid lines (``surf`` shows them). The best-fit
+    #: plane keeps them; the animation's projection walls set this ``False`` (MATLAB's
+    #: ``patch(..., 'EdgeColor', 'none')`` — a flat translucent quad, no diagonal wire).
+    draw_edges: bool = True
 
 
 #: How a legend row's swatch is drawn, matching how the element itself renders:
@@ -243,6 +261,45 @@ class LoopScene:
     focus_bounds: npt.NDArray[np.float64] | None = None
 
 
+@dataclass(frozen=True)
+class AnimationScene:
+    """The animated VCG loop as plain data (``plot_animated_VCG.m``).
+
+    ``loop`` is the *static* geometry the GL renderer draws once (the blue loop, the
+    three translucent projection walls, the gray shadow curves, the origin dots).
+    ``path`` is that same origin-shifted loop in **display space** (post Square-Axes
+    stretch) — the track the moving dot walks, one row per sample. The three wall
+    coordinates are likewise in display space, so :func:`animation_frame` can place the
+    shadow dots and drop-lines on the walls without re-scaling. ``path_mv`` keeps the
+    loop in **true mV** for the matplotlib side panels (which autoscale per axis and
+    never see the stretch).
+    """
+
+    loop: LoopScene
+    path: npt.NDArray[np.float64]  # (n, 3), display space — the moving-dot track
+    path_mv: npt.NDArray[np.float64]  # (n, 3), true mV — for the 2D side panels
+    floor_z: float  # display-space z of the frontal (XY) floor wall
+    back_y: float  # display-space y of the transverse (XZ) back wall
+    right_x: float  # display-space x of the sagittal (YZ) right wall
+
+
+@dataclass(frozen=True)
+class FrameGeometry:
+    """Every moving element's position at one animation frame (display space).
+
+    Mirrors the per-frame ``run_animation`` update block: the loop dot, one shadow dot
+    per wall, and the three dashed drop-lines from the dot to each wall.
+    """
+
+    main_dot: npt.NDArray[np.float64]  # (3,) the dot on the loop
+    floor_dot: npt.NDArray[np.float64]  # (3,) its shadow on the XY floor
+    back_dot: npt.NDArray[np.float64]  # (3,) its shadow on the XZ back wall
+    right_dot: npt.NDArray[np.float64]  # (3,) its shadow on the YZ right wall
+    drop_floor: npt.NDArray[np.float64]  # (2, 3) dot -> floor
+    drop_back: npt.NDArray[np.float64]  # (2, 3) dot -> back wall
+    drop_right: npt.NDArray[np.float64]  # (2, 3) dot -> right wall
+
+
 # -- camera --------------------------------------------------------------------------
 
 
@@ -294,6 +351,8 @@ TRANSVERSE_VIEW = matlab_view(0.0, 180.0)  # view([0,180]) — the XZ plane
 SAGITAL_VIEW = matlab_view(-270.0, 0.0, roll=90.0)
 #: Degrees per press of the Move-Camera pad (MATLAB's `camorbit(..., 10, ...)`).
 ORBIT_STEP = 10.0
+#: The animated VCG's isometric pose (``plot_animated_VCG.m:91-93`` ``view(-37.5,30)``).
+ANIMATION_VIEW = matlab_view(-37.5, 30.0)
 
 
 # -- scenes --------------------------------------------------------------------------
@@ -785,6 +844,181 @@ def _plane_mesh(
     return PlaneMesh(verts, faces, color, edge, "Best-fit Plane")
 
 
+#: The animated loop's per-sample filled dots and shadow-line weight (``scatter3(...,50,
+#: 'filled')`` / ``plot3(..., 'LineWidth', 2)``).
+ANIM_LOOP_MARKER_SIZE = 5.0
+ANIM_SHADOW_WIDTH = 2.0
+
+
+def build_animation_scene(
+    median_vcg: VCG | None,
+    aps: Annoparams | None,
+    palette: Palette,
+    *,
+    square_axes: bool = True,
+) -> AnimationScene | None:
+    """The animated VCG loop's geometry + moving-dot track (``plot_animated_VCG``).
+
+    ``None`` before Calculate or on an empty lead. Origin-shifts the whole median beat
+    via the golden ``shift_xyz`` (as ``build_loop_scene`` does, no fiducial split: the
+    animation walks sample 1->N of the median). Places the three projection walls at the
+    loop's own extremes (floor = XY at ``z=zmax``, back = XZ at ``y=ymin``, right = YZ
+    at ``x=xmax``) so shadows and moving dots sit on the box faces, then reuses
+    :func:`_assemble` for the Square-Axes stretch.
+
+    Not a §3 compute-escape: the only transform is ``shift_xyz`` (already golden); the
+    rest is projecting a loop onto three planes and placing dots -- view geometry §3
+    keeps local, pinned by the headless scene test.
+    """
+    points = shift_median_loop(median_vcg, aps)
+    if points is None:
+        return None
+
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    zmax, ymin, xmax = float(hi[2]), float(lo[1]), float(hi[0])
+
+    loop = Polyline(
+        points,
+        ANIM_LOOP_COLOR,
+        LOOP_WIDTH,
+        ANIM_LOOP_MARKER_SIZE,
+        "VCG",
+        marker_filled=True,
+    )
+    shadows = (
+        Polyline(
+            _project_to_plane(points, 2, zmax),
+            ANIM_SHADOW_COLOR,
+            ANIM_SHADOW_WIDTH,
+            0.0,
+            "XY Shadow",
+        ),
+        Polyline(
+            _project_to_plane(points, 1, ymin),
+            ANIM_SHADOW_COLOR,
+            ANIM_SHADOW_WIDTH,
+            0.0,
+            "XZ Shadow",
+        ),
+        Polyline(
+            _project_to_plane(points, 0, xmax),
+            ANIM_SHADOW_COLOR,
+            ANIM_SHADOW_WIDTH,
+            0.0,
+            "YZ Shadow",
+        ),
+    )
+    walls = (
+        _wall_mesh(2, zmax, lo, hi, ANIM_FRONTAL_COLOR),
+        _wall_mesh(1, ymin, lo, hi, ANIM_TRANSVERSE_COLOR),
+        _wall_mesh(0, xmax, lo, hi, ANIM_SAG_COLOR),
+    )
+    origin = palette.loop_origin
+    markers = (
+        Marker(np.zeros(3), origin, origin, DOT_SIZE, "Origin"),
+        Marker(np.array([0.0, 0.0, zmax]), origin, origin, DOT_SIZE, "XY Origin"),
+        Marker(np.array([0.0, ymin, 0.0]), origin, origin, DOT_SIZE, "XZ Origin"),
+        Marker(np.array([xmax, 0.0, 0.0]), origin, origin, DOT_SIZE, "YZ Origin"),
+    )
+
+    scene = _assemble(
+        (loop, *shadows),
+        markers,
+        (),
+        (),
+        None,
+        (),
+        palette,
+        square_axes=square_axes,
+        surfaces=walls,
+    )
+    # `_assemble` may have stretched each point by `scene.scale` (Square Axes off): read
+    # the dot track off the (now display-space) loop polyline, and scale the wall
+    # coords the same way so the shadows land on them.
+    scale = scene.scale
+    path = scene.polylines[0].points
+    return AnimationScene(
+        loop=scene,
+        path=path,
+        path_mv=points,
+        floor_z=zmax * float(scale[2]),
+        back_y=ymin * float(scale[1]),
+        right_x=xmax * float(scale[0]),
+    )
+
+
+def shift_median_loop(
+    median_vcg: VCG | None, aps: Annoparams | None
+) -> npt.NDArray[np.float64] | None:
+    """The origin-shifted median VCG loop as ``(n, 3)`` true-mV points, or ``None``.
+
+    Shared by :func:`build_animation_scene` (which walls + scales it for GL) and the
+    matplotlib side panels (which plot it verbatim). The one transform is the golden
+    ``shift_xyz``; ``None`` before Calculate, on an empty lead, or a 1-sample loop.
+    """
+    if median_vcg is None or aps is None:
+        return None
+    if any(getattr(median_vcg, lead).size == 0 for lead in ("X", "Y", "Z")):
+        return None
+    shifted = shift_xyz(median_vcg.X, median_vcg.Y, median_vcg.Z, aps.origin_flag)
+    points = np.column_stack((shifted.x, shifted.y, shifted.z))
+    if points.shape[0] < 2:
+        return None
+    return points
+
+
+def _project_to_plane(
+    points: npt.NDArray[np.float64], axis: int, at: float
+) -> npt.NDArray[np.float64]:
+    """The loop projected onto an axis-aligned plane (its shadow): one coord pinned."""
+    proj = points.copy()
+    proj[:, axis] = at
+    return proj
+
+
+def _wall_mesh(
+    axis: int,
+    at: float,
+    lo: npt.NDArray[np.float64],
+    hi: npt.NDArray[np.float64],
+    color: RGB,
+) -> PlaneMesh:
+    """A translucent rectangular wall on an axis-aligned plane (MATLAB ``patch``).
+
+    ``axis`` is pinned at ``at``; the quad spans ``[lo, hi]`` on the other two axes. Two
+    triangles, no grid lines (``draw_edges=False``).
+    """
+    a, b = (i for i in range(3) if i != axis)
+    verts = np.zeros((4, 3))
+    for k, (fa, fb) in enumerate(
+        ((lo[a], lo[b]), (hi[a], lo[b]), (hi[a], hi[b]), (lo[a], hi[b]))
+    ):
+        verts[k, axis] = at
+        verts[k, a] = fa
+        verts[k, b] = fb
+    faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int_)
+    return PlaneMesh(verts, faces, color, color, "Projection Wall", draw_edges=False)
+
+
+def animation_frame(anim: AnimationScene, i: int) -> FrameGeometry:
+    """Every moving element's position at frame ``i`` (= one ``run_animation`` step)."""
+    px, py, pz = (float(v) for v in anim.path[i])
+    return FrameGeometry(
+        main_dot=np.array([px, py, pz]),
+        floor_dot=np.array([px, py, anim.floor_z]),
+        back_dot=np.array([px, anim.back_y, pz]),
+        right_dot=np.array([anim.right_x, py, pz]),
+        drop_floor=np.array([[px, py, pz], [px, py, anim.floor_z]]),
+        drop_back=np.array([[px, py, pz], [px, anim.back_y, pz]]),
+        drop_right=np.array([[px, py, pz], [anim.right_x, py, pz]]),
+    )
+
+
+def frame_indices(n: int, step: int) -> range:
+    """The sample indices the animation visits (0-based; = MATLAB ``1:step:N``)."""
+    return range(0, n, max(1, int(step)))
+
+
 def _assemble(
     polylines: tuple[Polyline, ...],
     markers: tuple[Marker, ...],
@@ -877,13 +1111,22 @@ def _axis_scale(
 
 
 __all__ = [
+    "ANIMATION_VIEW",
+    "ANIM_DOT_COLOR",
+    "ANIM_FRONTAL_COLOR",
+    "ANIM_LOOP_COLOR",
+    "ANIM_SAG_COLOR",
+    "ANIM_SHADOW_COLOR",
+    "ANIM_TRANSVERSE_COLOR",
     "DEFAULT_VIEW",
     "FRONTAL_VIEW",
     "ORBIT_STEP",
     "SAGITAL_VIEW",
     "SPEED_COLORMAP",
     "TRANSVERSE_VIEW",
+    "AnimationScene",
     "DotCloud",
+    "FrameGeometry",
     "LegendEntry",
     "LegendGlyph",
     "LoopScene",
@@ -894,10 +1137,14 @@ __all__ = [
     "Polyline",
     "SpeedOverlay",
     "Vector",
+    "animation_frame",
+    "build_animation_scene",
     "build_full_vcg_scene",
     "build_loop_scene",
     "build_morph_scene",
     "dashed_segments",
+    "frame_indices",
     "matlab_view",
+    "shift_median_loop",
     "speed_color_index",
 ]

@@ -87,7 +87,7 @@ module = [
     "scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*",
     # GUI stack: PySide6 ships partial stubs, the rest ship none.
     "PySide6.*", "pyqtgraph.*", "OpenGL.*", "matplotlib.*", "mplcursors.*",
-    "openpyxl.*",
+    "openpyxl.*", "imageio_ffmpeg.*",
 ]
 ignore_missing_imports = true
 
