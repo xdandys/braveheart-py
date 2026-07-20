@@ -17,11 +17,11 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), all of Phase G
-> (G1–G5), and H1 are complete** — H1's seven diagnostic popups (Noise Reduction /
-> Threshold / Outlier / Quality; Offsets / X-Y-Z Stats / PVC Data) all ship. Completed
-> stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
-> *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. **Live work resumes at H2 (Export).**
+> (G1–G5), H1, and H2 are complete** — H1's seven diagnostic popups all ship, and H2
+> wires all five export controls (results CSV/XLSX, `.mat` bundle, XYZ/median
+> waveforms, `.anno`). Completed stages are collapsed to one-line pointers in §7 (+ a
+> terse §9 ledger); the *how-it-was-built* detail lives in the code, its comments, and
+> git — intentionally not repeated here. **Live work resumes at H3 (Utilities panel).**
 
 ---
 
@@ -522,14 +522,14 @@ open (capture R2026a references while the trial lasts).
   golden: `signal.baseline_wander_trend` + `metrics/xyz_stats.py` `xyz_beat_stats`. **Builds on:**
   B1, D2, D3. Human eye-test open.
 
-- **H2 — Export.**
-  **Scope:** results CSV/XLSX (append), `.mat` signals, median + XYZ waveform
-  exports, `.anno` export (+ Include-Beats), note field, "Success!" indicator
-  (= `export_button_Callback` → `AnnoResult.export_*`).
-  **Builds on:** D3.
-  **Eye-test:** "Success!" appears; a second export to the same file appends.
-  **Auto (primary):** the exported CSV is byte-identical to `braveheart analyze`
-  for the same file + params.
+- **H2 ✅ DONE** — Export (all five controls). Results CSV/XLSX (append), `.mat`
+  signals bundle, median + XYZ waveform exports, `.anno` export (+ Include-Beats),
+  note field, "Success!" indicator + re-export guard (= `export_button_Callback` /
+  `export_mat_data_button_Callback` / `export_xyz_waveform_button_Callback` /
+  `export_medianbeat_waveform_button_Callback` / `export_csv_button_Callback`).
+  **Builds on:** D3. **Auto (primary, met):** the exported results CSV is
+  byte-identical to `braveheart analyze`. Human eye-test open (Success! flash +
+  append across two exports). Detail in §9.
 
 - **H3 — Utilities panel (Section 6.6).**
   **Scope:** magnitude/azimuth/elevation → Cartesian converter + Calculate-Angle;
@@ -594,7 +594,7 @@ open (capture R2026a references while the trial lasts).
 | G4 | lead morphology pop-out (4 windows + Fixed-Y toggle + table dialog) ✅ | D3 | eye + auto |
 | G5 | VCG Loops figure (Section-7 8th button; 2×3 loop-plane report + Toggle-Color) ✅ | D1,G3 | eye + auto |
 | H1 | diagnostic popups — noise/threshold/outlier/quality + offsets/xyz-stats/pvc-data ✅ | B1,D2,D3 | eye + auto |
-| H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
+| H2 | export (CSV/XLSX/MAT/anno) ✅ | D3 | **auto** |
 | H3 | utilities panel | A3b-3,D3 | eye |
 | H4 | animated VCG | E1 | eye |
 | H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
@@ -610,6 +610,37 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H2 — DONE (2026-07-20).** Export — all five controls wired (= `export_button_Callback`
+  + `export_mat_data_button_Callback` + `export_xyz_waveform_button_Callback` +
+  `export_medianbeat_waveform_button_Callback` + `export_csv_button_Callback`). **Library
+  additions (serialization = IO, homed outside `gui/` per §3):** `pipeline/serialize.py`
+  gained `append_processed` (create-with-header / append-rows-only, no dup header) +
+  `write_processed_xlsx`/`append_processed_xlsx` (lazy `openpyxl`, new `gui`-extra dep);
+  new `pipeline/signal_export.py` (`export_xyz_beats` = `[X Y Z VM]` full VCG,
+  `export_medians` = 12L+XYZVM 16-col CSV + `medians` struct, `export_data_bundle` = the
+  big `_data.mat`, via a generic `_matify` dataclass→struct flattener). **State/Controller:**
+  new `AppState.batchout` retained in `_store_results` (every result path funnels through
+  it) so Export rebuilds a CLI-identical `AnnoResult` **without recompute** and reaches the
+  raw signals for the `.mat` bundle; five `Controller` command methods (`export_results`/
+  `export_signals_mat`/`export_xyz_beats`/`export_xyz_medians`/`export_anno`) +
+  `_export_batchout` (overlays the current edited results onto the stored batchout, so the
+  row matches the panels for every edit path, and is a numeric no-op for a plain Calculate).
+  **MainWindow:** five buttons + dir picker wired; the results file is named from the
+  Data-Export "File" box + format combo, the other four from the **input** stem; Success!
+  indicator + MATLAB re-export guard (`isHidden()`-based so it holds headless) reset on
+  `state_changed`/`file_loaded`; export buttons gated (`is_calculated`, xyz-beats on
+  `is_loaded`). **Primary auto-oracle met:** the exported results CSV is **byte-identical**
+  to `braveheart analyze` (`tests/gui/test_export.py`); `.mat`/waveform are structural
+  (savemat→loadmat), xlsx tolerance-compared to the CSV (openpyxl float round-trip ≠ %.15g).
+  +16 tests (`test_export.py` + `pipeline/test_signal_export.py`). Human eye-test open.
+  **§4 UX deviation (user-requested, follow-up):** each Export button now opens a native
+  `QFileDialog` Save dialog instead of writing to fixed Dir/File fields, so the Data Export
+  panel drops Dir/File/Select **and** the format combo (format follows the chosen extension) —
+  only Note + the two buttons + Success! remain. The paired waveform exports (`.mat`+`.csv`)
+  share the chosen base name (no auto `_xyz_beats`/`_medians` suffix); the MATLAB re-export
+  guard is dropped (a file is chosen per click). Library writers took an explicit `path` (was
+  a `stem`); the results CSV still **appends** to a chosen existing file. Tests updated to
+  mock `getSaveFileName`.
 - **H1 — DONE (2026-07-20).** Diagnostic popups — **all 7 figures**. The final three
   (**Offsets** = `median_offset_measure_GUI.m`, **X/Y/Z Stats** = `xyz_stats.m`, **PVC Data** =
   `pvc_data_visualization.m`) shipped this session: `plots/offset_correction.py`

@@ -522,12 +522,11 @@ def test_vcg_calc_page_controls(qapp: object) -> None:
         "vcg_length_t_txt",
     ):
         assert tag in page.readouts
-    # Data Export block.
-    assert page.filename_edit.text() == "braveheart_output"
-    assert page.select_dir_button.text() == "Select"
-    assert page.export_button.text() == "Export Data (.csv)"
-    assert page.export_mat_button.text() == "Export Signals (.mat)"
-    assert _items(page.export_fmt_combo) == [".csv", ".xlsx"]
+    # Data Export block — Note + two dialog-launching buttons (H2 §4: destination is
+    # chosen via a native Save dialog, so no Dir/File/format widgets on the panel).
+    assert page.export_button.text() == "Export Data…"
+    assert page.export_mat_button.text() == "Export Signals…"
+    assert page.note_edit.text() == ""
     # "Success!" indicator hidden until an export happens (H2).
     assert not page.success_label.isVisible()
 

@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     )
     from braveheart.metrics.module_output import ModuleFlags
     from braveheart.metrics.qualparams import Qualparams
+    from braveheart.pipeline import BatchOutput
 
 
 @dataclass
@@ -107,6 +108,12 @@ class AppState:
     beat_stats: BeatStats | None = None
     quality: Quality | None = None
     correlation_test: CorrelationTest | None = None
+    #: The full post-removal :class:`BatchOutput` from the last Calculate/edit pass,
+    #: retained so Export can rebuild a CLI-identical ``AnnoResult`` row (via
+    #: ``AnnoResult.from_result(batchout=...)``) and reach the raw signals
+    #: (``vcg_raw``/``ecg_raw_postinterp``/``pacer_spikes``/``beatsig_12L``) the
+    #: ``_data.mat`` bundle needs, without recomputing (H2).
+    batchout: BatchOutput | None = None
     #: Per-patient normal ranges for the 10 comparable GEH metrics, built at Calculate
     #: from ``demographics`` + ``hr``. Reused by the normal-ranges figure (G3).
     normal_vals: NormalVals | None = None

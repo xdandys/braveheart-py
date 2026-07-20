@@ -16,6 +16,8 @@ toggle — the "dark mode" behaviour MATLAB's ``darkmode.m`` implements with a
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QApplication,
@@ -162,6 +164,20 @@ class MainWindow(QMainWindow):
         self.removal_panel.remove_outliers_button.clicked.connect(
             self.controller.remove_outliers
         )
+
+        # H2 export. The five buttons span four panels; wired here (the cross-panel
+        # site). Each opens a native Save dialog (§4 UX improvement over MATLAB's
+        # fixed Dir/File fields), so the write destination is chosen per click.
+        # Enable-gating + the Success! reset live in _update_export_state.
+        calc_page = self.info_stack.calc_page
+        calc_page.export_button.clicked.connect(self._on_export_data)
+        calc_page.export_mat_button.clicked.connect(self._on_export_signals)
+        self.rhythm_panel.export_button.clicked.connect(self._on_export_xyz_beats)
+        self.median_panel.export_button.clicked.connect(self._on_export_xyz_medians)
+        self.annotation_panel.export_button.clicked.connect(self._on_export_anno)
+        self.controller.state_changed.connect(self._update_export_state)
+        self.controller.file_loaded.connect(self._update_export_state)
+        self._update_export_state()
 
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()
@@ -321,6 +337,126 @@ class MainWindow(QMainWindow):
             self.info_stack.morphology_page,
             highlight=self.info_stack.utilities_page.highlight_check.isChecked(),
         )
+
+    # -- export (H2) -----------------------------------------------------------
+
+    def _save_path(self, caption: str, default_name: str, file_filter: str) -> str:
+        """Run a native Save dialog, defaulting into the loaded file's folder.
+
+        Returns the chosen path (``""`` if cancelled). The default filename
+        reproduces MATLAB's naming (input stem + suffix) so accepting it gives the
+        familiar result, while the user is free to save anywhere.
+        """
+        state = self.controller.state
+        start = default_name
+        if state.filename is not None:
+            start = str(Path(state.filename).parent / default_name)
+        path, _ = QFileDialog.getSaveFileName(self, caption, start, file_filter)
+        return path
+
+    def _input_stem(self) -> str:
+        """The loaded file's basename without extension (``export`` if unloaded)."""
+        state = self.controller.state
+        return Path(state.filename).stem if state.filename else "export"
+
+    def _on_export_data(self) -> None:
+        """Save the results row (CSV/XLSX) via a dialog, then show "Success!".
+
+        The results CSV **appends** (= ``export_button_Callback``): picking an existing
+        file adds a row rather than replacing it. The format follows the chosen
+        extension (or the selected filter when none is typed).
+        """
+        state = self.controller.state
+        if not state.is_calculated:
+            return
+        calc_page = self.info_stack.calc_page
+        path_str = self._save_path(
+            "Export Results",
+            "braveheart_output.csv",
+            "CSV files (*.csv);;Excel files (*.xlsx)",
+        )
+        if not path_str:
+            return
+        path = Path(path_str)
+        fmt = path.suffix.lower()
+        if fmt not in (".csv", ".xlsx"):
+            fmt = ".csv"
+            path = path.with_suffix(fmt)
+        try:
+            self.controller.export_results(
+                path, fmt=fmt, note=calc_page.note_edit.text()
+            )
+        except Exception as exc:  # noqa: BLE001 (OS/write errors → dialog)
+            QMessageBox.critical(self, "Export failed", f"Could not export:\n{exc}")
+            return
+        calc_page.success_label.setVisible(True)
+
+    def _on_export_signals(self) -> None:
+        """Save the ``_data.mat`` bundle via a dialog — ``export_mat_data_button``."""
+        if not self.controller.state.is_calculated:
+            return
+        path = self._save_path(
+            "Export Signals", f"{self._input_stem()}_data.mat", "MATLAB data (*.mat)"
+        )
+        if path:
+            self.controller.export_signals_mat(
+                Path(path), note=self.info_stack.calc_page.note_edit.text()
+            )
+
+    def _on_export_xyz_beats(self) -> None:
+        """Save the full-length VCG waveforms (.mat + .csv) via a dialog."""
+        if not self.controller.state.is_loaded:
+            return
+        path = self._save_path(
+            "Export XYZ Beats",
+            f"{self._input_stem()}_xyz_beats.mat",
+            "MATLAB data (*.mat);;CSV files (*.csv)",
+        )
+        if path:
+            self.controller.export_xyz_beats(Path(path))
+
+    def _on_export_xyz_medians(self) -> None:
+        """Save the median-beat waveforms (.mat + .csv) via a dialog."""
+        if not self.controller.state.is_calculated:
+            return
+        path = self._save_path(
+            "Export Median Beats",
+            f"{self._input_stem()}_medians.mat",
+            "MATLAB data (*.mat);;CSV files (*.csv)",
+        )
+        if path:
+            self.controller.export_xyz_medians(Path(path))
+
+    def _on_export_anno(self) -> None:
+        """Save an ``.anno`` (+ beats if Include-Beats) via a dialog."""
+        if not self.controller.state.is_calculated:
+            return
+        path = self._save_path(
+            "Export Annotations",
+            f"{self._input_stem()}.anno",
+            "Annotation files (*.anno)",
+        )
+        if path:
+            self.controller.export_anno(
+                Path(path),
+                include_beats=self.annotation_panel.include_beats_check.isChecked(),
+            )
+
+    def _update_export_state(self) -> None:
+        """Gate the five export buttons + reset the Success! indicator.
+
+        Runs on ``state_changed`` and ``file_loaded``: any Calculate/edit/removal/load
+        hides "Success!" so it only ever reflects the most recent export. xyz-beats
+        needs only the filtered VCG (present at Load); the rest need results.
+        """
+        state = self.controller.state
+        calc_page = self.info_stack.calc_page
+        calc_page.export_button.setEnabled(state.is_calculated)
+        calc_page.export_mat_button.setEnabled(state.is_calculated)
+        self.median_panel.export_button.setEnabled(state.is_calculated)
+        self.annotation_panel.export_button.setEnabled(state.is_calculated)
+        self.rhythm_panel.export_button.setEnabled(state.is_loaded)
+        calc_page.success_label.setVisible(False)
 
     # -- top-left logo / Help / About / theme cluster --------------------------
 

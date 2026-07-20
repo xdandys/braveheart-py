@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import (
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -23,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui.panels._readout_page import ReadoutPage
-from braveheart.gui.panels._widgets import make_combo, set_bold, tiny
+from braveheart.gui.panels._widgets import set_bold, tiny
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -236,38 +235,26 @@ class VcgCalcPage(ReadoutPage):
     # -- Data Export -----------------------------------------------------------
 
     def _build_export(self) -> QGroupBox:
+        # Each Export button opens a native Save dialog (H2 §4 UX improvement over
+        # MATLAB's fixed Dir/File/Select fields) — so the panel is just the Note
+        # field + the two buttons + the "Success!" indicator.
         box = QGroupBox("Data Export")
         outer = QVBoxLayout(box)
         outer.setContentsMargins(6, 2, 6, 4)
         outer.setSpacing(3)
 
-        fields = QGridLayout()
-        fields.setContentsMargins(0, 0, 0, 0)
-        fields.setHorizontalSpacing(4)
-        fields.setVerticalSpacing(3)
-        fields.setColumnStretch(1, 1)  # let the edit fields absorb the width
-        self.save_dir_edit = QLineEdit()
-        self.select_dir_button = QPushButton("Select")
-        self.filename_edit = QLineEdit("braveheart_output")
-        self.export_fmt_combo = make_combo([".csv", ".xlsx"])
+        note_row = QHBoxLayout()
+        note_row.setContentsMargins(0, 0, 0, 0)
+        note_row.setSpacing(4)
         self.note_edit = QLineEdit()
-        for r, (caption, edit, trailing) in enumerate(
-            (
-                ("Dir.:", self.save_dir_edit, self.select_dir_button),
-                ("File:", self.filename_edit, self.export_fmt_combo),
-                ("Note:", self.note_edit, None),
-            )
-        ):
-            fields.addWidget(tiny(QLabel(caption)), r, 0)
-            fields.addWidget(edit, r, 1)
-            if trailing is not None:
-                fields.addWidget(trailing, r, 2)
-        outer.addLayout(fields)
+        note_row.addWidget(tiny(QLabel("Note:")))
+        note_row.addWidget(self.note_edit, 1)
+        outer.addLayout(note_row)
 
         buttons = QHBoxLayout()
         buttons.setSpacing(4)
-        self.export_button = set_bold(QPushButton("Export Data (.csv)"))
-        self.export_mat_button = set_bold(QPushButton("Export Signals (.mat)"))
+        self.export_button = set_bold(QPushButton("Export Data…"))
+        self.export_mat_button = set_bold(QPushButton("Export Signals…"))
         #: Hidden green "Success!" indicator; H2 shows it after a successful export.
         self.success_label = set_bold(tiny(QLabel("Success!")))
         self.success_label.setStyleSheet(_SUCCESS_GREEN)

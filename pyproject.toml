@@ -41,6 +41,9 @@ gui = [
     "matplotlib",
     "mplcursors",
     "imageio-ffmpeg",
+    # openpyxl backs the GUI's ".xlsx" results-export option (H2); the library's
+    # CSV export path (and the CLI) never import it, so it stays in the gui extra.
+    "openpyxl",
 ]
 
 [project.scripts]
@@ -84,6 +87,7 @@ module = [
     "scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*",
     # GUI stack: PySide6 ships partial stubs, the rest ship none.
     "PySide6.*", "pyqtgraph.*", "OpenGL.*", "matplotlib.*", "mplcursors.*",
+    "openpyxl.*",
 ]
 ignore_missing_imports = true
 

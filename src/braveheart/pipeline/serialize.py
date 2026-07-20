@@ -58,6 +58,70 @@ def write_processed(
     _write_rows(path, [list(header), *[list(r) for r in rows]])
 
 
+def append_processed(
+    path: str | Path, header: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> None:
+    """Append data ``rows`` to an existing processed CSV (or create it with header).
+
+    The GUI's "Export Data" button (= ``export_button_Callback``): a new file gets
+    ``header`` then the rows; an existing file gets the rows appended **without** a
+    second header row. MATLAB does a read-rewrite (``writecell`` can't append); the
+    stdlib ``csv`` writer appends directly for an identical result.
+    """
+    if not Path(path).exists():
+        write_processed(path, header, rows)
+        return
+    with Path(path).open("a", newline="") as fh:
+        writer = csv.writer(fh)
+        for row in rows:
+            writer.writerow([_fmt_cell(c) for c in row])
+
+
+def _load_openpyxl() -> Any:
+    """Import ``openpyxl`` lazily; it ships only in the ``gui`` optional extra."""
+    try:
+        import openpyxl
+    except ModuleNotFoundError as exc:  # pragma: no cover - env-dependent
+        raise RuntimeError(
+            "xlsx export needs 'openpyxl' (install the 'gui' extra: "
+            "pip install braveheart[gui])"
+        ) from exc
+    return openpyxl
+
+
+def _xlsx_cell(v: Any) -> Any:
+    """Render one cell for xlsx: keep numbers native; NaN/Inf spelled out as text."""
+    if isinstance(v, float):
+        if math.isnan(v):
+            return "NaN"
+        if math.isinf(v):
+            return "Inf" if v > 0 else "-Inf"
+    return v
+
+
+def append_processed_xlsx(
+    path: str | Path, header: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> None:
+    """Append data ``rows`` to an existing processed ``.xlsx`` (or create with header).
+
+    The xlsx twin of :func:`append_processed` (GUI Export Data, ``.xlsx`` format).
+    Numbers are written as native cell values (natural spreadsheet form); there is no
+    CLI byte-oracle for xlsx, so column *content* is what the structural test checks.
+    """
+    openpyxl = _load_openpyxl()
+    p = Path(path)
+    if p.exists():
+        wb = openpyxl.load_workbook(p)
+        ws = wb.active
+    else:
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append([str(h) for h in header])
+    for row in rows:
+        ws.append([_xlsx_cell(c) for c in row])
+    wb.save(p)
+
+
 def write_check_ecg_list(
     path: str | Path, flagged: Sequence[tuple[str, npt.NDArray[Any]]]
 ) -> None:

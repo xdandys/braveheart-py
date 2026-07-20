@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import cast
 
@@ -50,7 +51,23 @@ from braveheart.metrics import (
     vcg_speed,
     xyz_beat_stats,
 )
-from braveheart.pipeline import BatchOutput, batch_calc
+from braveheart.pipeline import (
+    AnnoResult,
+    BatchOutput,
+    append_processed,
+    append_processed_xlsx,
+    batch_calc,
+    export_table,
+)
+from braveheart.pipeline import (
+    export_data_bundle as _write_data_bundle,
+)
+from braveheart.pipeline import (
+    export_medians as _write_medians,
+)
+from braveheart.pipeline import (
+    export_xyz_beats as _write_xyz_beats,
+)
 from braveheart.signal import baseline_wander_trend, findpeakswavelet, noise_test
 
 
@@ -279,6 +296,7 @@ class Controller(QObject):
         state.beat_stats = None
         state.quality = None
         state.correlation_test = None
+        state.batchout = None
         state.normal_vals = None
         state.abnormal_vals = None
         state.demographics = Demographics()
@@ -458,6 +476,10 @@ class Controller(QObject):
         state.aps = aps
         state.qps = qps
         state.module_flags = flags
+        # Retain the whole (post-removal) batchout so Export can rebuild a
+        # CLI-identical AnnoResult row and reach the raw signals for the .mat
+        # bundle without recomputing (H2). Every result path funnels through here.
+        state.batchout = batchout
         self._classify_normal(geh)
 
     def _classify_normal(self, geh: VCGCalc | None) -> None:
@@ -1134,6 +1156,127 @@ class Controller(QObject):
         state.quality = quality
         state.aps = aps
         self._classify_normal(geh)
+
+    # -- export (H2) ------------------------------------------------------------
+
+    def _export_batchout(self) -> BatchOutput | None:
+        """The retained batchout overlaid with the current (edited) result objects.
+
+        Export must serialize exactly what the panels show. Every edit path
+        (removals, add/delete, individual + median shift) updates the ``AppState``
+        result fields but does not always refresh the stored ``batchout``; overlaying
+        them here keeps the exported row/bundle consistent with the display — and for
+        a plain Calculate the overlay is a numeric no-op, so the results CSV stays
+        byte-identical to ``braveheart analyze`` (the §6 oracle). ``None`` before
+        Calculate.
+        """
+        state = self._state
+        bo = state.batchout
+        if bo is None or state.beats is None:
+            return None
+        # is_calculated implies these were set alongside beats (and refreshed by
+        # every edit path); assert for the type-checker.
+        assert state.quality is not None  # noqa: S101
+        assert state.correlation_test is not None  # noqa: S101
+        assert state.beat_stats is not None  # noqa: S101
+        return dataclasses.replace(
+            bo,
+            beats_final=state.beats,
+            quality=state.quality,
+            correlation_test=state.correlation_test,
+            beat_stats=state.beat_stats,
+        )
+
+    def export_results(
+        self, path: str | Path, *, fmt: str, note: str, now: datetime | None = None
+    ) -> None:
+        """Append the results row to ``path`` — ``export_button_Callback``.
+
+        Builds the ``AnnoResult`` exactly as ``cli._run_analyze`` does, so the CSV is
+        byte-identical to ``braveheart analyze`` for the same file + params, then
+        appends it: a new file gets the header, an existing one only the data row (no
+        duplicate header). ``fmt`` is ``".csv"`` or ``".xlsx"``; an empty ``note``
+        becomes ``"."`` (MATLAB parity). No-op before Calculate.
+        """
+        state = self._state
+        bo = self._export_batchout()
+        if bo is None or state.aps is None or state.ecg_raw is None:
+            return
+        assert state.geh is not None and state.lead_morph is not None  # noqa: S101
+        assert state.vcg_morph is not None and state.filename is not None  # noqa: S101
+        ar = AnnoResult.from_result(
+            filename=Path(state.filename).name,
+            note=note or ".",
+            source=state.ecg_format or "auto",
+            aps=state.aps,
+            ecg_raw=state.ecg_raw,
+            batchout=bo,
+            geh=state.geh,
+            lead_morph=state.lead_morph,
+            vcg_morph=state.vcg_morph,
+            now=now,
+        )
+        header, rows = export_table([ar])
+        if fmt == ".xlsx":
+            append_processed_xlsx(path, header, rows)
+        else:
+            append_processed(path, header, rows)
+
+    def export_signals_mat(self, path: str | Path, *, note: str = "") -> Path | None:
+        """Write the ``_data.mat`` bundle to ``path`` — ``export_mat_data_button``.
+
+        Returns the written path, or ``None`` (no-op) before Calculate.
+        """
+        state = self._state
+        bo = self._export_batchout()
+        if bo is None or state.beats is None or state.aps is None:
+            return None
+        assert state.geh is not None and state.lead_morph is not None  # noqa: S101
+        assert state.vcg_morph is not None and state.filename is not None  # noqa: S101
+        return _write_data_bundle(
+            bo,
+            beats=state.beats,
+            geh=state.geh,
+            lead_morph=state.lead_morph,
+            vcg_morph=state.vcg_morph,
+            aps=state.aps,
+            filename=Path(state.filename).name,
+            note=note,
+            source=state.ecg_format or "auto",
+            path=path,
+        )
+
+    def export_xyz_beats(self, path: str | Path) -> tuple[Path, Path] | None:
+        """Write ``<path>.mat`` + ``.csv`` (full VCG) — Section-2 waveform export."""
+        state = self._state
+        if state.vcg is None:
+            return None
+        return _write_xyz_beats(state.vcg, path)
+
+    def export_xyz_medians(self, path: str | Path) -> tuple[Path, Path] | None:
+        """Write ``<path>.mat`` + ``.csv`` (medians) — Section-4 waveform export."""
+        state = self._state
+        if (
+            state.median_12l is None
+            or state.median_vcg is None
+            or state.medianbeat is None
+        ):
+            return None
+        return _write_medians(
+            state.median_12l, state.median_vcg, state.medianbeat, path
+        )
+
+    def export_anno(self, path: str | Path, *, include_beats: bool) -> None:
+        """Write ``<stem>.anno`` — ``export_csv_button_Callback``.
+
+        With ``include_beats`` the beat fiducial matrix precedes the Annoparams rows
+        (``Annoparams.to_file(path, beats=...)``); otherwise params only. No-op
+        before Calculate (no ``aps``).
+        """
+        state = self._state
+        if state.aps is None:
+            return
+        state.aps.to_file(path, beats=state.beats if include_beats else None)
 
 
 _SHIFT_METHOD = {"Q": "shift_q", "R": "shift_r", "S": "shift_s", "Tend": "shift_tend"}
