@@ -28,6 +28,7 @@ from braveheart.metrics.vcg_morphology import (
     tcrt,
     tcrt_width_est,
 )
+from braveheart.metrics.xyz_stats import XyzBeatStats, xyz_beat_stats
 
 __all__ = [
     "AbnormalVals",
@@ -45,6 +46,7 @@ __all__ = [
     "VCGCalc",
     "VCGMorphology",
     "VcgSpeed",
+    "XyzBeatStats",
     "derived_intervals",
     "geh_calculations",
     "module_output",
@@ -58,4 +60,5 @@ __all__ = [
     "tpeak_loc",
     "twave_values",
     "vcg_speed",
+    "xyz_beat_stats",
 ]

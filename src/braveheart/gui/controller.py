@@ -22,12 +22,16 @@ import numpy as np
 import numpy.typing as npt
 from PySide6.QtCore import QObject, Signal
 
-from braveheart.annotate import find_outliers, median_fit
+from braveheart.annotate import com_or_rpeak, find_outliers, median_fit, pvc_stats
 from braveheart.core import ECG12, VCG, Annoparams, Beats
 from braveheart.gui.diagnostics import (
     NoiseDiagnostics,
+    OffsetDiagnostics,
     OutlierDiagnostics,
+    PvcDiagnostics,
+    PvcLeadStats,
     ThresholdDiagnostics,
+    XyzStatsDiagnostics,
 )
 from braveheart.gui.state import AppState, Demographics
 from braveheart.gui.theme import Theme
@@ -44,6 +48,7 @@ from braveheart.metrics import (
     module_output,
     twave_values,
     vcg_speed,
+    xyz_beat_stats,
 )
 from braveheart.pipeline import BatchOutput, batch_calc
 from braveheart.signal import baseline_wander_trend, findpeakswavelet, noise_test
@@ -670,6 +675,141 @@ class Controller(QObject):
             qt=tend - q,
             area=area,
             cutpt=cutpt,
+        )
+
+    def offset_diagnostics(self) -> OffsetDiagnostics | None:
+        """Raw vs. baseline-corrected 12-lead + VCG traces for the Offsets popup
+        (``median_offset_measure_GUI.m``). ``None`` until a file is loaded.
+
+        The uncorrected VCG is re-derived from ``ecg_raw`` via the golden
+        ``VCG.from_ecg`` (the one recompute the MATLAB figure does); the corrected
+        ``ecg`` / ``vcg`` come straight from state.
+        """
+        state = self._state
+        ecg_raw = state.ecg_raw
+        ecg = state.ecg
+        vcg = state.vcg
+        if ecg_raw is None or ecg is None or vcg is None:
+            return None
+        aps = self._widget_aps()
+        vcg_noshift = VCG.from_ecg(ecg_raw, aps)
+        return OffsetDiagnostics(
+            raw_12l={
+                n: np.asarray(v, dtype=float).ravel() for n, v in ecg_raw.leads.items()
+            },
+            corr_12l={
+                n: np.asarray(v, dtype=float).ravel() for n, v in ecg.leads.items()
+            },
+            raw_vcg={
+                "X": np.asarray(vcg_noshift.X, dtype=float).ravel(),
+                "Y": np.asarray(vcg_noshift.Y, dtype=float).ravel(),
+                "Z": np.asarray(vcg_noshift.Z, dtype=float).ravel(),
+                "VM": np.asarray(vcg_noshift.VM, dtype=float).ravel(),
+            },
+            corr_vcg={
+                "X": np.asarray(vcg.X, dtype=float).ravel(),
+                "Y": np.asarray(vcg.Y, dtype=float).ravel(),
+                "Z": np.asarray(vcg.Z, dtype=float).ravel(),
+                "VM": np.asarray(vcg.VM, dtype=float).ravel(),
+            },
+            hz=ecg_raw.hz,
+            baseline_on=bool(aps.baseline_correct_flag),
+        )
+
+    def xyz_stats_diagnostics(self, lead: str) -> XyzStatsDiagnostics | None:
+        """Per-beat SVG/SAI/QRS-dur/QT + median-beat overlay for the X/Y/Z Stats popup
+        (``xyz_stats.m``), for one of ``"X"``/``"Y"``/``"Z"``. ``None`` until Calculate.
+
+        Per-beat SVG/SAI come from golden :func:`~braveheart.metrics.xyz_beat_stats`;
+        the durations are trivial ``sample_time`` × fiducial differences. The overlay
+        reads the already-computed median VCG / constituent beats / correlation.
+        """
+        state = self._state
+        beats = state.beats
+        vcg = state.vcg
+        median_vcg = state.median_vcg
+        beatsig = state.beatsig_vcg
+        medianbeat = state.medianbeat
+        corr = state.correlation_test
+        if (
+            beats is None
+            or vcg is None
+            or median_vcg is None
+            or beatsig is None
+            or medianbeat is None
+            or corr is None
+        ):
+            return None
+        sample_time = 1000.0 / vcg.hz
+        aps = self._widget_aps()
+        stats = xyz_beat_stats(vcg, beats, sample_time, aps.baseline_flag)
+        idx = {"X": 0, "Y": 1, "Z": 2}[lead]
+        svg = (stats.svg_x, stats.svg_y, stats.svg_z)[idx]
+        sai = (stats.sai_x, stats.sai_y, stats.sai_z)[idx]
+        s = np.asarray(beats.S, dtype=float).ravel()
+        q = np.asarray(beats.Q, dtype=float).ravel()
+        tend = np.asarray(beats.Tend, dtype=float).ravel()
+        return XyzStatsDiagnostics(
+            lead=lead,
+            svg=svg,
+            sai=sai,
+            qrs_dur=sample_time * (s - q),
+            qt_int=sample_time * (tend - q),
+            median_trace=np.asarray(getattr(median_vcg, lead), dtype=float).ravel(),
+            beat_traces=np.atleast_2d(np.asarray(getattr(beatsig, lead), dtype=float)),
+            q=int(np.asarray(medianbeat.Q).ravel()[0]),
+            s=int(np.asarray(medianbeat.S).ravel()[0]),
+            tend=int(np.asarray(medianbeat.Tend).ravel()[0]),
+            xcorr=float(getattr(corr, lead.lower())),
+        )
+
+    def pvc_diagnostics(self) -> PvcDiagnostics | None:
+        """Per-lead PVC cross-correlation / RMSE reference rows + markers for the PVC
+        Data popup (``pvc_data_visualization.m``). ``None`` until Calculate.
+
+        Re-runs the golden ``com_or_rpeak`` + ``pvc_stats`` per X/Y/Z lead (exactly as
+        ``Beats.find_pvcs`` does, but keeping the N×N matrices the figure displays),
+        then forms the ≥2-of-3-lead consensus.
+        """
+        state = self._state
+        beats = state.beats
+        vcg = state.vcg
+        if beats is None or vcg is None:
+            return None
+        aps = self._widget_aps()
+        r = com_or_rpeak(
+            beats.QRS, vcg.VM, vcg.hz,
+            align_flag=aps.align_flag, cov_thresh=aps.cov_thresh,
+            cov_mf_samp=aps.cov_mf_samp(vcg.hz),
+        )  # fmt: skip
+        bm = np.column_stack([beats.Q, r, beats.S, beats.Tend])
+        n = int(beats.length())
+        lead_stats: list[PvcLeadStats] = []
+        votes = np.zeros(n, dtype=int)
+        for name, sig in (("X", vcg.X), ("Y", vcg.Y), ("Z", vcg.Z)):
+            ps = pvc_stats(aps.pvcthresh, aps.rmse_pvcthresh, aps.keep_pvc, bm, sig)
+            votes += np.asarray(ps.pvc_marker, dtype=int)
+            ref = int(ps.max_index) if ps.max_index is not None else 0
+            corr_mat = np.asarray(ps.norm_corr_matrix, dtype=float)
+            rmse_mat = np.asarray(ps.rmse_matrix, dtype=float)
+            corr_row = corr_mat[ref] if corr_mat.size else np.zeros(n)
+            rmse_row = rmse_mat[ref] if rmse_mat.size else np.zeros(n)
+            lead_stats.append(
+                PvcLeadStats(
+                    name=name,
+                    ind=ref + 1,
+                    corr_row=np.asarray(corr_row, dtype=float).ravel(),
+                    rmse_row=np.asarray(rmse_row, dtype=float).ravel(),
+                    marker=np.asarray(ps.pvc_marker, dtype=float).ravel(),
+                )
+            )
+        final = (votes >= 2).astype(float)
+        return PvcDiagnostics(
+            leads=tuple(lead_stats),
+            final=final,
+            corr_thresh=float(aps.pvcthresh),
+            rmse_thresh=float(aps.rmse_pvcthresh),
+            n_beats=n,
         )
 
     def calculate(self) -> None:

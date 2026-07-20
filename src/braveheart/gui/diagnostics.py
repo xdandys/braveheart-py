@@ -3,10 +3,11 @@
 Each dataclass holds the *already-computed* arrays a diagnostic popup renders. The
 :class:`~braveheart.gui.controller.Controller` builds these by calling the golden
 library (``noise_test``, ``baseline_wander_trend``, ``VCG.peaks``,
-``VCG.remove_pacer_spikes``, ``findpeakswavelet``, ``find_outliers``) and the
-canvases in :mod:`braveheart.gui.plots` read them — so this module sits between the
-two and imports neither, keeping the "no computation in ``gui/``" boundary clean
-(nothing here transforms signal data; it only carries results).
+``VCG.remove_pacer_spikes``, ``findpeakswavelet``, ``find_outliers``, ``VCG.from_ecg``,
+``xyz_beat_stats``, ``com_or_rpeak`` + ``pvc_stats``) and the canvases in
+:mod:`braveheart.gui.plots` read them — so this module sits between the two and imports
+neither, keeping the "no computation in ``gui/``" boundary clean (nothing here
+transforms signal data; it only carries results).
 
 The Quality dashboard needs no bundle: it reads ``state.quality`` + ``state.aps``
 directly (a pure snapshot of the already-computed :class:`Quality` object).
@@ -75,6 +76,83 @@ class ThresholdDiagnostics:
 
 
 @dataclass(frozen=True)
+class OffsetDiagnostics:
+    """Inputs for the Offsets popup (``median_offset_measure_GUI.m``).
+
+    Raw (uncorrected) vs. baseline-corrected traces, per lead. ``raw_12l`` /
+    ``corr_12l`` are the 12 ECG leads keyed by name (ECG12 order); ``raw_vcg`` /
+    ``corr_vcg`` are the X/Y/Z/VM VCG leads. ``raw_vcg`` is derived from ``ecg_raw``
+    (``VCG.from_ecg``, the uncorrected VCG the figure re-derives); everything else is
+    read from state. ``baseline_on`` drives the "Baseline Correction Off" note.
+    """
+
+    raw_12l: dict[str, npt.NDArray[np.float64]]
+    corr_12l: dict[str, npt.NDArray[np.float64]]
+    raw_vcg: dict[str, npt.NDArray[np.float64]]
+    corr_vcg: dict[str, npt.NDArray[np.float64]]
+    hz: float
+    baseline_on: bool
+
+
+@dataclass(frozen=True)
+class XyzStatsDiagnostics:
+    """Inputs for the X/Y/Z Stats popup (``xyz_stats.m``), for one lead.
+
+    ``svg`` / ``sai`` / ``qrs_dur`` / ``qt_int`` are per-beat arrays (the four small
+    panels): SVG/SAI come from the golden :func:`~braveheart.metrics.xyz_beat_stats`,
+    the durations are ``sample_time`` × fiducial differences (ms). The overlay panel
+    reads ``median_trace`` (the median-beat lead), ``beat_traces`` (the constituent
+    beats, one row each), the median fiducials ``q`` / ``s`` / ``tend`` (0-based
+    samples), and the per-lead ``xcorr`` (from the computed ``correlation_test``).
+    """
+
+    lead: str
+    svg: npt.NDArray[np.float64]
+    sai: npt.NDArray[np.float64]
+    qrs_dur: npt.NDArray[np.float64]
+    qt_int: npt.NDArray[np.float64]
+    median_trace: npt.NDArray[np.float64]
+    beat_traces: npt.NDArray[np.float64]
+    q: int
+    s: int
+    tend: int
+    xcorr: float
+
+
+@dataclass(frozen=True)
+class PvcLeadStats:
+    """One lead's PVC-detection row for :class:`PvcDiagnostics`.
+
+    ``corr_row`` / ``rmse_row`` are the reference-beat rows of ``pvc_stats``'s N×N
+    normalized cross-correlation / RMSE matrices (``[ind, :]``); ``marker`` is the raw
+    per-beat PVC flag; ``ind`` is the 1-based reference-beat number shown in titles.
+    """
+
+    name: str
+    ind: int
+    corr_row: npt.NDArray[np.float64]
+    rmse_row: npt.NDArray[np.float64]
+    marker: npt.NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class PvcDiagnostics:
+    """Inputs for the PVC Data popup (``pvc_data_visualization.m``).
+
+    One :class:`PvcLeadStats` per X/Y/Z lead plus the ``final`` ≥2-of-3-lead consensus
+    marker. ``corr_thresh`` / ``rmse_thresh`` are the ``aps.pvcthresh`` /
+    ``aps.rmse_pvcthresh`` guides (a corr value above / an RMSE value at-or-below flags
+    a beat, printed bold-red); ``n_beats`` is N.
+    """
+
+    leads: tuple[PvcLeadStats, ...]
+    final: npt.NDArray[np.float64]
+    corr_thresh: float
+    rmse_thresh: float
+    n_beats: int
+
+
+@dataclass(frozen=True)
 class OutlierDiagnostics:
     """Inputs for the Outlier popup (``outlier_figure.m``).
 
@@ -97,6 +175,10 @@ class OutlierDiagnostics:
 __all__ = [
     "NOISE_LEAD_ORDER",
     "NoiseDiagnostics",
+    "OffsetDiagnostics",
     "OutlierDiagnostics",
+    "PvcDiagnostics",
+    "PvcLeadStats",
     "ThresholdDiagnostics",
+    "XyzStatsDiagnostics",
 ]

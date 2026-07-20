@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from braveheart.gui.panels._widgets import numeric_edit, set_bold, tiny
 from braveheart.gui.plots.mpl_canvas import open_figure_window
 from braveheart.gui.plots.outlier_diag import OutlierCanvas
+from braveheart.gui.plots.pvc_data import PvcDataCanvas
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -54,12 +55,16 @@ class RemovalPanel(QWidget):
         # opens a non-H1 figure and stays inert.)
         self._figure_windows: list[QWidget] = []
         self.outlier_data_button.clicked.connect(self._open_outlier)
+        self.pvc_data_button.clicked.connect(self._open_pvc_data)
         controller.state_changed.connect(self._update_diag_enabled)
         controller.file_loaded.connect(self._update_diag_enabled)
         self._update_diag_enabled()
 
     def _open_outlier(self) -> None:
         self._retain(open_figure_window(OutlierCanvas(self.controller)))
+
+    def _open_pvc_data(self) -> None:
+        self._retain(open_figure_window(PvcDataCanvas(self.controller)))
 
     def _retain(self, window: QWidget) -> None:
         """Keep a launched window alive; drop it once the user closes it."""
@@ -71,7 +76,9 @@ class RemovalPanel(QWidget):
             self._figure_windows.remove(window)
 
     def _update_diag_enabled(self) -> None:
-        self.outlier_data_button.setEnabled(self.controller.state.is_calculated)
+        calc = self.controller.state.is_calculated
+        self.outlier_data_button.setEnabled(calc)
+        self.pvc_data_button.setEnabled(calc)
 
     # -- Outlier Removal -------------------------------------------------------
 

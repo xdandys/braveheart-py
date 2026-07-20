@@ -35,6 +35,7 @@ from braveheart.gui.panels._widgets import (
 from braveheart.gui.plots import MedianBeats
 from braveheart.gui.plots.mpl_canvas import open_figure_window
 from braveheart.gui.plots.quality_dashboard import QualityCanvas
+from braveheart.gui.plots.xyz_stats import XyzStatsCanvas
 from braveheart.gui.theme import Theme, palette_for
 from braveheart.metrics import Qualparams
 
@@ -161,12 +162,19 @@ class MedianPanel(QGroupBox):
         # retained so Qt does not garbage-collect it. (X/Y/Z Stats open non-H1 figures.)
         self._figure_windows: list[QWidget] = []
         self.quality_button.clicked.connect(self._open_quality)
+        self.x_stats_button.clicked.connect(lambda: self._open_xyz_stats("X"))
+        self.y_stats_button.clicked.connect(lambda: self._open_xyz_stats("Y"))
+        self.z_stats_button.clicked.connect(lambda: self._open_xyz_stats("Z"))
         controller.state_changed.connect(self._update_diag_enabled)
         controller.file_loaded.connect(self._update_diag_enabled)
         self._update_diag_enabled()
 
     def _open_quality(self) -> None:
         self._retain(open_figure_window(QualityCanvas(self.controller)))
+
+    def _open_xyz_stats(self, lead: str) -> None:
+        """Open the per-beat SVG/SAI/duration figure for one VCG lead."""
+        self._retain(open_figure_window(XyzStatsCanvas(self.controller, lead)))
 
     def _retain(self, window: QWidget) -> None:
         """Keep a launched window alive; drop it once the user closes it."""
@@ -178,7 +186,11 @@ class MedianPanel(QGroupBox):
             self._figure_windows.remove(window)
 
     def _update_diag_enabled(self) -> None:
-        self.quality_button.setEnabled(self.controller.state.is_calculated)
+        calc = self.controller.state.is_calculated
+        self.quality_button.setEnabled(calc)
+        self.x_stats_button.setEnabled(calc)
+        self.y_stats_button.setEnabled(calc)
+        self.z_stats_button.setEnabled(calc)
 
     def _refresh_readouts(self) -> None:
         """Sync X-Corr / Prob (%) / Counts to the current state.

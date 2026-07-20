@@ -43,6 +43,10 @@ from braveheart.gui.panels._widgets import (
 )
 from braveheart.gui.plots.mpl_canvas import open_figure_window
 from braveheart.gui.plots.noise_reduction import NoiseBarsCanvas, NoiseReductionCanvas
+from braveheart.gui.plots.offset_correction import (
+    OffsetCorrectionCanvas,
+    OffsetVmCanvas,
+)
 from braveheart.gui.plots.threshold_detection import ThresholdCanvas
 
 if TYPE_CHECKING:
@@ -137,6 +141,7 @@ class LoadPanel(QGroupBox):
         # retained so Qt does not garbage-collect it; both gate on a loaded signal.
         # (Offsets maps to a different, non-H1 figure and stays inert.)
         self._figure_windows: list[QWidget] = []
+        self.offsets_button.clicked.connect(self._open_offsets)
         self.filtering_button.clicked.connect(self._open_noise_reduction)
         self.threshold_button.clicked.connect(self._open_threshold)
         self.controller.state_changed.connect(self._update_diag_enabled)
@@ -249,6 +254,11 @@ class LoadPanel(QGroupBox):
 
     # -- diagnostic popups (H1) ------------------------------------------------
 
+    def _open_offsets(self) -> None:
+        """Open the Offsets (raw-vs-corrected) 12-lead grid + the VM detail figure."""
+        self._retain(open_figure_window(OffsetCorrectionCanvas(self.controller)))
+        self._retain(open_figure_window(OffsetVmCanvas(self.controller)))
+
     def _open_noise_reduction(self) -> None:
         """Open the Noise Reduction overlay + the HF/LF noise-estimate bars."""
         self._retain(open_figure_window(NoiseReductionCanvas(self.controller)))
@@ -268,8 +278,9 @@ class LoadPanel(QGroupBox):
             self._figure_windows.remove(window)
 
     def _update_diag_enabled(self) -> None:
-        """Filtering + Threshold need a loaded signal (raw+filtered ECG / VCG)."""
+        """Offsets/Filtering/Threshold need a loaded signal (raw+filtered ECG/VCG)."""
         loaded = self.controller.state.is_loaded
+        self.offsets_button.setEnabled(loaded)
         self.filtering_button.setEnabled(loaded)
         self.threshold_button.setEnabled(loaded)
 
