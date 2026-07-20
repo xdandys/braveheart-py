@@ -23,6 +23,7 @@ from braveheart.gui.plots.ecg_paper import (
     XyzEcgCanvas,
 )
 from braveheart.gui.plots.mpl_canvas import open_figure_window
+from braveheart.gui.plots.summary import SummaryCanvas
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -86,6 +87,11 @@ class FigureBar(QGroupBox):
         self.view_12lead_button.clicked.connect(lambda: self._open(TwelveLeadCanvas))
         self.view_xyz_button.clicked.connect(lambda: self._open(XyzEcgCanvas))
         self.view_median_button.clicked.connect(lambda: self._open(MedianEcgCanvas))
+        # Summary (G2) is a plain MplCanvas report — no grid flags, so it goes through
+        # its own launch path rather than the grid-flag `_open`.
+        self.summary_button.clicked.connect(
+            lambda: self._retain(open_figure_window(SummaryCanvas(self.controller)))
+        )
 
         # State gate (PORTING-GUI.md §5): 12L/XYZ need a loaded signal, Med. Beats a
         # Calculate. Both file_loaded and state_changed can flip those, so watch each.
@@ -100,9 +106,12 @@ class FigureBar(QGroupBox):
         afterwards does not touch an already-open window — the flags are captured here.
         """
         major, minor = _GRID_FLAGS[self.grid_combo.currentIndex()]
-        window = open_figure_window(canvas_cls(self.controller, major, minor))
+        self._retain(open_figure_window(canvas_cls(self.controller, major, minor)))
+
+    def _retain(self, window: QWidget) -> None:
+        """Keep a launched figure window alive and drop it once the user closes it
+        (Qt garbage-collects a widget with no reference)."""
         self._figure_windows.append(window)
-        # Drop the reference once the user closes the window, so they don't accumulate.
         window.destroyed.connect(lambda: self._forget(window))
 
     def _forget(self, window: QWidget) -> None:
@@ -114,6 +123,7 @@ class FigureBar(QGroupBox):
         self.view_12lead_button.setEnabled(state.is_loaded)
         self.view_xyz_button.setEnabled(state.is_loaded)
         self.view_median_button.setEnabled(state.is_calculated)
+        self.summary_button.setEnabled(state.is_calculated)
 
 
 __all__ = ["FigureBar", "GRID_OPTIONS"]

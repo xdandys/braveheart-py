@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1
+> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1–G2
 > are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
 > ledger); the *how-it-was-built* detail lives in the code, its comments, and git —
-> intentionally not repeated here. Live work resumes at **G2** (Summary figure).
+> intentionally not repeated here. Live work resumes at **G3** (Normal Values + Polar SVG).
 
 ---
 
@@ -505,14 +505,15 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
   compute-escape** — every sample is read straight from golden `state.ecg`/`vcg`/`median_12l`/
   `median_vcg`. Save/Pop-Out inherited from E3's contract. Detail: §9 ledger + code + git.
 
-- **G2 — Summary figure (main report).**
-  **Scope:** `summary.py` (= `summary_figure.m`): 7-row layout — median VCG beat +
-  Qon/Qoff/Tend markers + ±0.05 mV lines + text block (X/Y/Z corr, Prob, QRS, QT),
-  then X/Y/Z/VM rhythm strips with R-peaks + PVC/Out labels. (Save via §3 contract,
-  default name `<name>.png`.)
-  **Builds on:** D2, F4 (uses accumulated PVC/outlier locations).
-  **Eye-test:** matches MATLAB summary. **Auto:** the text-block numbers equal the
-  CLI output (highest parity risk of the figures).
+- **G2 ✅ DONE** — Summary figure (main report), = `summary_figure.m`. New
+  `plots/summary.py` (`SummaryCanvas`, a **direct `MplCanvas` subclass**, not
+  `EcgPaperCanvas` — a plain multi-panel report, no grid): 7-row layout — median VCG beat
+  (rows 0-2, VM/X/Y/Z + Qon/Qoff/Tend markers + ±0.05 mV lines + text block) then X/Y/Z/VM
+  rhythm strips (rows 3-6) with R-peak scatter + PVC/Out labels. `FigureBar.summary_button`
+  wired (new `_retain` helper — Summary takes no grid flags); enabled on Calculate.
+  Save-.png (`<name>.png`, no suffix)/Pop-Out inherited from the `MplCanvas` contract.
+  **Pure view stage, no §3 compute-escape** — QRS/QT are trivial ms↔samples conversions;
+  every value read from golden `state`. Detail: §9 ledger + code + git.
 
 - **G3 — Normal Values + Polar SVG figures.**
   **Scope:** `normal_ranges.py` (= `normal_range_figure.m`, 2×5 mixed polar/linear
@@ -610,7 +611,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | F4 | remove outliers / PVCs — leftovers only (D2 landed the machinery) ✅ | F2,D2 | eye |
 | F5 | draggable fiducial lines (mpl events, not pg.InfiniteLine; pop-out editable) ✅ | F1,F2 | eye |
 | G1 | Section-7 viewers (12L/XYZ/Median ECG-paper figures + gridlines) ✅ | B1,D1 | eye |
-| G2 | summary figure | D2,F4 | eye + auto |
+| G2 | summary figure ✅ | D2,F4 | eye + auto |
 | G3 | normal values + polar SVG | D3,C2 | eye |
 | G4 | lead morphology pop-out | D3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
@@ -630,6 +631,23 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **G2 — DONE (2026-07-20).** Summary figure (main report), = `summary_figure.m`. New
+  `plots/summary.py` → `SummaryCanvas`, a **direct `MplCanvas` subclass** (NOT
+  `EcgPaperCanvas`), `GridSpec(7,1)`: median VCG beat rows 0-2, X/Y/Z/VM rhythm strips
+  rows 3-6. `FigureBar.summary_button` wired via a new `_retain` helper (Summary has no
+  grid flags, so can't use the grid-flag `_open`); enabled on `is_calculated`. Pure view,
+  no §3 compute-escape (QRS/QT are `(S-Q)`/`(Tend-Q)` ms↔samples). 862 green (+12,
+  `test_summary.py` incl. auto text-block parity); eye-test signed off. **Non-obvious:**
+  - **VM = `palette.xyz_ecg`** here (MATLAB `colors.xyzecg`, blue/yellow), NOT the
+    `vm_ecg` red the embedded panels use. **Y/Z traces hardcoded** `(0.85,0.325,0.098)` /
+    `(0.929,0.694,0.125)` (default ColorOrder 2/3, theme-invariant). **R-peak scatter =
+    `full_vcg_marker`**. Everything else = `vert_lines` (txtcolor); Qoff = `blue_text`.
+  - **PVC/Out labels** (`beats.QRS_rem_pvc`/`_outlier`, 0-based) place polarity-aware
+    (`_label_beats`): va flips on the strip midpoint so downward peaks (Z, `example2.xml`)
+    don't clip off the bottom; `clip_on` guards the right edge. Text block uses `va="top"`
+    (baseline overflowed the top spine). Empty for `example1` → test injects via
+    `dataclasses.replace`.
+  - Legend box themed to `fig_bg` (MATLAB sets only `TextColor`, box inherits the figure).
 - **G1 — DONE (2026-07-19).** Section-7 viewers: **12-Lead ECG** (`view_12lead_ecg.m`),
   **X,Y,Z VCG** (`view_xyz_ecg.m`), **Median Beats** (`view_median12lead_ecg.m`) + the
   **Gridlines** dropdown (All/Maj/Min/None). New `plots/ecg_paper.py` — an `EcgPaperCanvas`

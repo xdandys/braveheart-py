@@ -25,6 +25,7 @@ from braveheart.gui.plots.median_beats import MedianBeats
 from braveheart.gui.plots.mpl_canvas import MplCanvas, open_figure_window
 from braveheart.gui.plots.selected_beat import SelectedBeatViewer
 from braveheart.gui.plots.speed_graph import SpeedGraph
+from braveheart.gui.plots.summary import SummaryCanvas
 from braveheart.gui.plots.vcg_loop_gl import FullVcgWindow, VcgLoopView
 from braveheart.gui.plots.vcg_morph_gl import VcgMorphView
 from braveheart.gui.plots.vcg_scene import (
@@ -44,6 +45,7 @@ __all__ = [
     "PlaneMesh",
     "SelectedBeatViewer",
     "SpeedGraph",
+    "SummaryCanvas",
     "TwelveLeadCanvas",
     "VcgLoopView",
     "VcgMorphView",
