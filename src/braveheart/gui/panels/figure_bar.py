@@ -23,6 +23,8 @@ from braveheart.gui.plots.ecg_paper import (
     XyzEcgCanvas,
 )
 from braveheart.gui.plots.mpl_canvas import open_figure_window
+from braveheart.gui.plots.normal_ranges import NormalRangesCanvas
+from braveheart.gui.plots.polar_svg import PolarSvgCanvas
 from braveheart.gui.plots.summary import SummaryCanvas
 
 if TYPE_CHECKING:
@@ -92,6 +94,16 @@ class FigureBar(QGroupBox):
         self.summary_button.clicked.connect(
             lambda: self._retain(open_figure_window(SummaryCanvas(self.controller)))
         )
+        # Normal Values (G3) + Polar SVG (G3): report-style canvases, no grid flags, so
+        # they follow the Summary launch path. Both gated on Calculate (need GEH).
+        self.normal_range_button.clicked.connect(
+            lambda: self._retain(
+                open_figure_window(NormalRangesCanvas(self.controller))
+            )
+        )
+        self.polar_button.clicked.connect(
+            lambda: self._retain(open_figure_window(PolarSvgCanvas(self.controller)))
+        )
 
         # State gate (PORTING-GUI.md §5): 12L/XYZ need a loaded signal, Med. Beats a
         # Calculate. Both file_loaded and state_changed can flip those, so watch each.
@@ -124,6 +136,8 @@ class FigureBar(QGroupBox):
         self.view_xyz_button.setEnabled(state.is_loaded)
         self.view_median_button.setEnabled(state.is_calculated)
         self.summary_button.setEnabled(state.is_calculated)
+        self.normal_range_button.setEnabled(state.is_calculated)
+        self.polar_button.setEnabled(state.is_calculated)
 
 
 __all__ = ["FigureBar", "GRID_OPTIONS"]

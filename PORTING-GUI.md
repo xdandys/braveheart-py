@@ -16,10 +16,10 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > not need to re-read the MATLAB `.m` files to know what a panel contains —
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
-> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1–G2
+> **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and Phase G's G1–G3
 > are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
 > ledger); the *how-it-was-built* detail lives in the code, its comments, and git —
-> intentionally not repeated here. Live work resumes at **G3** (Normal Values + Polar SVG).
+> intentionally not repeated here. Live work resumes at **G4** (Lead Morphology pop-out).
 
 ---
 
@@ -515,14 +515,15 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
   **Pure view stage, no §3 compute-escape** — QRS/QT are trivial ms↔samples conversions;
   every value read from golden `state`. Detail: §9 ledger + code + git.
 
-- **G3 — Normal Values + Polar SVG figures.**
-  **Scope:** `normal_ranges.py` (= `normal_range_figure.m`, 2×5 mixed polar/linear
-  vs `NormalVals` bands, abnormal in red, `<name>_normal_ranges.png`) and
-  `polar_svg.py` (= `polar_figures.m`, 1×4 SVG/QRS/T frontal+transverse + QRST
-  angle, `<name>_polar_svg.png`). Both need demographics + `NormalVals`.
-  **Builds on:** D3, C2.
-  **Eye-test:** patient values vs normal bands match MATLAB for the given
-  demographics; out-of-range in red.
+- **G3 ✅ DONE** — Normal Values + Polar SVG figures (= `normal_range_figure.m` /
+  `polar_figures.m`). New `plots/normal_ranges.py` (`NormalRangesCanvas`, 2×5 mixed
+  polar/linear vs `NormalVals` bands, `<name>_normal_ranges.png`) and `plots/polar_svg.py`
+  (`PolarSvgCanvas`, 1×4 SVG/QRS/T frontal+transverse + QRST angles + legend,
+  `<name>_polar_svg.png`); both are direct `MplCanvas` subclasses (like `SummaryCanvas`).
+  `FigureBar` `normal_range_button`/`polar_button` wired via the Summary path, gated on
+  `is_calculated`. **Pure view stage — no §3 compute-escape** (values from golden
+  `state.geh`, bands from `state.normal_vals`, red decision from `state.abnormal_vals`).
+  Detail: §9 ledger + code + git.
 
 - **G4 — Lead Morphology pop-out.**
   **Scope:** Section-6.3 pop-out (= `lead_morph` display): R/S/T amplitudes for all
@@ -612,7 +613,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | F5 | draggable fiducial lines (mpl events, not pg.InfiniteLine; pop-out editable) ✅ | F1,F2 | eye |
 | G1 | Section-7 viewers (12L/XYZ/Median ECG-paper figures + gridlines) ✅ | B1,D1 | eye |
 | G2 | summary figure ✅ | D2,F4 | eye + auto |
-| G3 | normal values + polar SVG | D3,C2 | eye |
+| G3 | normal values + polar SVG ✅ | D3,C2 | eye |
 | G4 | lead morphology pop-out | D3 | eye + auto |
 | H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
@@ -631,6 +632,42 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **G3 — DONE (2026-07-20).** Normal Values + Polar SVG figures (= `normal_range_figure.m`
+  / `polar_figures.m`). New `plots/normal_ranges.py` (`NormalRangesCanvas`) + `plots/polar_svg.py`
+  (`PolarSvgCanvas`), both **direct `MplCanvas` subclasses** (like `SummaryCanvas`, no ECG-paper
+  grid); `FigureBar` `normal_range_button`/`polar_button` wired via the Summary path, gated on
+  `is_calculated`. **Pure view stage, no §3 compute-escape** — the normal-range regression is the
+  library's already-golden `NormalVals`/`normal_ranges`; the figures only plot. 887 green (+25,
+  `test_normal_ranges.py`/`test_polar_svg.py`). Eye-test open (capture MATLAB refs from the
+  R2026a app while the trial lasts). **Facts to not re-derive:**
+  - **The field name is the join key** across `state.geh` (`VCGCalc`), `state.normal_vals`
+    (`[LLN,ULN]` arrays), and `state.abnormal_vals` (0/±1 flags) — same `getattr` join `readouts.py`
+    uses. The 10 comparable metrics are `NormalVals.labels()[5:]` (= `normal_range_figure.m`'s
+    `start=6..15`); `_PANELS` pairs each with its title + render kind.
+  - **Red decision reuses `abnormal_vals`** (`flag != 0`), *not* an inline recompute — the library
+    already computed MATLAB's `< LLN || > ULN` (NaN → flag 0 → black), so this is faithful + DRY.
+  - **sgtitle reads the *raw* `state.demographics`** (age/male/white/bmi can be `None`→"N/A"),
+    NOT `normal_vals` (whose blanks are backfilled with population means) — else "N/A" would show as
+    47.9/0.38/etc. `hr` is passed to `NormalVals` but unused by the figure itself.
+  - **The MATLAB "0.5°-spoke-loop + white-mask" band becomes one `fill_between` polar wedge** — a
+    filled annular sector `[LLN,ULN]×[mag_lo,mag_hi]` (polar_svg) or `[LLN,ULN]×[0,1]` (normal_ranges).
+  - **Polar axes need `PolarAxes` typing** (matplotlib's `set_thetamin`/`set_thetagrids`/
+    `set_theta_zero_location`/`set_theta_direction` live on `PolarAxes`, not `Axes`) — `add_subplot(
+    projection="polar")` is typed `Axes` by the stubs, so the polar-drawing helpers take `PolarAxes`
+    and the call sites `cast`. First matplotlib-polar use in the repo (E1–E4 were pyqtgraph GL).
+  - **Both `_build` call `set_size_inches`** (15×5 / 21×4) — these figures are extreme-aspect
+    (3:1 / 5:1) but a `Figure()` defaults to 4:3, so the Save-.png export (which renders the
+    figure at its *current* size, and headless never gets resized by a window) came out cramped
+    with a clipped title + overlapping ticks. Setting the aspect up front fixes both the embedded
+    canvas and the export. (Summary didn't need this — 1200×900 ≈ the 4:3 default.)
+  - **§4 deviations (cosmetic):** MATLAB-hardcoded-black lines follow `palette.vert_lines`
+    (visible in dark mode); SVG/QRS/T vectors reuse `palette.loop_vector_svg`/`loop_qrs`/`loop_t`
+    (theme-invariant `[0 0.7 0]`/blue/red); band-yellow `[1 1 .6902]` / gray `[0.4 0.4 0.4]` /
+    orange `[0.91 0.41 0.17]` are module constants (summary.py `_Y_COLOR` precedent). Values labeled
+    via `readouts.format_matlab(v, 1)` (num2str-style). Export suffixes `_normal_ranges`/`_polar_svg`
+    (EcgPaperCanvas convention), window sizes 1500×500 / 2100×400 (MATLAB figure sizes). The
+    Head/Feet + Anterior/Posterior orientation labels are `transAxes` per-axis (MATLAB uses
+    figure-level annotations with copy-pasted coords) so they track the axis in the Qt layout.
 - **G2 — DONE (2026-07-20).** Summary figure (main report), = `summary_figure.m`. New
   `plots/summary.py` → `SummaryCanvas`, a **direct `MplCanvas` subclass** (NOT
   `EcgPaperCanvas`), `GridSpec(7,1)`: median VCG beat rows 0-2, X/Y/Z/VM rhythm strips
