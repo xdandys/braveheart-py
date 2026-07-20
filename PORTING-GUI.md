@@ -17,9 +17,11 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), and all of Phase G
-> (G1–G5) are complete.** Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
+> (G1–G5) are complete; H1 is partial** — its four diagnostic popups (Noise Reduction /
+> Threshold / Outlier / Quality) are done, with three data figures (Offsets / X-Y-Z Stats /
+> PVC Data) remaining. Completed stages are collapsed to one-line pointers in §7 (+ a terse §9
 > ledger); the *how-it-was-built* detail lives in the code, its comments, and git —
-> intentionally not repeated here. Live work resumes at **H1** (diagnostic popups).
+> intentionally not repeated here. **Live work resumes at H1's remaining three figures**, then H2.
 
 ---
 
@@ -555,14 +557,41 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 
 ### Phase H — Diagnostics, utilities, animation, export, polish
 
-- **H1 — Diagnostic popups.**
-  **Scope:** Noise Reduction (= `noise_reduction_figure.m` — raw-vs-filtered 12L
-  overlay + baseline-wander trend + HF/LF pass-fail bars), Threshold tuner
-  (= `threshold_figure_gui.m` — re-runs peak detection, refractory windows),
-  Outlier (= `outlier_figure.m`), Quality (= `quality_figure.m`, 15-cell
-  dashboard). All view-only; all call the library (`noise_test`,
-  `findpeakswavelet`, `find_outliers`).
-  **Builds on:** B1, D2.
+- **H1 ◑ PARTIAL — Diagnostic popups (4 of 7 done; 3 data figures remaining).**
+  **Scope (7 button-launched figures across Sections 1/4/9):**
+  1. **Noise Reduction ✅** (Filtering button, = `noise_reduction_figure.m` — raw-vs-filtered
+     12L overlay + baseline-wander trend + HF/LF pass-fail bars).
+  2. **Threshold tuner ✅** (Threshold button, = `threshold_figure_gui.m` — re-runs peak
+     detection, refractory windows).
+  3. **Outlier ✅** (Outlier Data button, = `outlier_figure.m`).
+  4. **Quality ✅** (Quality button, = `quality_figure.m`, 15-cell dashboard).
+  5. **Offsets ☐** (Section-1 Offsets button, = `median_offset_measure_GUI.m` — median
+     fiducial-offset measurement figure). *Not yet built.*
+  6. **X/Y/Z Stats ☐** (Section-4 X/Y/Z Stats buttons, = `xyz_stats.m` via
+     `x/y/z_stats_button_Callback` — per-lead beat-statistics figure). *Not yet built.*
+  7. **PVC Data ☐** (Section-9 PVC Data button, = `pvc_data_visualization.m`). *Not yet built.*
+  All view-only; all call the library. The **first four are DONE** (this session, 2026-07-20);
+  the **remaining three** (Offsets / X-Y-Z Stats / PVC Data — the three previously-unassigned
+  diagnostic/data figures, now explicitly folded into H1) are the next work item.
+  **What the 4 done popups shipped:** five new `plots/` `MplCanvas` subclasses
+  (`noise_reduction.py` `NoiseReductionCanvas` + `NoiseBarsCanvas`, `threshold_detection.py`
+  `ThresholdCanvas`, `outlier_diag.py` `OutlierCanvas`, `quality_dashboard.py` `QualityCanvas`)
+  + a Qt-free `gui/diagnostics.py` (three view-model dataclasses) + three `Controller` recompute
+  methods (`noise_diagnostics`/`threshold_detection`/`outlier_diagnostics`, mirroring
+  `speed_trace`). Wired the four button stubs with the `display_selector` retention/gating
+  pattern: **Filtering** (`load_panel`, opens 2 windows) + **Threshold** gated on `is_loaded`;
+  **Outlier Data** (`removal_panel`) + **Quality** (`median_panel`) gated on `is_calculated`.
+  **One §3 compute-escape:** `signal.baseline_wander_trend` (per-lead wander trend for the
+  overlay), golden-validated (`test_baseline_wander_trend.py`, max|Δ|=0 vs the composed
+  `mirror`/`wander_remove`/`middlethird` golden primitives). Threshold reads the **live**
+  `_widget_aps()` so peaks track pkthresh/maxBPM. +21 tests (`test_diagnostics.py` 19 + wander
+  golden 2).
+  **§4 deviations:** MATLAB's two Noise-Reduction / two Threshold figures each consolidate
+  (Noise → 2 canvases opened together; Threshold → 1 canvas, 2 subplots); MATLAB-black
+  traces/bars follow `palette.vert_lines` (dark-mode visible); popups are *live* views
+  (refresh on `state_changed`). Human eye-test open (capture the R2026a screenshots while
+  the trial lasts).
+  **Builds on:** B1, D2 (+ D3 for the stats figures, F4 for PVC Data).
   **Eye-test:** each popup matches its MATLAB screenshot; the threshold tuner's
   peaks track the pkthresh/maxBPM controls.
 
@@ -637,7 +666,7 @@ and git. The whole phase hangs off one seam: `Controller._recompute_ovrbeats` (=
 | G3 | normal values + polar SVG ✅ | D3,C2 | eye |
 | G4 | lead morphology pop-out (4 windows + Fixed-Y toggle + table dialog) ✅ | D3 | eye + auto |
 | G5 | VCG Loops figure (Section-7 8th button; 2×3 loop-plane report + Toggle-Color) ✅ | D1,G3 | eye + auto |
-| H1 | diagnostic popups (noise/threshold/outlier/quality) | B1,D2 | eye |
+| H1 | diagnostic popups — noise/threshold/outlier/quality ✅; offsets/xyz-stats/pvc-data ☐ | B1,D2 | eye + auto |
 | H2 | export (CSV/XLSX/MAT/anno) | D3 | **auto** |
 | H3 | utilities panel | A3b-3,D3 | eye |
 | H4 | animated VCG | E1 | eye |
@@ -654,6 +683,46 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H1 — PARTIAL (2026-07-20).** Diagnostic popups — **4 of 7 figures done**: Noise Reduction /
+  Threshold / Outlier / Quality (= `noise_reduction_figure.m` / `threshold_figure_gui.m` /
+  `outlier_figure.m` / `quality_figure.m`). Five new `plots/` `MplCanvas` subclasses + Qt-free
+  `gui/diagnostics.py` (view-model dataclasses) + three `Controller` recompute methods (mirror
+  `speed_trace`); four button stubs wired with the `display_selector` retention/gating pattern.
+  **One §3 compute-escape:** `signal.baseline_wander_trend`. Human eye-test open. +21 tests.
+  **Remaining in H1 (next session):** three previously-unassigned data figures, now owned by H1 —
+  **Offsets** (`median_offset_measure_GUI.m`), **X/Y/Z Stats** (`xyz_stats.m` via
+  `x/y/z_stats_button_Callback`), **PVC Data** (`pvc_data_visualization.m`). Their button stubs
+  (`offsets_button`, `x/y/z_stats_button`, `pvc_data_button`) are still inert. Each is a §3
+  compute-escape candidate — `median_offset_measure_GUI`/`xyz_stats`/`pvc_data_visualization`
+  all re-derive quantities (median offsets, per-lead beat stats, PVC correlation/RMSE) that must
+  land in the library first if not already there (`Beat_Stats` is ported; check the rest).
+  **Facts to not re-derive:**
+  - **Button → figure map (verified in `braveheart_gui.m`):** Filtering →
+    `noise_reduction_button` → `noise_reduction_figure`; Threshold → `threshold_fig_button`;
+    Outlier Data → `outlier_button`; Quality → `quality_button`. The Section-1 **Offsets**
+    button is a *different* figure (`median_offset_measure_GUI.m`) — **not** H1, left inert;
+    `X/Y/Z Stats` / `PVC Data` likewise map to non-H1 figures. Gate: Filtering/Threshold on
+    `is_loaded` (need raw+filtered ECG / VCG), Outlier/Quality on `is_calculated`.
+  - **The wander trend is its own quantity.** The overlay's blue-dashed trend uses
+    `aps.wavelet_name_highpass`/`wavelet_level_highpass` (default `db4`/10) + `maxRR_hr`;
+    `noise_test`'s LF component uses the auto level (0) + `hr=30`. Different — hence a
+    distinct `baseline_wander_trend`, not a `noise_test` field. It's linear, so computing on
+    the *unscaled* leads and applying `scale=10` in the canvas is exact.
+  - **Threshold guide line = MATLAB `quantile(abs(vm),100)(th)`** = probability `(th-0.5)/100`
+    on the `((i-0.5)/n)` plotting grid with endpoint clamping (`_percentile_line` via
+    `np.interp`); view-layer only. The filled peak markers on the *filtered* panel sit at the
+    **unfiltered** `vm` height (`threshold_figure_gui.m:143` quirk, kept). Refractory windows
+    are alternating red/blue `axvspan`s at 0.15 alpha; the overlap purple emerges from alpha
+    compositing (legend swatch uses the resolved `[0.851,0.7255,0.8745]`).
+  - **Outlier figure order ≠ matrix order.** `find_outliers` rows are QR/RS/JT/RT/QT/Area;
+    the figure stacks QR, **RT**, RS, JT, QT, Area (`_ROWS` maps row→subplot). Flagged values
+    print bold; on the black/fg bars the flagged text flips to `fig_bg` (= MATLAB white-on-
+    black). Per-beat `area` = `round(trapz(VM[Q:Tend]))` recomputed in the controller
+    (matches `find_outliers`'s own internal area, so the printed number == the flag's driver).
+  - **Quality dashboard field order is hardcoded** (`_CELLS`), *not* `Quality.labels()` order
+    (they differ — `missing_lead` sits at cell 10). Green iff the flag field `== 0`. Cells 14
+    (NNet Flag = `nnet_flag or nnet_nan`) / 15 (Sum SE, color from `nnet_se`, prints
+    `round(sum_se,1)`) grey out unless `median_reanno_method` is NNet / NNetV2 respectively.
 - **G5 — DONE (2026-07-20).** VCG Loops figure (= `view_vcgloops.m`). New
   `plots/vcg_loops.py` (`VcgLoopsCanvas`, direct `MplCanvas` subclass); the pre-existing but
   inert `FigureBar.view_vcgloops_button` wired via the Summary launch path + `is_calculated`

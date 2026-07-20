@@ -22,6 +22,8 @@ import numpy as np
 import numpy.typing as npt
 import pywt
 
+from braveheart.math.arrays import middlethird, mirror
+
 
 def wmaxlev(data_len: int, wavelet: str) -> int:
     """Match MATLAB ``wmaxlev``: maximum useful decomposition level."""
@@ -74,3 +76,42 @@ def wander_remove(
     approx = approx[: sig.size]  # waverec can return one extra sample
 
     return sig - approx, approx, max_lvl
+
+
+def baseline_wander_trend(
+    leads: dict[str, npt.ArrayLike],
+    hz: float,
+    hr: float,
+    wavelet_name: str,
+    level: int,
+) -> dict[str, npt.NDArray[np.float64]]:
+    """Per-lead baseline-wander trend for the Noise Reduction figure.
+
+    Ports the blue-dashed trend loop of ``noise_reduction_figure.m:109-163``: for
+    each raw lead, ``middlethird(wander_remove(mirror(lead), wavelet_name, level,
+    freq=hz, hr=hr)[approx])`` — i.e. mirror the lead to tame wavelet edge effects,
+    keep the level-``level`` *approximation* (the low-frequency baseline estimate,
+    ``wander_remove``'s 2nd return), then trim back to the central third.
+
+    The figure drives this from ``aps.wavelet_name_highpass`` /
+    ``aps.wavelet_level_highpass`` (the baseline-wander pass params; see the naming
+    inversion note in :mod:`braveheart.signal.ecgfilter`) and ``handles.maxRR_hr``.
+    This is *not* the same quantity as ``noise_test``'s LF component, which uses the
+    auto level (``level == 0``) and ``hr = 30`` — hence a distinct function.
+
+    ``level == 0`` selects the auto reconstruction level from ``hr`` (see
+    :func:`wander_remove`); the input dict may be keyed by any lead names and the
+    result reuses those same keys.
+    """
+    return {
+        name: middlethird(
+            wander_remove(
+                mirror(np.asarray(sig, dtype=float).ravel()),
+                wavelet_name,
+                level,
+                freq=hz,
+                hr=hr,
+            )[1]
+        )
+        for name, sig in leads.items()
+    }

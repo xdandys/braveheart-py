@@ -33,7 +33,7 @@ from braveheart.signal.pacing import (
 )
 from braveheart.signal.peaks import findpeaks
 from braveheart.signal.resample import resample, resample_firls
-from braveheart.signal.wander import wander_remove, wmaxlev
+from braveheart.signal.wander import baseline_wander_trend, wander_remove, wmaxlev
 from braveheart.signal.wden import wden, wden_modwtsqtwolog_mln
 
 __all__ = [
@@ -62,6 +62,7 @@ __all__ = [
     "resample",
     "resample_firls",
     "snr",
+    "baseline_wander_trend",
     "wander_remove",
     "wavelet_find_spikes",
     "wden",

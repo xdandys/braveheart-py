@@ -41,6 +41,9 @@ from braveheart.gui.panels._widgets import (
     tiny_tree,
     titled_combo,
 )
+from braveheart.gui.plots.mpl_canvas import open_figure_window
+from braveheart.gui.plots.noise_reduction import NoiseBarsCanvas, NoiseReductionCanvas
+from braveheart.gui.plots.threshold_detection import ThresholdCanvas
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -128,6 +131,17 @@ class LoadPanel(QGroupBox):
         self.wavelet_lp_check.toggled.connect(self.refresh_filter_enable)
         self.wavelet_hp_check.toggled.connect(self.refresh_filter_enable)
         self.refresh_filter_enable()
+
+        # Diagnostic popups (H1): Filtering opens the Noise Reduction overlay + noise
+        # bars, Threshold opens the R-peak threshold tuner. Each launched window is
+        # retained so Qt does not garbage-collect it; both gate on a loaded signal.
+        # (Offsets maps to a different, non-H1 figure and stays inert.)
+        self._figure_windows: list[QWidget] = []
+        self.filtering_button.clicked.connect(self._open_noise_reduction)
+        self.threshold_button.clicked.connect(self._open_threshold)
+        self.controller.state_changed.connect(self._update_diag_enabled)
+        self.controller.file_loaded.connect(self._update_diag_enabled)
+        self._update_diag_enabled()
 
     # -- Load (B1) -------------------------------------------------------------
 
@@ -232,6 +246,32 @@ class LoadPanel(QGroupBox):
             QMessageBox.critical(
                 self, "Load failed", f"Could not load the file:\n{exc}"
             )
+
+    # -- diagnostic popups (H1) ------------------------------------------------
+
+    def _open_noise_reduction(self) -> None:
+        """Open the Noise Reduction overlay + the HF/LF noise-estimate bars."""
+        self._retain(open_figure_window(NoiseReductionCanvas(self.controller)))
+        self._retain(open_figure_window(NoiseBarsCanvas(self.controller)))
+
+    def _open_threshold(self) -> None:
+        """Open the R-peak threshold tuner (reads the live pkthresh/maxBPM)."""
+        self._retain(open_figure_window(ThresholdCanvas(self.controller)))
+
+    def _retain(self, window: QWidget) -> None:
+        """Keep a launched window alive; drop it once the user closes it."""
+        self._figure_windows.append(window)
+        window.destroyed.connect(lambda: self._forget(window))
+
+    def _forget(self, window: QWidget) -> None:
+        if window in self._figure_windows:
+            self._figure_windows.remove(window)
+
+    def _update_diag_enabled(self) -> None:
+        """Filtering + Threshold need a loaded signal (raw+filtered ECG / VCG)."""
+        loaded = self.controller.state.is_loaded
+        self.filtering_button.setEnabled(loaded)
+        self.threshold_button.setEnabled(loaded)
 
     def _refresh_signal_info(self) -> None:
         """Fill the signal-data readouts + path/counter/pacing from the state."""

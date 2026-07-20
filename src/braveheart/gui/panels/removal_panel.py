@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui.panels._widgets import numeric_edit, set_bold, tiny
+from braveheart.gui.plots.mpl_canvas import open_figure_window
+from braveheart.gui.plots.outlier_diag import OutlierCanvas
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
@@ -45,6 +47,31 @@ class RemovalPanel(QWidget):
         layout.setSpacing(4)
         layout.addWidget(self._build_outlier_box())
         layout.addWidget(self._build_pvc_box())
+
+        # Outlier diagnostic popup (H1): Outlier Data opens the 6-row interval/area
+        # outlier figure, gated on Calculate (it needs the flagged beat set). The
+        # launched window is retained so Qt does not garbage-collect it. (PVC Data
+        # opens a non-H1 figure and stays inert.)
+        self._figure_windows: list[QWidget] = []
+        self.outlier_data_button.clicked.connect(self._open_outlier)
+        controller.state_changed.connect(self._update_diag_enabled)
+        controller.file_loaded.connect(self._update_diag_enabled)
+        self._update_diag_enabled()
+
+    def _open_outlier(self) -> None:
+        self._retain(open_figure_window(OutlierCanvas(self.controller)))
+
+    def _retain(self, window: QWidget) -> None:
+        """Keep a launched window alive; drop it once the user closes it."""
+        self._figure_windows.append(window)
+        window.destroyed.connect(lambda: self._forget(window))
+
+    def _forget(self, window: QWidget) -> None:
+        if window in self._figure_windows:
+            self._figure_windows.remove(window)
+
+    def _update_diag_enabled(self) -> None:
+        self.outlier_data_button.setEnabled(self.controller.state.is_calculated)
 
     # -- Outlier Removal -------------------------------------------------------
 

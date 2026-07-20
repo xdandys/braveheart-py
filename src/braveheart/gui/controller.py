@@ -16,16 +16,23 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
 from PySide6.QtCore import QObject, Signal
 
-from braveheart.annotate import median_fit
+from braveheart.annotate import find_outliers, median_fit
 from braveheart.core import ECG12, VCG, Annoparams, Beats
+from braveheart.gui.diagnostics import (
+    NoiseDiagnostics,
+    OutlierDiagnostics,
+    ThresholdDiagnostics,
+)
 from braveheart.gui.state import AppState, Demographics
 from braveheart.gui.theme import Theme
 from braveheart.io import load_demographics
+from braveheart.math import matlab_round
 from braveheart.metrics import (
     AbnormalVals,
     ModuleFlags,
@@ -39,6 +46,37 @@ from braveheart.metrics import (
     vcg_speed,
 )
 from braveheart.pipeline import BatchOutput, batch_calc
+from braveheart.signal import baseline_wander_trend, findpeakswavelet, noise_test
+
+
+def _percentile_line(values: npt.ArrayLike, th: int) -> float:
+    """The ``th``-th of MATLAB's ``quantile(values, 100)`` (threshold-tuner guide).
+
+    ``quantile(x, 100)`` returns 100 quantiles at plotting positions
+    ``((1:100)-0.5)/100`` with linear interpolation and endpoint clamping; indexing
+    ``th`` picks probability ``(th-0.5)/100``. Reproduced with ``np.interp`` so the
+    Threshold popup's dashed guide line + green supra-threshold highlight land exactly
+    where ``threshold_figure_gui.m`` puts them. View-layer only (a display guide, not a
+    reported metric).
+    """
+    xs = np.sort(np.asarray(values, dtype=float).ravel())
+    n = xs.size
+    if n == 0:
+        return float("nan")
+    pos = (np.arange(1, n + 1) - 0.5) / n
+    return float(np.interp((th - 0.5) / 100.0, pos, xs))
+
+
+def _beat_area(vm: npt.NDArray[np.float64], q: float, tend: float) -> float:
+    """``round(trapz(VM[Q:Tend]))`` for one beat (``outlier_figure.m:150-161``).
+
+    Matches the area ``find_outliers`` computes internally (``matlab_round`` of the
+    trapezoid), so the number printed over the Area bar equals the value that drove the
+    Area-outlier flag. NaN fiducials → NaN, as MATLAB.
+    """
+    if np.isnan(q) or np.isnan(tend):
+        return float("nan")
+    return float(matlab_round(np.trapezoid(vm[int(q) : int(tend) + 1])))
 
 
 class Controller(QObject):
@@ -482,6 +520,156 @@ class Controller(QObject):
             tend,
             blank_q_ms,
             blank_t_ms,
+        )
+
+    # -- diagnostic popups (H1) ------------------------------------------------
+    # Each recomputes on demand from already-loaded data, mirroring the MATLAB
+    # diagnostic-figure callbacks (which re-run detection/noise tests each open).
+    # Like speed_trace, they are the sole library caller for their popup — the widget
+    # only draws the returned bundle. All read the *live* widget Annoparams so the
+    # figure reflects the current controls (the eye-test: peaks track pkthresh/maxBPM).
+
+    def noise_diagnostics(self) -> NoiseDiagnostics | None:
+        """Raw/filtered leads + baseline-wander trend + HF/LF noise for the Noise
+        Reduction popup (``noise_reduction_figure.m``). ``None`` until a file is loaded.
+
+        The wander trend is present only when the baseline-wander (highpass) filter is
+        on, matching MATLAB's ``if aps.highpass == 1`` guard. Thresholds come from the
+        active :class:`Qualparams` (defaults pre-Calculate), as MATLAB reads them from
+        ``Qualparams.csv``.
+        """
+        state = self._state
+        ecg_raw = state.ecg_raw
+        ecg = state.ecg
+        if ecg_raw is None or ecg is None:
+            return None
+        aps = self._widget_aps()
+        qps = state.qps or Qualparams()
+        hz = ecg_raw.hz
+        hf_thresh = float(qps.hf_noise[0])  # HF flags when SNR < low bound
+        lf_thresh = float(qps.lf_noise[1])  # LF flags when wander var >= high bound
+        # ECG12.leads is dict[str, NDArray]; the helpers want dict[str, ArrayLike] (dict
+        # is invariant), so cast as batch_calc does at its noise_test call.
+        leads = cast("dict[str, npt.ArrayLike]", ecg_raw.leads)
+        nt = noise_test(
+            leads,
+            hz,
+            hf_thresh,
+            lf_thresh,
+            wavelet_name_lowpass=aps.wavelet_name_lowpass,
+            wavelet_name_highpass=aps.wavelet_name_highpass,
+        )
+        wander: dict[str, npt.NDArray[np.float64]] | None = None
+        if aps.highpass == 1:
+            hr = state.hr if state.hr is not None else 60.0  # unused unless level == 0
+            wander = baseline_wander_trend(
+                leads,
+                hz,
+                hr,
+                aps.wavelet_name_highpass,
+                aps.wavelet_level_highpass,
+            )
+        return NoiseDiagnostics(
+            raw={
+                n: np.asarray(v, dtype=float).ravel() for n, v in ecg_raw.leads.items()
+            },
+            filtered={
+                n: np.asarray(v, dtype=float).ravel() for n, v in ecg.leads.items()
+            },
+            wander=wander,
+            hz=hz,
+            sig_noise_ratio=np.asarray(nt["sig_noise_ratio"], dtype=float),
+            hf_noise_matrix=np.asarray(nt["hf_noise_matrix"], dtype=float),
+            lf_noise_var=np.asarray(nt["lf_noise_var"], dtype=float),
+            lf_noise_matrix=np.asarray(nt["lf_noise_matrix"], dtype=float),
+            hf_thresh=hf_thresh,
+            lf_thresh=lf_thresh,
+        )
+
+    def threshold_detection(self) -> ThresholdDiagnostics | None:
+        """R-peak detection at the current pkthresh/maxBPM for the Threshold popup
+        (``threshold_figure_gui.m``). ``None`` until a VCG exists (loaded).
+
+        Runs ``VCG.peaks`` twice — ``pkfilter = 0`` then ``= 1`` — each with optional
+        ``remove_pacer_spikes`` pass, plus ``findpeakswavelet`` for the filtered panel's
+        wavelet reconstruction (normalised to the raw VM amplitude, as MATLAB).
+        """
+        state = self._state
+        vcg = state.vcg
+        if vcg is None:
+            return None
+        aps = self._widget_aps()
+        hz = vcg.hz
+        th = int(aps.pkthresh)
+        maxbpm = float(aps.maxBPM)
+        vm = np.asarray(vcg.VM, dtype=float).ravel()
+
+        aps0 = dataclasses.replace(aps, pkfilter=0)
+        if aps0.spike_removal:
+            spikeless, _ = vcg.remove_pacer_spikes(vcg.peaks(aps0), aps0)
+            locs = spikeless.peaks(aps0)
+        else:
+            locs = vcg.peaks(aps0)
+
+        aps1 = dataclasses.replace(aps, pkfilter=1)
+        if aps1.spike_removal:
+            spikeless_f, _ = vcg.remove_pacer_spikes(vcg.peaks(aps1), aps1)
+            locs_filt = spikeless_f.peaks(aps1)
+            vm_source = spikeless_f.VM
+        else:
+            locs_filt = vcg.peaks(aps1)
+            vm_source = vcg.VM
+
+        _, qrs_filt_raw, vm_filt = findpeakswavelet(vm_source, maxbpm, hz, th, "sym4")
+        vm_filt = np.asarray(vm_filt, dtype=float).ravel()
+        vmax_filt = float(np.max(vm_filt)) if vm_filt.size else 0.0
+        if vmax_filt != 0.0:
+            vm_filt = vm_filt * (float(np.max(vm)) / vmax_filt)
+
+        return ThresholdDiagnostics(
+            vm=vm,
+            vm_filt=vm_filt,
+            locs=np.asarray(locs, dtype=np.intp),
+            locs_filt=np.asarray(locs_filt, dtype=np.intp),
+            qrs_filt_raw=np.asarray(qrs_filt_raw, dtype=np.intp),
+            d=int(matlab_round(hz * 60.0 / maxbpm)),
+            thresh=_percentile_line(np.abs(vm), th),
+            thresh_filt=_percentile_line(np.abs(vm_filt), th),
+            pkthresh=th,
+            maxbpm=maxbpm,
+        )
+
+    def outlier_diagnostics(self) -> OutlierDiagnostics | None:
+        """Per-beat interval/area outlier flags + values for the Outlier popup
+        (``outlier_figure.m``). ``None`` until Calculate has produced beats.
+
+        Calls the golden ``find_outliers`` for the ``6 x N`` flag matrix; the interval
+        arrays are sample differences and ``area`` is ``round(trapz(VM[Q:Tend]))`` per
+        beat (the numbers over the bars) — recomputed here exactly as the MATLAB figure
+        does, so nothing is computed in the widget.
+        """
+        state = self._state
+        beats = state.beats
+        vcg = state.vcg
+        if beats is None or vcg is None:
+            return None
+        cutpt = float(self._widget_aps().modz_cutoff)
+        vm = np.asarray(vcg.VM, dtype=float).ravel()
+        matrix, _ = find_outliers(beats.beatmatrix(), vm, cutpt)
+        q = np.asarray(beats.Q, dtype=float).ravel()
+        qrs = np.asarray(beats.QRS, dtype=float).ravel()
+        s = np.asarray(beats.S, dtype=float).ravel()
+        tend = np.asarray(beats.Tend, dtype=float).ravel()
+        area = np.array([_beat_area(vm, q[i], tend[i]) for i in range(q.size)])
+        return OutlierDiagnostics(
+            outlier_matrix=np.asarray(matrix, dtype=int),
+            qr=qrs - q,
+            rs=s - qrs,
+            jt=tend - s,
+            rt=tend - qrs,
+            qt=tend - q,
+            area=area,
+            cutpt=cutpt,
         )
 
     def calculate(self) -> None:

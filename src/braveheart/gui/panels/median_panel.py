@@ -33,6 +33,8 @@ from braveheart.gui.panels._widgets import (
     tiny,
 )
 from braveheart.gui.plots import MedianBeats
+from braveheart.gui.plots.mpl_canvas import open_figure_window
+from braveheart.gui.plots.quality_dashboard import QualityCanvas
 from braveheart.gui.theme import Theme, palette_for
 from braveheart.metrics import Qualparams
 
@@ -153,6 +155,30 @@ class MedianPanel(QGroupBox):
         # Fill the X-Corr + Prob/Counts readouts whenever a Calculate lands (the canvas
         # subscribes to state_changed itself). Guarded so a pre-Calculate Load is inert.
         controller.state_changed.connect(self._refresh_readouts)
+
+        # Quality diagnostic popup (H1): the Quality button opens the 15-cell dashboard,
+        # gated on Calculate (it reads the Quality object). The launched window is
+        # retained so Qt does not garbage-collect it. (X/Y/Z Stats open non-H1 figures.)
+        self._figure_windows: list[QWidget] = []
+        self.quality_button.clicked.connect(self._open_quality)
+        controller.state_changed.connect(self._update_diag_enabled)
+        controller.file_loaded.connect(self._update_diag_enabled)
+        self._update_diag_enabled()
+
+    def _open_quality(self) -> None:
+        self._retain(open_figure_window(QualityCanvas(self.controller)))
+
+    def _retain(self, window: QWidget) -> None:
+        """Keep a launched window alive; drop it once the user closes it."""
+        self._figure_windows.append(window)
+        window.destroyed.connect(lambda: self._forget(window))
+
+    def _forget(self, window: QWidget) -> None:
+        if window in self._figure_windows:
+            self._figure_windows.remove(window)
+
+    def _update_diag_enabled(self) -> None:
+        self.quality_button.setEnabled(self.controller.state.is_calculated)
 
     def _refresh_readouts(self) -> None:
         """Sync X-Corr / Prob (%) / Counts to the current state.
