@@ -40,9 +40,13 @@ def test_search_presets_parsed() -> None:
 
 
 def test_app_version() -> None:
+    from braveheart import __upstream_version__, __version__
     from braveheart.pipeline.annoresult import VERSION
 
-    assert resources.app_version() == VERSION == "1.8.1"
+    # app_version() is the port's own SemVer; the upstream/parity axis is separate
+    # and is the single source of truth for the result-stamped VERSION.
+    assert resources.app_version() == __version__
+    assert resources.app_upstream_version() == __upstream_version__ == VERSION == "1.8.1"
 
 
 def test_app_icon(qapp: object) -> None:

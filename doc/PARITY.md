@@ -1,5 +1,11 @@
 # Numerical parity ledger
 
+> **Upstream parity: MATLAB BraveHeart v1.8.1.** This is the release the port is
+> validated against; it is exposed as `braveheart.__upstream_version__` and stamped
+> into every result's `version` column. Parity is inherently version-specific — when
+> this pointer moves, this ledger is re-verified. See the "Versioning" section in
+> [`README.md`](../README.md) for how the port and upstream version axes relate.
+
 This document records the **numeric machinery** that keeps the port's outputs equal
 to MATLAB BraveHeart: MATLAB/toolbox functions swapped for Python equivalents, the
 tolerances achieved against the MATLAB goldens, and the low-level MATLAB quirks

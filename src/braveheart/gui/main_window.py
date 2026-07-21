@@ -104,7 +104,8 @@ class MainWindow(QMainWindow):
             apply_compact_chrome(app)
 
         version = resources.app_version()
-        self.setWindowTitle(f"BRAVEHEART GUI v{version}")
+        upstream = resources.app_upstream_version()
+        self.setWindowTitle(f"BRAVEHEART GUI v{version} (MATLAB parity v{upstream})")
         self.setWindowIcon(resources.app_icon())
 
         # -- the Section panels ------------------------------------------------

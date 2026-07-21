@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from braveheart import __upstream_version__
 from braveheart.core import Annoparams, Beats
 from braveheart.metrics import BeatStats, LeadMorphology, VCGCalc, VCGMorphology
 
@@ -28,8 +29,10 @@ if TYPE_CHECKING:
     from braveheart.metrics import Quality
     from braveheart.pipeline.batch_calc import BatchOutput
 
-# BRAVEHEART version stamped into the ``version`` column.
-VERSION = "1.8.1"
+# BRAVEHEART version stamped into the ``version`` column. This is the MATLAB
+# release the port is at parity with, so it derives from the single canonical
+# constant rather than repeating the literal (see braveheart.__upstream_version__).
+VERSION = __upstream_version__
 
 # The 23 fixed info column headers. Note three differ from the property names:
 # date->proc_date, time->proc_time, qual_prob->quality_prob.

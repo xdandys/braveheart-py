@@ -96,13 +96,17 @@ def search_presets() -> list[SearchPreset]:
 
 
 def app_version() -> str:
-    """The BraveHeart application version shown in the title/banner (``1.8.1``).
+    """The port's own version shown in the title/banner (e.g. ``0.1.0``)."""
+    from braveheart import __version__
 
-    The value is the module constant that the exporter stamps into results.
-    """
-    from braveheart.pipeline.annoresult import VERSION
+    return __version__
 
-    return VERSION
+
+def app_upstream_version() -> str:
+    """The MATLAB BraveHeart release this port is at parity with (e.g. ``1.8.1``)."""
+    from braveheart import __upstream_version__
+
+    return __upstream_version__
 
 
 def _image_bytes(name: str) -> bytes:
@@ -138,6 +142,7 @@ __all__ = [
     "transform_mats",
     "search_presets",
     "app_version",
+    "app_upstream_version",
     "app_icon",
     "logo_pixmap",
 ]

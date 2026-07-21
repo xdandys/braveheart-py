@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
-from braveheart import __version__
+from braveheart import version_banner
 from braveheart.core import ECG12, Annoparams
 from braveheart.metrics import ModuleFlags, Qualparams, module_output
 from braveheart.pipeline import batch_calc, detect_num_cores, run_batch
@@ -40,7 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="BraveHeart — ECG/VCG analysis (GEH, lead & VCG-loop morphology).",
     )
     parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {__version__}"
+        "--version", action="version", version=f"%(prog)s {version_banner()}"
     )
     sub = parser.add_subparsers(dest="command")
 

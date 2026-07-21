@@ -94,6 +94,10 @@ class AboutDialog(QDialog):
         version.setFont(version_font)
         layout.addWidget(version)
 
+        parity = QLabel(f"MATLAB BraveHeart parity v{resources.app_upstream_version()}")
+        parity.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(parity)
+
         note = QLabel(PORT_NOTE)
         note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         note.setWordWrap(True)
