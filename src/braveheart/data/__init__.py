@@ -1,6 +1,6 @@
 """Packaged non-code assets: the NNetV2 ONNX net and the preset CSVs.
 
-Downstream stages must resolve these through :func:`net_path` / :func:`preset_path`
+Downstream code must resolve these through :func:`net_path` / :func:`preset_path`
 rather than hardcoding filesystem locations, so the assets keep working when the
 package is installed as a wheel.
 

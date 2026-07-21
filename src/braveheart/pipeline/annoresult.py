@@ -1,15 +1,14 @@
 """``AnnoResult`` -- one batch output row + the header/row table assembler.
 
-Ports ``original/AnnoResult.m``. Each :class:`AnnoResult` holds the exported cells
-for one processed ECG: 23 fixed *info* columns (``AnnoResult.m`` properties
-``filename``..``missing_lead``) followed by the six metric/param blocks in MATLAB
-column order (``geh`` / ``ap`` / ``beat_stats`` / ``beats`` / ``lead_morph`` /
-``vcg_morph``). :func:`export_table` stacks a list of rows under
+Each :class:`AnnoResult` holds the exported cells for one processed ECG: 23 fixed
+*info* columns (``filename``..``missing_lead``) followed by the six metric/param
+blocks in MATLAB column order (``geh`` / ``ap`` / ``beat_stats`` / ``beats`` /
+``lead_morph`` / ``vcg_morph``). :func:`export_table` stacks a list of rows under
 :func:`build_header` for ``writecell``-equivalent CSV output.
 
-The block cells come from each class's ``cells()`` (Stage-8b parity glue); the
-header from each class's ``labels()``. See :mod:`braveheart.core._export` for the
-vector-cell formatting and the documented ``num2str`` deviation.
+The block cells come from each class's ``cells()``; the header from each class's
+``labels()``. See :mod:`braveheart.core._export` for the vector-cell formatting and
+the documented ``num2str`` deviation.
 """
 
 from __future__ import annotations
@@ -29,11 +28,11 @@ if TYPE_CHECKING:
     from braveheart.metrics import Quality
     from braveheart.pipeline.batch_calc import BatchOutput
 
-# BRAVEHEART version stamped into the ``version`` column (``AnnoResult.m:29``).
+# BRAVEHEART version stamped into the ``version`` column.
 VERSION = "1.8.1"
 
-# The 23 fixed info column headers (``AnnoResult.m:172-173``). Note three differ
-# from the property names: date->proc_date, time->proc_time, qual_prob->quality_prob.
+# The 23 fixed info column headers. Note three differ from the property names:
+# date->proc_date, time->proc_time, qual_prob->quality_prob.
 _INFO_LABELS = [
     "filename", "version", "note", "proc_date", "proc_time", "source", "freq",
     "num_samples", "num_beats", "initial_num_beats", "num_pvcs_removed",
@@ -51,7 +50,7 @@ def _isblank(x: float | None) -> bool:
 def _pacing_cells(
     lead_ispaced: dict[str, int] | None, aps: Annoparams
 ) -> tuple[int | str, int | str]:
-    """(pacing_detected, num_paced_leads) cells (``AnnoResult.m:104-143``).
+    """(pacing_detected, num_paced_leads) cells.
 
     # MATLAB-parity: empty ``lead_ispaced`` (detection off / no spikes) -> ``''``
     # iff neither spike filter ran, else ``0``; ``num_paced_leads`` always ``''``.
@@ -103,9 +102,7 @@ class AnnoResult:
     ) -> AnnoResult:
         """Assemble a row from a :class:`BatchOutput` + its three metric modules.
 
-        Mirrors the ``AnnoResult.m`` ``case 18`` constructor as called by
-        ``braveheart_batch.m:361``. ``now`` (injectable for tests) stamps the
-        ``proc_date``/``proc_time`` columns.
+        ``now`` (injectable for tests) stamps the ``proc_date``/``proc_time`` columns.
         """
         beats: Beats = batchout.beats_final
         ct: CorrelationTest = batchout.correlation_test
@@ -166,7 +163,7 @@ class AnnoResult:
 
 
 def build_header() -> list[str]:
-    """The full export header (``AnnoResult.export_data``): 23 info cols + 6 blocks.
+    """The full export header: 23 info cols + 6 blocks.
 
     Order: info + ``VCG_Calc`` + ``Annoparams`` + ``Beat_Stats`` + ``Beats`` +
     ``Lead_Morphology`` + ``VCG_Morphology`` labels.
@@ -183,5 +180,5 @@ def build_header() -> list[str]:
 
 
 def export_table(results: list[AnnoResult]) -> tuple[list[str], list[list[Any]]]:
-    """Return ``(header, rows)`` for a list of :class:`AnnoResult` (``export_data``)."""
+    """Return ``(header, rows)`` for a list of :class:`AnnoResult`."""
     return build_header(), [r.row() for r in results]

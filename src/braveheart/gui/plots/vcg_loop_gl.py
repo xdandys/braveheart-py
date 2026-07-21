@@ -1,10 +1,8 @@
-"""``VcgLoopView`` — the Section-6.1 3D VCG loop (= ``plot_vcg_gui.m``, ``plot_loops``).
+"""``VcgLoopView`` — the 3D VCG loop.
 
-The rendering half of E1; all the geometry lives in
-:mod:`~braveheart.gui.plots.vcg_scene`, and this only pushes a :class:`LoopScene` into
-pyqtgraph. That split is what makes the loop testable: OpenGL cannot initialize under
-the
-``offscreen`` Qt platform the test suite runs on, so when
+All the geometry lives in :mod:`~braveheart.gui.plots.vcg_scene`, and this only pushes a
+:class:`LoopScene` into pyqtgraph. That split is what makes the loop testable: OpenGL
+cannot initialize under the ``offscreen`` Qt platform the test suite runs on, so when
 :func:`~braveheart.gui.plots.gl_support.gl_available` says no, the view swaps its 3D
 canvas for a :class:`~braveheart.gui.plots.gl_support.GLPlaceholder` — but still builds
 its scene, so the geometry stays under test.
@@ -14,10 +12,10 @@ subclass: the widget has to exist either way. ``pyqtgraph.opengl`` is imported i
 :meth:`_build_gl`, never at module scope — ``InfoStack`` builds this page eagerly at
 startup, and a top-level GL import would reach every test process.
 
-Camera, deviating from MATLAB (``PORTING-GUI.md`` §4.1): MATLAB re-applies
-``view(23,-45)`` on *every* redraw, so ticking a checkbox throws away whatever rotation
-you had. Here the camera is preserved across redraws and reset only on new data or on
-**Refresh** — which makes Refresh double as "reset view".
+Camera, deviating from MATLAB: MATLAB re-applies ``view(23,-45)`` on *every* redraw, so
+ticking a checkbox throws away whatever rotation you had. Here the camera is preserved
+across redraws and reset only on new data or on **Refresh** — which makes Refresh double
+as "reset view".
 """
 
 from __future__ import annotations
@@ -101,8 +99,8 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self.controller = controller
         self._scene: LoopScene | None = None
         self._square_axes = True
-        # Overlay toggles — defaults match braveheart_gui.fig (_VIS_OPTIONS_CHECKED):
-        # page re-asserts them once at construction, so these are only the fallback.
+        # Overlay toggle defaults; the page re-asserts them once at construction, so
+        # these are only the fallback.
         self._propagation = False
         self._speed = False
         self._vectors = True
@@ -110,8 +108,8 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._axes_at_origin = True
         self._view: LoopView = DEFAULT_VIEW
         self._had_data = False
-        # Show-body orientation inset (H4b) — the little face avatar, off by default
-        # (MATLAB `face_flag = 0`). Built only on the GL path; None on the fallback.
+        # Show-body orientation inset — the little face avatar, off by default. Built
+        # only on the GL path; None on the fallback.
         self._show_body = False
         self._face: FaceInset | None = None
         self._gl: Any | None = None
@@ -157,7 +155,7 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._colorbar_overlay = ColorbarOverlay(self._gl)
         self._legend_overlay.hide()
         self._colorbar_overlay.hide()
-        # The Show-body orientation inset (H4b) — another corner child, camera-slaved.
+        # The Show-body orientation inset — another corner child, camera-slaved.
         self._face = FaceInset(self._gl)
         self._face.set_background(self.plot_palette.fig_bg)
         self._face.set_visible(self._show_body)
@@ -435,10 +433,10 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._update_overlays(self._scene)
 
     def set_show_body(self, enabled: bool) -> None:
-        """The Show-body toggle (H4b) — the orientation-avatar inset.
+        """The Show-body toggle — the orientation-avatar inset.
 
         Pure chrome: no scene rebuild, and a no-op on the GL-fallback path (``_face`` is
-        None offscreen), mirroring MATLAB ``toggle_face_figure``.
+        None offscreen).
         """
         self._show_body = enabled
         if self._face is not None:
@@ -654,7 +652,7 @@ class VcgLoopView(ChartMenuMixin, QWidget):
 
 
 class FullVcgWindow(QWidget):
-    """The *Full VCG* button's figure (= ``full_vcg_button_Callback``, "Raw VCG Data").
+    """The *Full VCG* button's figure ("Raw VCG Data").
 
     The whole filtered rhythm VCG in 3D — every sample, no beat removal, no QRS/T split.
     """
@@ -662,7 +660,7 @@ class FullVcgWindow(QWidget):
     def __init__(self, controller: Controller) -> None:
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle("Raw VCG Data")
-        self.resize(900, 900)  # MATLAB's center_gui_figure(900, 900)
+        self.resize(900, 900)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.loop_view = _FullVcgView(controller)

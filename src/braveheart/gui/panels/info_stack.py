@@ -1,6 +1,6 @@
-"""Section 6 — the swappable center panel (``QStackedWidget``).
+"""The swappable center panel (``QStackedWidget``).
 
-Holds the five Section-6 pages the :class:`~braveheart.gui.panels.display_selector.\
+Holds the five pages the :class:`~braveheart.gui.panels.display_selector.\
 DisplaySelector` switches between: the three structurally-alike plot pages
 (Vectorcardiogram / VCG Speed / VCG Morphology), the VCG Calculations grid, and the
 Utilities grab-bag.
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 class InfoStack(QStackedWidget):
-    """Section 6: the five-page swappable center panel."""
+    """The five-page swappable center panel."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)

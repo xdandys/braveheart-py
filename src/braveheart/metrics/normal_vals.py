@@ -1,7 +1,6 @@
 """Reference ranges: ``normal_ranges`` / ``NormalVals`` / ``AbnormalVals``.
 
-Ports ``original/normal_ranges.m``, ``NormalVals.m``, ``AbnormalVals.m`` -- the
-age/sex/BMI/HR/race-adjusted normal ranges for select GEH metrics and the
+The age/sex/BMI/HR/race-adjusted normal ranges for select GEH metrics and the
 classification of a measured value as normal / above / below. GUI-facing (not in
 the headless batch pipeline). The load-bearing regression constants live in
 :mod:`braveheart.metrics._normal_ranges_data`.
@@ -93,7 +92,7 @@ def _bin_hr(hr: float) -> int:
 def normal_ranges(
     c_age: float, male: float, c_bmi: float, c_hr: float, white: float
 ) -> NormalRanges:
-    """Age/sex/BMI/HR/race-adjusted normal ranges (``normal_ranges.m``).
+    """Age/sex/BMI/HR/race-adjusted normal ranges.
 
     Continuous covariates are binned to ordinal groups, then a sex-interaction
     design vector drives either linear regression (8 fields: estimate +/-
@@ -139,7 +138,7 @@ def normal_ranges(
 
 @dataclass(frozen=True)
 class NormalVals:
-    """Normal ranges of select GEH metrics for one patient (``NormalVals.m``).
+    """Normal ranges of select GEH metrics for one patient.
 
     Demographics + 10 ``[LLN, ULN]`` range pairs. Built via
     :meth:`from_demographics` (note the arg order white-before-bmi).
@@ -177,7 +176,7 @@ class NormalVals:
         the reordered ``(age, male, bmi, hr, white)`` signature.
         """
         # MATLAB-parity: arg order is white(3rd)/bmi(4th); defaults are the
-        # population means from NormalVals.m:80-98.
+        # population means.
         age = 47.9 if age is None else age
         male = 0.38 if male is None else male
         bmi = 28.4 if bmi is None else bmi
@@ -193,18 +192,18 @@ class NormalVals:
 
     @staticmethod
     def length() -> int:
-        """Number of properties (15) (``NormalVals.length``)."""
+        """Number of properties (15)."""
         return len(fields(NormalVals))
 
     @staticmethod
     def labels() -> list[str]:
-        """The 15 field names in order (``NormalVals.labels``)."""
+        """The 15 field names in order."""
         return [f.name for f in fields(NormalVals)]
 
 
 @dataclass(frozen=True)
 class AbnormalVals:
-    """Per-metric normal/abnormal classification (``AbnormalVals.m``).
+    """Per-metric normal/abnormal classification.
 
     ``0`` = within range, ``+1`` = above ULN, ``-1`` = below LLN. Demographics are
     copied from the :class:`NormalVals` used.
@@ -228,7 +227,7 @@ class AbnormalVals:
 
     @classmethod
     def from_vals(cls, geh: _HasGEH, nml: NormalVals) -> AbnormalVals:
-        """Classify each GEH metric against a :class:`NormalVals` (``AbnormalVals``).
+        """Classify each GEH metric against a :class:`NormalVals`.
 
         ``geh`` is any object exposing the 10 range-field values (e.g.
         :class:`~braveheart.metrics.vcg_calc.VCGCalc`). A NaN GEH value compares
@@ -239,7 +238,7 @@ class AbnormalVals:
             lln, uln = getattr(nml, f)
             val = float(getattr(geh, f))
             flag = 0.0
-            if val < lln:  # two independent ifs, mirroring AbnormalVals.m
+            if val < lln:  # two independent ifs (matches MATLAB)
                 flag = -1.0
             if val > uln:
                 flag = 1.0
@@ -250,10 +249,10 @@ class AbnormalVals:
 
     @staticmethod
     def length() -> int:
-        """Number of properties (15) (``AbnormalVals.length``)."""
+        """Number of properties (15)."""
         return len(fields(AbnormalVals))
 
     @staticmethod
     def labels() -> list[str]:
-        """The 15 field names in order (``AbnormalVals.labels``)."""
+        """The 15 field names in order."""
         return [f.name for f in fields(AbnormalVals)]

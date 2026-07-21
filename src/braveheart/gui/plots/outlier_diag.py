@@ -1,6 +1,6 @@
-"""Outlier diagnostic popup (``PORTING-GUI.md`` H1).
+"""Outlier diagnostic popup.
 
-Port of ``outlier_figure.m``, launched by the Section-9 **Outlier Data** button. Six
+Launched by the Section-9 **Outlier Data** button. Six
 stacked bar rows — QR / RT (flagged in red) then RS / JT / QT / Area — each showing the
 per-beat outlier flag (a height-1 bar where the modified-Z score of that interval/area
 exceeds the cutoff) with the interval value printed over every beat, bolded on the
@@ -25,9 +25,9 @@ if TYPE_CHECKING:
 
     from braveheart.gui.diagnostics import OutlierDiagnostics
 
-# The six rows top-to-bottom (outlier_figure.m subplot order): (matrix row index into
-# the find_outliers 6xN result, OutlierDiagnostics interval attr, title, red?). Note the
-# figure order differs from the matrix's QR/RS/JT/RT/QT/Area order — QR then RT lead.
+# The six rows top-to-bottom: (matrix row index into the find_outliers 6xN result,
+# OutlierDiagnostics interval attr, title, red?). Note the figure order differs from the
+# matrix's QR/RS/JT/RT/QT/Area order — QR then RT lead.
 _ROWS: tuple[tuple[int, str, str, bool], ...] = (
     (0, "qr", "QR Interval Outliers (**)", True),
     (3, "rt", "RT Interval Outliers (**)", True),
@@ -43,12 +43,12 @@ _TITLE_FONT = 10
 
 
 def _fmt(v: float) -> str:
-    """MATLAB ``num2str`` for an integer-valued sample count (NaN → "NaN")."""
+    """Integer-valued sample count as a string (NaN → "NaN")."""
     return "NaN" if np.isnan(v) else str(int(round(v)))
 
 
 class OutlierCanvas(MplCanvas):
-    """The outlier interval/area dashboard (``outlier_figure.m``); blank until Calc."""
+    """The outlier interval/area dashboard; blank until Calc."""
 
     _FIG_INCHES = (9.0, 7.0)
     _WINDOW_SIZE = (960, 720)
@@ -116,8 +116,8 @@ class OutlierCanvas(MplCanvas):
         for i in range(n):
             flagged = flags[i] != 0
             # On a flagged black/fg bar the value must contrast against the bar, so it
-            # flips to the background color (= MATLAB's white-on-black). Red-bar rows
-            # keep the foreground color throughout (MATLAB never whitens those).
+            # flips to the background color (white-on-black). Red-bar rows keep the
+            # foreground color throughout (never whitened).
             if flagged and not is_red:
                 color = self.plot_palette.fig_bg
             else:

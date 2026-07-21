@@ -1,4 +1,4 @@
-"""``VCG`` — the vectorcardiogram container (``original/VCG.m``).
+"""``VCG`` — the vectorcardiogram container.
 
 Holds the X/Y/Z leads and the derived magnitude ``VM``. Built from an
 :class:`~braveheart.core.ecg12.ECG12` via the Kors/Dower transform
@@ -9,13 +9,12 @@ median-beat construction (:meth:`medianbeat`), the inverse transform back to a
 12-lead ECG (:meth:`ecg`), and the crop/stretch/mask helpers.
 
 ``VM`` invariant: on every *constructor* path ``VM`` is recomputed as
-``sqrt(X²+Y²+Z²)`` (MATLAB ``VCG.m`` recomputes it unconditionally). The one
-place MATLAB diverges is :meth:`remove_pacer_spikes`, which sets ``VM``
-independently of X/Y/Z (each gap-filled separately) — reproduced here by passing
-an explicit ``vm`` so the recompute is skipped. Flagged ``# MATLAB-parity``.
+``sqrt(X²+Y²+Z²)`` (MATLAB recomputes it unconditionally). The one place MATLAB
+diverges is :meth:`remove_pacer_spikes`, which sets ``VM`` independently of X/Y/Z
+(each gap-filled separately) — reproduced here by passing an explicit ``vm`` so
+the recompute is skipped. Flagged ``# MATLAB-parity``.
 
-Value semantics: every transform returns a **new** ``VCG``. The MUSE-XML file
-constructor is deferred to Stage 7.
+Value semantics: every transform returns a **new** ``VCG``.
 """
 
 from __future__ import annotations
@@ -74,7 +73,7 @@ def _fill_linear(x: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 def _shift_onelead(
     signal_orig: npt.NDArray[np.float64], qrs: npt.NDArray[np.int_]
 ) -> npt.NDArray[np.float64]:
-    """Baseline-correct one lead (``VCG.m``'s nested ``shift_onelead``).
+    """Baseline-correct one lead (nested ``shift_onelead``).
 
     Estimates the baseline as the median of the low-slope samples of the
     QRS-spanning segment (slope from a 4th-order Savitzky-Golay derivative,
@@ -143,7 +142,7 @@ class VCG:
         Z: npt.ArrayLike,
         endspikes: npt.NDArray[np.intp] | None = None,
     ) -> VCG:
-        """Build directly from X/Y/Z leads (``VCG.m`` ``nargin == 5``)."""
+        """Build directly from X/Y/Z leads."""
         return cls(hz, units, _lead(X), _lead(Y), _lead(Z), endspikes=endspikes)
 
     # -- accessors ------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""``MedianBeats`` — the Section-4 median-beat canvas (= ``display_medianbeats.m``).
+"""``MedianBeats`` — the Section-4 median-beat canvas.
 
 One figure with four stacked axes (X, Y, Z, VM top-to-bottom), matching the four lead
 labels beside it. Each axis draws, in back-to-front order: the constituent beats the
@@ -35,14 +35,14 @@ _LEADS: tuple[tuple[str, str], ...] = (
 
 #: Fraction of each lead's beatsig peak-to-peak padded above/below (MATLAB ±0.1·scale).
 _Y_PAD = 0.1
-#: Line widths (display_medianbeats.m): median 1.5, dashed fiducials 1.2, baseline 0.5.
-#: Constituent beats a touch heavier than MATLAB's hairline so the high-contrast
-#: `vert_lines` dots read as prominent (darker in light / lighter in dark).
+#: Line widths: median 1.5, dashed fiducials 1.2, baseline 0.5. Constituent beats a
+#: touch heavier than MATLAB's hairline so the high-contrast `vert_lines` dots read as
+#: prominent (darker in light / lighter in dark).
 _MEDIAN_LW = 1.5
 _FIDUCIAL_LW = 1.2
 _BASELINE_LW = 0.5
 _BEATSIG_LW = 0.7
-#: The selected constituent beat, overplotted green on X/Y/Z (activebeats_list).
+#: The selected constituent beat, overplotted green on X/Y/Z.
 _SELECTED_LW = 1.1
 #: T-peak star size (MATLAB MarkerSize 8 → matplotlib scatter area).
 _STAR_SIZE = 30
@@ -62,8 +62,8 @@ class MedianBeats(MplCanvas):
         # Same footprint as the rhythm strip so the two left-column panels align; the
         # canvas's own minimumSizeHint (~10px) would let the left column collapse.
         self.setMinimumHeight(4 * 96)
-        # A pure selection change repaints the green constituent-beat overlay (F1);
-        # MplCanvas only auto-wires state_changed/theme_changed.
+        # A pure selection change repaints the green constituent-beat overlay; MplCanvas
+        # only auto-wires state_changed/theme_changed.
         controller.selection_changed.connect(self.refresh)
 
     def _build(self) -> None:
@@ -106,7 +106,7 @@ class MedianBeats(MplCanvas):
             scale = abs(hi - lo)
             pad = _Y_PAD * (scale if scale else (abs(hi) or 1.0))
 
-            # Constituent beats behind everything (X/Y/Z only; VM omits them, MATLAB).
+            # Constituent beats behind everything (X/Y/Z only; VM omits them).
             if lead != "VM":
                 x = np.arange(beatsig.shape[1])
                 for beat in beatsig:
@@ -118,7 +118,7 @@ class MedianBeats(MplCanvas):
                         linewidth=_BEATSIG_LW,
                         zorder=1,
                     )
-                # The selected constituent beat, overplotted green (F1 highlight).
+                # The selected constituent beat, overplotted green.
                 if selection is not None and 0 <= selection < beatsig.shape[0]:
                     ax.plot(
                         x,

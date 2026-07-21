@@ -1,9 +1,6 @@
 """Savitzky-Golay differentiation + ``polyfit`` (MATLAB parity).
 
-Ports the ``sgolay`` usage in ``original/baseline_shift_hfs.m`` and
-``original/VCG.m`` and the ``polyfit`` usage in ``original/findTGauss.m``.
-(``medfilt1``, the third ``misc_signal`` straggler, lives in
-``braveheart.signal.medfilt`` since it is a filtering op.)
+(``medfilt1`` lives in ``braveheart.signal.medfilt`` since it is a filtering op.)
 """
 
 from __future__ import annotations

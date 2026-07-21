@@ -1,4 +1,4 @@
-"""EDF loader (``original/load_edf.m``) via :mod:`pyedflib`.
+"""EDF loader via :mod:`pyedflib`.
 
 Reads a European Data Format ECG. Signal labels are normalized to canonical lead
 names, a trailing flat-line artifact (common in PhysioNet EDF exports) is trimmed,
@@ -21,8 +21,8 @@ FORMAT_ID = "edf"
 EXTENSIONS = (".edf",)
 DEFAULT_HZ = 500
 
-# MATLAB-parity: longest-first so "ecg iii" matches 'iii' before 'ii'/'i'
-# (load_edf.m:31). Order is load-bearing.
+# MATLAB-parity: longest-first so "ecg iii" matches 'iii' before 'ii'/'i'.
+# Order is load-bearing.
 _TRUE_LABELS = (
     "iii", "ii", "i", "avr", "avl", "avf",
     "v1", "v2", "v3", "v4", "v5", "v6",
@@ -32,7 +32,7 @@ _ARTIFACT_MIN_MS = 50.0
 
 
 def _normalize_label(label: str) -> str:
-    """Clean an EDF signal label to a canonical lead name (load_edf.m:37-49)."""
+    """Clean an EDF signal label to a canonical lead name."""
     lab = label.lower()
     if len(lab) > 3:
         for true in _TRUE_LABELS:
@@ -42,7 +42,7 @@ def _normalize_label(label: str) -> str:
 
 
 def _flat_tail_count(sig: npt.NDArray[np.float64]) -> int:
-    """Number of trailing samples equal to the last sample (load_edf.m:93-120)."""
+    """Number of trailing samples equal to the last sample."""
     end = sig[-1]
     count = 1
     for k in range(sig.size - 2, -1, -1):

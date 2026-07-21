@@ -1,9 +1,7 @@
 """Pacing-spike detection, removal and interpolation (MATLAB parity).
 
-Ports the pure-signal parts of ``find_and_interpolate_pacing_spikes_12L.m``,
-``wavelet_find_spikes.m``, ``pacer_spike_removal.m`` and
-``interpolate_pacer_spikes.m``. The ``VCG.remove_pacer_spikes`` / ``ECG12``
-class glue lives in Stage 5.
+The pure-signal parts of pacing detection, removal and interpolation; the
+``VCG.remove_pacer_spikes`` / ``ECG12`` class glue lives elsewhere.
 
 Sample indices are 0-based. The 12-lead detector iterates leads in the ``ECG12``
 *fieldnames* order (``I, II, III, avF, avL, avR, V1..V6``) — note that differs
@@ -62,8 +60,8 @@ def interpolate_pacer_spikes(
 def wavelet_find_spikes(z: npt.ArrayLike, zthresh: float) -> npt.NDArray[np.intp]:
     """Return 0-based locations of mod-Z peaks at or above ``zthresh``.
 
-    Mirrors ``wavelet_find_spikes.m``: empty when ``max(z) < zthresh`` (the
-    widths output is unused by every caller, so it is dropped).
+    Empty when ``max(z) < zthresh``; the widths output is unused by every caller,
+    so it is dropped.
     """
     z = np.asarray(z, dtype=float).ravel()
     if z.max() < zthresh:
@@ -116,9 +114,9 @@ def _spike_bounds(
 ) -> tuple[int, int]:
     """1-based (start, end) spike bounds for a peak at 0-based ``sp0``.
 
-    Replicates ``find_and_interpolate_pacing_spikes_12L``'s window/offset
-    arithmetic verbatim (including its ``+1`` / ``-2`` edge offsets). Returned
-    values are MATLAB 1-based sample positions; callers subtract 1 to slice.
+    Replicates the window/offset arithmetic verbatim (including its ``+1`` /
+    ``-2`` edge offsets). Returned values are MATLAB 1-based sample positions;
+    callers subtract 1 to slice.
     """
     # MATLAB-parity: do not change the offset arithmetic without re-running the golden
     sp1 = sp0 + 1  # to MATLAB 1-based
@@ -145,8 +143,7 @@ def _spike_bounds(
 
 @dataclass(frozen=True)
 class PacingDetection:
-    """Per-lead pacing-spike detection internals (the ``debug`` path of
-    ``find_and_interpolate_pacing_spikes_12L.m``).
+    """Per-lead pacing-spike detection internals.
 
     ``z`` is the |mod-Z-score| trace per lead (same length as the signal). ``starts`` /
     ``ends`` are the 0-based sample positions of each detected spike's on/off crossings
@@ -225,9 +222,9 @@ def pacing_spike_detection_12L(
 ) -> PacingDetection:
     """Detection internals for the Pacemaker Spike Detection (Z-cutoff) figure.
 
-    Runs only the detection half of :func:`find_and_interpolate_pacing_spikes_12L`
-    (the ``debug`` re-run in ``pacer_interpolation_button_Callback``): the per-lead
-    |mod-Z| trace, the spike on/off bounds (returned **0-based** for direct plotting),
+    Runs only the detection half of :func:`find_and_interpolate_pacing_spikes_12L`:
+    the per-lead |mod-Z| trace, the spike on/off bounds (returned **0-based** for
+    direct plotting),
     the paced flags, and the max-scale cutoff frequency. No interpolation is performed.
     """
     z, starts, ends, flags, cutfreq = _detect_spikes_per_lead(

@@ -1,10 +1,8 @@
 """ECG->VCG transform matrices and application (MATLAB parity).
 
-Ports ``original/korsmatrix.m``, ``original/dowermatrix.m`` and
-``original/ecgtransform.m``. Both matrices map the eight measured leads
-``[V1 V2 V3 V4 V5 V6 I II]`` to the ``[X; Y; Z]`` VCG. The constants are
-transcribed verbatim from the MATLAB source (the packaged ``transform_mats.csv``
-is an empty stub).
+Both matrices map the eight measured leads ``[V1 V2 V3 V4 V5 V6 I II]`` to the
+``[X; Y; Z]`` VCG. The constants are hard-coded here (the packaged
+``transform_mats.csv`` is an empty stub).
 """
 
 from __future__ import annotations
@@ -12,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import numpy.typing as npt
 
-# Kors regression matrix (original/korsmatrix.m), leads [V1..V6, I, II] -> [X;Y;Z].
+# Kors regression matrix, leads [V1..V6, I, II] -> [X;Y;Z].
 _KORS = np.array(
     [
         [-0.13, 0.05, -0.01, 0.14, 0.06, 0.54, 0.38, -0.07],
@@ -22,7 +20,7 @@ _KORS = np.array(
     dtype=float,
 )
 
-# Inverse Dower matrix (original/dowermatrix.m), same lead order.
+# Inverse Dower matrix, same lead order.
 _DOWER = np.array(
     [
         [-0.172, -0.074, 0.122, 0.231, 0.239, 0.194, 0.156, -0.010],
@@ -59,7 +57,7 @@ def ecgtransform(
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],
 ]:
-    """Transform 8 measured leads to VCG ``(X, Y, Z, VM)`` (``ecgtransform.m``).
+    """Transform 8 measured leads to VCG ``(X, Y, Z, VM)``.
 
     ``l1``/``l2`` are leads I and II; ``v1``..``v6`` the precordial leads. Column
     order of the assembled matrix ``E = [V1..V6, I, II]`` must match the transform

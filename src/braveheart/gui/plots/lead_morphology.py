@@ -1,14 +1,13 @@
-"""Lead Morphology pop-out figures (``PORTING-GUI.md`` G4).
+"""Lead Morphology pop-out figures.
 
-Port of ``view_lead_morph_fig.m``, launched by the Section-5 **Lead Morphology**
-button (the one selector that pops out figures instead of switching the center
-stack). MATLAB's single function opens four windows; this module supplies the three
-*plots* (the values table is a Qt dialog — see
+Launched by the Section-5 **Lead Morphology** button (the one selector that pops out
+figures instead of switching the center stack). Four windows in all; this module
+supplies the three *plots* (the values table is a Qt dialog — see
 :mod:`braveheart.gui.dialogs.lead_morph_table`):
 
 * :class:`LeadMorphologyCanvas` — a 4×4 grid of the 16 median-beat lead traces, each
   with R/S dashed amplitude lines, an R↔S "Δ" bar, a T-peak marker, fiducial dots, and
-  a *Fixed Y Axes* right-click toggle (``LM_scale_y``).
+  a *Fixed Y Axes* right-click toggle.
 * :class:`SuperimposedLeadsCanvas` — all 16 median leads overlaid on one axis.
 * :class:`FrontalAxisCanvas` — the polar QRS frontal-axis plot with the normal-axis
   band and a Normal/Left/Right/Extreme deviation title.
@@ -44,9 +43,9 @@ if TYPE_CHECKING:
     from braveheart.gui.theme import Palette
 
 # The 12 ECG panels: (ECG12 attribute / subplot title, LeadMorphology field prefix).
-# The morph prefixes L1/L2/L3 map to ECG12 leads I/II/III (Lead_Morphology.m stores
-# them renamed); the augmented order is avF, avL, avR (== the MATLAB `lead` list, NOT
-# the port's ECG12 field order avR/avF/avL — every access here is by name, not index).
+# The morph prefixes L1/L2/L3 map to ECG12 leads I/II/III (stored renamed); the
+# augmented order is avF, avL, avR — NOT the port's ECG12 field order avR/avF/avL, so
+# every access here is by name, not index.
 _GRID_12L: tuple[tuple[str, str], ...] = (
     ("I", "L1"), ("II", "L2"), ("III", "L3"),
     ("avF", "avF"), ("avL", "avL"), ("avR", "avR"),
@@ -56,7 +55,7 @@ _GRID_12L: tuple[tuple[str, str], ...] = (
 # The 4 VCG panels (attribute == prefix == title).
 _GRID_VCG: tuple[str, ...] = ("X", "Y", "Z", "VM")
 
-# Line widths (view_lead_morph_fig.m): trace 1.5, superimposed medians 1.2 / VM 1.5.
+# Line widths: trace 1.5, superimposed medians 1.2 / VM 1.5.
 _TRACE_LW = 1.5
 _SUPER_LW = 1.2
 _SUPER_VM_LW = 1.5
@@ -66,9 +65,8 @@ _RS_BAR_X = 5  # RS delta bar at x = len + 5
 _TEXT_X = 10  # R/S/Δ text at x = len + 10
 _TEXT_FONT = 9
 
-# Theme-invariant colors hardcoded in view_lead_morph_fig.m (like polar_svg.py). The
-# MATLAB-black reference rays follow the theme foreground instead so they stay visible
-# in dark mode (§4 deviation, matching G3's normal_range/polar figures).
+# Theme-invariant colors hardcoded at the MATLAB plot sites. The MATLAB-black reference
+# rays follow the theme foreground instead so they stay visible in dark mode.
 _BAND_YELLOW = (1.0, 1.0, 0.82)  # normal-axis sector
 _GRAY_RAY = (0.9216, 0.9216, 0.9216)  # -30/0/30/60° reference spokes
 _BLUE_RAY = (0.0, 0.4470, 0.7410)  # +90°/-30° normal-range bounds
@@ -86,7 +84,7 @@ def _style_axis(ax: Axes, fg: tuple[float, float, float]) -> None:
 def _auto_ylim(
     r: float, s: float, tmax: float, sig: npt.NDArray[np.float64]
 ) -> tuple[float, float]:
-    """Per-lead dynamic y-limits (view_lead_morph_fig.m:136-142).
+    """Per-lead dynamic y-limits.
 
     ``scale = |max(R, T)| + |min(S, T)|``; the window is ``[min(S,T) - 0.2·scale,
     max(R,T) + 0.2·scale]``. An all-NaN lead falls back to ``[-1, 1]`` (MATLAB's guard
@@ -214,7 +212,7 @@ class LeadMorphologyCanvas(MplCanvas):
         def panel(title: str, prefix: str, sig: npt.NDArray[np.float64]) -> _LeadPanel:
             tmax = float(getattr(lm, f"{prefix}_t_max"))
             tloc_ms = float(getattr(lm, f"{prefix}_t_max_loc"))
-            # ms-from-Q → sample index (view_lead_morph_fig.m:80). Q is 0-based here.
+            # ms-from-Q → sample index. Q is 0-based here.
             tloc = (
                 int(round((hz / 1000.0) * tloc_ms)) + q
                 if not math.isnan(tloc_ms)
@@ -250,8 +248,8 @@ class LeadMorphologyCanvas(MplCanvas):
         auto = [_auto_ylim(p.r, p.s, p.tmax, p.sig) for p in panels]
         if not self._fixed_y:
             return auto
-        # LM_scale_y: one shared span [axMin, axMax], each panel translated so its
-        # signal's excursion is vertically centered (equal top/bottom margins).
+        # One shared span [axMin, axMax], each panel translated so its signal's
+        # excursion is vertically centered (equal top/bottom margins).
         ax_min = min(lo for lo, _ in auto)
         ax_max = max(hi for _, hi in auto)
         fixed: list[tuple[float, float]] = []
@@ -327,7 +325,7 @@ class LeadMorphologyCanvas(MplCanvas):
 
 
 class SuperimposedLeadsCanvas(MplCanvas):
-    """All 16 median leads overlaid (view_lead_morph_fig.m:250-294)."""
+    """All 16 median leads overlaid."""
 
     _WINDOW_SIZE = (700, 500)
 
@@ -415,7 +413,7 @@ class SuperimposedLeadsCanvas(MplCanvas):
 
 
 class FrontalAxisCanvas(MplCanvas):
-    """Polar QRS frontal-axis plot (view_lead_morph_fig.m:298-343)."""
+    """Polar QRS frontal-axis plot."""
 
     _WINDOW_SIZE = (700, 500)
 
@@ -484,7 +482,7 @@ class FrontalAxisCanvas(MplCanvas):
         # Force the full circle AFTER set_thetagrids — the grids otherwise pull the
         # theta range down to the tick span and the plot renders as a half circle
         # (whether it does is matplotlib-version-dependent, hence set the limits last).
-        ax.set_thetamin(-180)  # MATLAB ThetaLim = [-180 180]
+        ax.set_thetamin(-180)
         ax.set_thetamax(180)
         ax.tick_params(colors=fg)
         for spine in ax.spines.values():
@@ -494,7 +492,7 @@ class FrontalAxisCanvas(MplCanvas):
 
 
 def _axis_deviation(axis: float) -> str:
-    """Frontal-axis classification (view_lead_morph_fig.m:332-339)."""
+    """Frontal-axis classification."""
     if math.isnan(axis):
         return "Normal Axis"
     if -90 < axis < -30:

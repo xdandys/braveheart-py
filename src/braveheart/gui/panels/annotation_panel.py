@@ -1,14 +1,13 @@
-"""Section 3 — "Fiducial Point Detection & Annotation".
+"""Fiducial Point Detection & Annotation.
 
 The ECG Search Parameters box (Auto-Width + the four width fields, the Tend-Method /
 Beat-Alignment / Preset dropdowns, the Calculate/Reset/Import buttons and
 Debug/All-Auto/Parameter-Info controls), the Fiducial Point Statistics 3x4 table, the
 Zero-Reference / VCG-Origin dropdowns, the Export-Annotations box, and the
-Median-Beat-Annotation dropdown. Calculate is wired in Phase D1, the ``Annoparams``
-round-trip in C1.
+Median-Beat-Annotation dropdown.
 
-Dropdown option lists are transcribed from ``braveheart_gui.fig`` +
-``push_guiparams.m`` (the load-bearing enum order); ``params.py`` (C1) reuses them.
+Dropdown option lists preserve the load-bearing enum order used by the widget↔
+``Annoparams`` marshalling in ``params.py``.
 """
 
 from __future__ import annotations
@@ -41,16 +40,15 @@ from braveheart.gui.panels._widgets import (
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-# -- dropdown option lists (MATLAB parity; see module docstring) ----------------
+# -- dropdown option lists (see module docstring) -------------------------------
 TEND_METHODS = ["Energy", "Tangent", "Baseline"]
 ALIGN_METHODS = ["CoV", "Rpeak"]
-#: zero_ref_list; default = index 3 ("Zero Baseline").
+#: default = index 3 ("Zero Baseline").
 ZERO_REF = ["T End", "QRS Onset", "Avg T End & QRS Onset", "Zero Baseline"]
-#: vcg_origin_list; default = index 2 ("(0,0,0) / Zero Baseline").
+#: default = index 2 ("(0,0,0) / Zero Baseline").
 VCG_ORIGIN = ["Avg T End & QRS Onset", "T End", "(0,0,0) / Zero Baseline"]
-#: medianreanno_popup; default NNetV2. MATLAB offers NNetV2/NNet/Std, but "NNet"
-#: (V1/FSST) is intentionally not ported (core.beats raises for it), so only the two
-#: supported annotators are exposed here.
+#: default NNetV2. "NNet" (V1/FSST) is intentionally not ported (core.beats raises for
+#: it), so only the two supported annotators are exposed here.
 MEDIAN_ANNO = ["NNetV2", "Std"]
 
 _STAT_ROWS = ("QRS Duration (ms)", "JT Interval (ms)", "QT Interval (ms)")
@@ -58,7 +56,7 @@ _STAT_COLS = ("Med", "Min", "Max", "IQR")
 
 
 class AnnotationPanel(QGroupBox):
-    """Section 3: fiducial detection / annotation controls."""
+    """Fiducial detection / annotation controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Fiducial Point Detection && Annotation", parent)
@@ -93,20 +91,20 @@ class AnnotationPanel(QGroupBox):
         right.addLayout(export_row)
         body.addLayout(right)
 
-        # Auto-Width enable-coupling (C2, = MATLAB autocl_checkbox_Callback): when
-        # Auto Width is on the QR/RS widths are computed, so their edits grey out and
-        # the "% Rpeak" edit is live; when off it is the reverse. Sync initial state.
+        # Auto-Width enable-coupling: when Auto Width is on the QR/RS widths are
+        # computed, so their edits grey out and the "% Rpeak" edit is live; when off it
+        # is the reverse. Sync initial state.
         self.auto_width_check.toggled.connect(self.refresh_autowidth_enable)
         self.refresh_autowidth_enable()
 
-    # -- auto-width enable-coupling (C2) ---------------------------------------
+    # -- auto-width enable-coupling --------------------------------------------
 
     def refresh_autowidth_enable(self) -> None:
         """Grey QR/RS width vs the % edit per the Auto-Width checkbox.
 
-        Ports ``autocl_checkbox_Callback``: Auto on → QR/RS disabled, ``% Rpeak``
-        enabled; Auto off → the reverse. Public so Reset re-syncs after
-        ``params.from_annoparams``. Qt drops the ``toggled(bool)`` payload.
+        Auto on → QR/RS disabled, ``% Rpeak`` enabled; Auto off → the reverse. Public so
+        Reset re-syncs after ``params.from_annoparams``. Qt drops the ``toggled(bool)``
+        payload.
         """
         auto = self.auto_width_check.isChecked()
         self.qr_width_edit.setEnabled(not auto)
@@ -166,8 +164,8 @@ class AnnotationPanel(QGroupBox):
         middle.addWidget(tend_box)
         middle.addWidget(align_box)
         middle.addWidget(preset_box)
-        # Parameter Info sits under the Preset Values combo, not in the action column.
-        # = fid_param_help_button_Callback: open the first-pass docs (H7).
+        # Parameter Info sits under the Preset Values combo, not in the action column;
+        # it opens the first-pass docs.
         self.param_info_button = QPushButton("Parameter Info")
         self.param_info_button.clicked.connect(
             lambda: open_url(doc_url("braveheart_firstpass.pdf"))
@@ -212,7 +210,7 @@ class AnnotationPanel(QGroupBox):
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
             grid.addWidget(label, 0, c)
 
-        #: {(row_name, col_name): value label} — filled with metrics in D1.
+        #: {(row_name, col_name): value label} — filled with metrics.
         self.stat_labels: dict[tuple[str, str], QLabel] = {}
         for r, row_name in enumerate(_STAT_ROWS, start=1):
             # Emphasise the metric names (QRS/JT/QT).
@@ -222,7 +220,7 @@ class AnnotationPanel(QGroupBox):
                 value.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 self.stat_labels[row_name, col_name] = value
                 grid.addWidget(value, r, c)
-        # Spread the value columns evenly, with a floor that fits D1's 3-digit values.
+        # Spread the value columns evenly, with a floor that fits 3-digit values.
         for c in range(1, len(_STAT_COLS) + 1):
             grid.setColumnStretch(c, 1)
             grid.setColumnMinimumWidth(c, 40)

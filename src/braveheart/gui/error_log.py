@@ -1,14 +1,11 @@
 """Error-log writer for the Utilities "Error Logging" toggle.
 
-Port of the ``diary``-based logging MATLAB sets up when the Error Logging checkbox
-is on (``braveheart_gui.m:3282-3315``). MATLAB tees the whole console to a
-timestamped file after writing a header (ECG filename, date/time, OS, and a full
-``Annoparams`` dump). The port keeps the *artifact* — the same header + parameter
-dump plus the Python traceback — but writes it only when a load or Calculate
-actually raises (there is no console to tee in a GUI), which is the case that log
+Writes a timestamped file with a header (ECG filename, date/time, OS, and a full
+``Annoparams`` dump) plus the Python traceback — but only when a load or Calculate
+actually raises (there is no console to tee in a GUI), which is the case such a log
 was ever useful for.
 
-Pure view/IO helper (no computation; see ``PORTING-GUI.md`` §3).
+Pure view/IO helper.
 """
 
 from __future__ import annotations
@@ -29,8 +26,8 @@ def write_error_log(
 ) -> Path:
     """Write ``braveheart_error_log_<MM-DD-YYYY>_<HHMMSS>.txt`` into ``directory``.
 
-    Returns the path written. Mirrors the MATLAB header order (FILE / DATE-TIME /
-    OPERATING SYSTEM / AnnoParams) and appends the formatted traceback of ``exc``.
+    Returns the path written. Writes the header in FILE / DATE-TIME / OPERATING
+    SYSTEM / AnnoParams order and appends the formatted traceback of ``exc``.
     """
     now = datetime.now()
     stamp = now.strftime("%m-%d-%Y_%H%M%S")

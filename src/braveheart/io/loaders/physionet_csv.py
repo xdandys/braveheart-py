@@ -1,4 +1,4 @@
-"""PhysioNet CSV loader (``original/load_physionet_csv.m``).
+"""PhysioNet CSV loader.
 
 PhysioNet's CSV export: row 1 = quoted column names (a time column + lead columns),
 row 2 = units, data from row 3. Lead names/units carry stray quotes and whitespace
@@ -21,12 +21,12 @@ from braveheart.math.rounding import matlab_round
 
 
 def _norm_name(s: str) -> str:
-    """Column-name cleanup (load_physionet_csv.m:39-41): drop quotes/space, lower."""
+    """Column-name cleanup: drop quotes/space, lower."""
     return s.replace("'", "").replace(" ", "").replace("\t", "").lower()
 
 
 def _strip_quotes(s: str) -> str:
-    """Units cleanup (load_physionet_csv.m:34): drop single quotes."""
+    """Units cleanup: drop single quotes."""
     return s.replace("'", "").strip()
 
 
@@ -64,9 +64,9 @@ def load_physionet_csv(filename: str | Path) -> ECG12:
         j = index[name]
         return np.array([float(r[j]) for r in data_rows], dtype=float)
 
-    # Frequency: (n_samples - 1) / seconds-of-minute of the last timestamp
-    # (load_physionet_csv.m:46-59). MATLAB-parity: this uses only the seconds
-    # field, so it is wrong for records that cross a minute boundary.
+    # Frequency: (n_samples - 1) / seconds-of-minute of the last timestamp.
+    # MATLAB-parity: this uses only the seconds field, so it is wrong for records
+    # that cross a minute boundary.
     time_strings = [r[0] for r in data_rows]
     n = len(time_strings)
     hz = float(matlab_round((n - 1) / _seconds_of_minute(time_strings[-1])))

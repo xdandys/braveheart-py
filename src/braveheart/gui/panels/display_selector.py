@@ -1,15 +1,11 @@
-"""Section 5 — the center-panel selector row.
+"""The center-panel selector row.
 
-A row of six buttons that choose which Section-6 page the center
+A row of six buttons that choose which center-panel page the
 :class:`~braveheart.gui.panels.info_stack.InfoStack` shows. Five drive a stacked page
-(``tab1``–``tab5``); the sixth, **Lead Morphology**, opens a pop-out figure in Phase G4,
-so its button is present-but-inert here.
+(``tab1``–``tab5``); the sixth, **Lead Morphology**, opens a pop-out figure.
 
-MATLAB's ``braveheart_gui`` gives no visual cue for the active tab (its
-``tabN_button_Callback`` only toggles panel visibility). The port improves on that: the
-five page buttons share one exclusive check group, so the active page reads at a glance.
-Selecting a page is pure view navigation (no computation), so it is wired here — the
-page *contents* stay inert until Phases D/E.
+The five page buttons share one exclusive check group, so the active page reads at a
+glance. Selecting a page is pure view navigation (no computation).
 """
 
 from __future__ import annotations
@@ -31,10 +27,9 @@ from braveheart.gui.plots.mpl_canvas import open_figure_window
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: The six selector buttons in **visual left-to-right order** (braveheart_gui.fig). Each
-#: is ``(caption, page_key)``; ``page_key`` is ``None`` for Lead Morphology (a G4
-#: pop-out, not a stacked page). Keys match
-#: :class:`~braveheart.gui.panels.info_stack.InfoStack`.
+#: The six selector buttons in **visual left-to-right order**. Each is
+#: ``(caption, page_key)``; ``page_key`` is ``None`` for Lead Morphology (a pop-out, not
+#: a stacked page). Keys match :class:`~braveheart.gui.panels.info_stack.InfoStack`.
 SELECTOR_BUTTONS: list[tuple[str, str | None]] = [
     ("Vectorcardiogram", "tab1"),
     ("VCG Calculations", "tab2"),
@@ -44,12 +39,12 @@ SELECTOR_BUTTONS: list[tuple[str, str | None]] = [
     ("Utilities", "tab4"),
 ]
 
-#: The page shown at startup (MATLAB OpeningFcn shows ``tab1``).
+#: The page shown at startup.
 DEFAULT_PAGE = "tab1"
 
 
 class DisplaySelector(QWidget):
-    """Section 5: the six-button center-panel selector row."""
+    """The six-button center-panel selector row."""
 
     #: Emitted with a page key (``"tab1"`` …) when a page button is chosen.
     page_selected = Signal(str)
@@ -75,8 +70,8 @@ class DisplaySelector(QWidget):
             self.buttons[caption] = button
             row.addWidget(button)
             if key is None:
-                # Lead Morphology: a G4 pop-out, not a page — momentary button that
-                # opens the four figure/table windows.
+                # Lead Morphology: a pop-out, not a page — momentary button that opens
+                # the four figure/table windows.
                 self.lead_morph_button = button
                 continue
             button.setCheckable(True)
@@ -88,9 +83,9 @@ class DisplaySelector(QWidget):
 
         self.page_buttons[DEFAULT_PAGE].setChecked(True)
 
-        # Lead Morphology pop-out (G4): the button opens four windows (three figures +
-        # the values table), each retained here so Qt does not garbage-collect them.
-        # Gated on Calculate — the only Section-5 button disabled pre-Calculate.
+        # Lead Morphology pop-out: the button opens four windows (three figures + the
+        # values table), each retained here so Qt does not garbage-collect them. Gated
+        # on Calculate — the only selector button disabled pre-Calculate.
         self._figure_windows: list[QWidget] = []
         self.lead_morph_button.clicked.connect(self._open_lead_morphology)
         controller.state_changed.connect(self._update_enabled)
@@ -98,7 +93,7 @@ class DisplaySelector(QWidget):
         self._update_enabled()
 
     def _open_lead_morphology(self) -> None:
-        """Open the three Lead Morphology figures + the values table (G4)."""
+        """Open the three Lead Morphology figures + the values table."""
         self._retain(open_figure_window(LeadMorphologyCanvas(self.controller)))
         self._retain(open_figure_window(SuperimposedLeadsCanvas(self.controller)))
         self._retain(open_figure_window(FrontalAxisCanvas(self.controller)))

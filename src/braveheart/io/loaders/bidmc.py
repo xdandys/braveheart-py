@@ -1,4 +1,4 @@
-"""BIDMC / rdsamp text loader (``original/load_ecg.m``).
+"""BIDMC / rdsamp text loader.
 
 Whitespace-delimited numeric text. Two column layouts, selected by ``source``:
 
@@ -86,9 +86,9 @@ def load_ecg(
 def load_bidmc(filename: str | Path) -> ECG12:
     """Load a standard BIDMC ``.txt`` ECG (500 Hz, 200 units/mV).
 
-    MATLAB-parity: ``ECG12.m`` labels this format ``bidmc_txt`` but passes that
-    string to ``load_ecg`` as its ``source``; ``load_ecg`` actually switches on
-    ``'bidmc_format'``. This wrapper resolves that mismatch by supplying the
-    correct source explicitly.
+    MATLAB-parity: MATLAB labels this format ``bidmc_txt`` but passes that string to
+    ``load_ecg`` as its ``source``, while ``load_ecg`` actually switches on
+    ``'bidmc_format'``. This wrapper resolves that mismatch by supplying the correct
+    source explicitly.
     """
     return load_ecg(filename, "bidmc_format", _BIDMC_UNITSPERMV, float(DEFAULT_HZ))

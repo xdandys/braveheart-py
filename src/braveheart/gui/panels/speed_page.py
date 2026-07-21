@@ -1,4 +1,4 @@
-"""Section 6.5 — the **VCG Speed** page (``tab3`` of the center stack).
+"""The **VCG Speed** page (``tab3`` of the center stack).
 
 The dual-axis speed graph (:class:`SpeedGraph`), the Blanking-Periods edits, the
 three loop-speed readout boxes (QRS / T / QRST, each Max + @ Time + Median), and the
@@ -34,11 +34,11 @@ from braveheart.gui.plots import SpeedGraph
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: The three loop-speed readout boxes (braveheart_gui.fig uipanel71/72/66). Each row is
+#: The three loop-speed readout boxes. Each row is
 #: ``(title, max_caption, median_caption, tags, color_field)`` where ``tags`` is
-#: ``(max, time, median)`` — handles a later phase (E3) fills into ``self.readouts``.
-#: ``color_field`` is the whole-box ``Palette`` field for the MATLAB QRS=blue / T=red
-#: convention (``braveheart_gui.fig`` ForegroundColor; ``None`` = default black).
+#: ``(max, time, median)`` — handles filled into ``self.readouts``. ``color_field`` is
+#: the whole-box ``Palette`` field for the QRS=blue / T=red convention (``None`` =
+#: default black).
 LOOP_SPEED_BOXES = [
     (
         "QRS Loop Speed (mV/ms)",
@@ -65,7 +65,7 @@ LOOP_SPEED_BOXES = [
 
 
 class SpeedPage(ReadoutPage):
-    """Center page 6.5: VCG speed graph + readouts."""
+    """VCG speed graph + readouts."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(controller, parent)
@@ -110,7 +110,7 @@ class SpeedPage(ReadoutPage):
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
         # Defaults match Annoparams.blanking_window_{q,t} (0 / 20 ms), so the graph's
-        # initial blanking bands and the D3 readouts agree.
+        # initial blanking bands and the readouts agree.
         self.qon_blank_edit = numeric_edit("0", width=34)
         self.ton_blank_edit = numeric_edit("20", width=34)
         for r, (caption, edit) in enumerate(
@@ -138,9 +138,8 @@ class SpeedPage(ReadoutPage):
     ) -> QGroupBox:
         max_tag, max_time_tag, median_tag = tags
         # Title stays regular weight; the values carry the bold. Pack the two-column
-        # top row left; value columns still align.
-        # "0 ms" (not "0") for the time: MATLAB bakes the unit into the string, and
-        # clear_GEH_calculations_GUI blanks it to sprintf("%.0f ms", 0).
+        # top row left; value columns still align. "0 ms" (not "0") for the time: the
+        # unit is baked into the string, blanked to "0 ms".
         return self.grid_box(
             title,
             [
@@ -171,7 +170,7 @@ class SpeedPage(ReadoutPage):
     # -- wiring ----------------------------------------------------------------
 
     def _connect_controls(self) -> None:
-        """Feed the blanking edits + toggles into the graph (= speed_graph_gui.m args).
+        """Feed the blanking edits + toggles into the graph.
 
         The Graph/Refresh buttons and the blanking ``editingFinished`` re-pull the two
         blanking values; dV/dt / Legend toggle the acceleration overlay and legend. All
@@ -195,7 +194,7 @@ class SpeedPage(ReadoutPage):
 
     @staticmethod
     def _blank_ms(text: str) -> float:
-        """A blanking textbox as ms; a blank/garbage entry means 0 (MATLAB str2num)."""
+        """A blanking textbox as ms; a blank/garbage entry means 0."""
         try:
             return float(text)
         except ValueError:

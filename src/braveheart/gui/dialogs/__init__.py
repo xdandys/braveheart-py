@@ -1,10 +1,9 @@
-"""Secondary windows (``PORTING-GUI.md`` §3 ``dialogs/``).
+"""Secondary windows.
 
 Standalone Qt windows that are *not* themed matplotlib canvases — data tables and
-diagnostic popups. The first entrant is the Lead Morphology values table (G4); the
-diagnostic popups follow in Phase H. H5 adds the file tools: the batch progress
-dialog (a class) plus the Convert / Split flows (thin ``run_convert`` / ``run_split``
-functions rather than persistent windows).
+diagnostic popups: the Lead Morphology values table, the About dialog, and the file
+tools (the batch progress dialog plus the Convert / Split flows, thin ``run_convert`` /
+``run_split`` functions rather than persistent windows).
 """
 
 from __future__ import annotations

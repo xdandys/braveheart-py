@@ -1,12 +1,12 @@
-"""GE MUSE XML loader (``original/load_musexml.m``).
+"""GE MUSE XML loader.
 
 Decodes a GE MUSE ``RestingECG`` XML into an :class:`~braveheart.core.ecg12.ECG12`.
 Only the eight directly-recorded leads (I, II, V1–V6) are stored in the file; the
 limb leads (III, aVR, aVF, aVL) are reconstructed by :meth:`ECG12.from_leads`.
 
-The waveform decode is integer-exact and load-bearing (``load_musexml.m:66-70``):
-base64 → **little-endian ``int16``** → add ``FirstSampleBaseline`` → multiply by
-``LeadAmplitudeUnitsPerBit`` (µV/bit) → divide by 1000 (µV → mV).
+The waveform decode is integer-exact and load-bearing: base64 → **little-endian
+``int16``** → add ``FirstSampleBaseline`` → multiply by ``LeadAmplitudeUnitsPerBit``
+(µV/bit) → divide by 1000 (µV → mV).
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ _MEASURED_LEADS = ("I", "II", "V1", "V2", "V3", "V4", "V5", "V6")
 
 
 def _text(elem: ET.Element, tag: str) -> str:
-    """Text of the first ``tag`` child of ``elem`` (MATLAB ``elget``)."""
+    """Text of the first ``tag`` child of ``elem``."""
     child = elem.find(tag)
     if child is None or child.text is None:
         raise ValueError(f"MUSE XML: missing <{tag}> element")
@@ -39,7 +39,7 @@ def _text(elem: ET.Element, tag: str) -> str:
 
 
 def _num(elem: ET.Element, tag: str) -> float:
-    """Numeric text of the first ``tag`` child (MATLAB ``elgetn``)."""
+    """Numeric text of the first ``tag`` child."""
     return float(_text(elem, tag))
 
 
@@ -61,7 +61,7 @@ def load_musexml(filename: str | Path, waveform: str = "rhythm") -> ECG12:
 
     root = ET.parse(filename).getroot()
 
-    # Pick the first <Waveform> whose <WaveformType> matches (load_musexml.m:45-48).
+    # Pick the first <Waveform> whose <WaveformType> matches.
     wave: ET.Element | None = None
     for w in root.iter("Waveform"):
         wt = w.find("WaveformType")
@@ -123,9 +123,8 @@ def load_musexml(filename: str | Path, waveform: str = "rhythm") -> ECG12:
 def _opt_text(elem: ET.Element, tag: str) -> str:
     """Text of the first ``tag`` child, or ``MISSING`` if absent/empty.
 
-    The demographics analogue of :func:`_text` — MATLAB wraps each field read in a
-    ``try/catch`` that leaves the ``'N/A'`` default in place, so a missing element is
-    normal, not an error.
+    The demographics analogue of :func:`_text`: a missing element is normal, not an
+    error — the ``'N/A'`` default stays in place.
     """
     child = elem.find(tag)
     if child is None or child.text is None or not child.text.strip():
@@ -139,19 +138,19 @@ def _opt_from(elem: ET.Element | None, tag: str) -> str:
 
 
 def load_demographics(filename: str | Path) -> EcgDemographics:
-    """Read the patient metadata from a GE MUSE XML (``xml_demographics.m`` MUSE case).
+    """Read the patient metadata from a GE MUSE XML.
 
     Pulls the ``<PatientDemographics>`` children (``PatientID`` / ``PatientFirstName`` /
     ``PatientLastName`` / ``DateofBirth`` / ``PatientAge`` / ``Gender`` / ``Race``) and
     the ``<TestDemographics>`` acquisition ``Date`` / ``Time``; ``Filename`` is always
-    the file's basename (MATLAB sets it unconditionally). Any missing field — or a file
-    with no ``<PatientDemographics>`` block, e.g. the de-identified examples — stays
+    the file's basename (set unconditionally). Any missing field — or a file with no
+    ``<PatientDemographics>`` block, e.g. the de-identified examples — stays
     ``MISSING``. The registry (:func:`braveheart.io.registry.load_demographics`) finds
     this function by name, so MUSE demographics flow through the same format-agnostic
     entry point as every other loader capability.
     """
     root = ET.parse(filename).getroot()
-    # Descendant search (= MATLAB getElementsByTagName), not just direct children.
+    # Descendant search, not just direct children.
     demo = root.find(".//PatientDemographics")
     test = root.find(".//TestDemographics")
     return EcgDemographics(

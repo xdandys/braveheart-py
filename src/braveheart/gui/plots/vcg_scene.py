@@ -1,24 +1,16 @@
 """The 3D VCG loop as plain data — geometry, colors, camera. **No Qt, no OpenGL.**
 
-This is the whole of what E1 could get *wrong*, deliberately factored out of the
-renderer: :func:`build_loop_scene` turns ``state.median_vcg`` + ``state.medianbeat``
-into
-a :class:`LoopScene` of polylines and markers, and
-:class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView` does nothing but push that scene
-into pyqtgraph. OpenGL cannot initialize under the ``offscreen`` Qt platform the test
-suite runs on (see ``gl_support``), so keeping the geometry Qt-free is what makes the
-loop testable at all.
+The geometry is deliberately factored out of the renderer: :func:`build_loop_scene`
+turns ``state.median_vcg`` + ``state.medianbeat`` into a :class:`LoopScene` of polylines
+and markers, and :class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView` does nothing but
+push that scene into pyqtgraph. OpenGL cannot initialize under the ``offscreen`` Qt
+platform the test suite runs on (see ``gl_support``), so keeping the geometry Qt-free is
+what makes the loop testable at all.
 
-Ports the ``plot_loops`` branch of ``plot_vcg_gui.m``: the median VCG is origin-shifted
-via the library's ``shift_xyz``, then split at the QRS-end fiducial into a blue QRS loop
-(``Q:S``) and a red T loop (``S+1:end`` — to the *end of the median beat*, not to Tend).
-A yellow QRS-End dot sits at ``S`` and a black origin dot at ``(0,0,0)``; MATLAB draws
-both regardless of any option flag.
-
-Not a §3 compute-escape: the one real transform (``shift_xyz``) is the library's,
-already golden-tested. What is left — slicing between two known fiducials, placing
-markers, autoscaling axes, choosing palette colors — is exactly the view logic §3 keeps
-local.
+The median VCG is origin-shifted via the library's ``shift_xyz``, then split at the
+QRS-end fiducial into a blue QRS loop (``Q:S``) and a red T loop (``S+1:end`` — to the
+*end of the median beat*, not to Tend). A yellow QRS-End dot sits at ``S`` and a black
+origin dot at ``(0,0,0)``; MATLAB draws both regardless of any option flag.
 """
 
 from __future__ import annotations
@@ -67,7 +59,7 @@ SPEED_WIDTH = 3.0
 PROP_QRS_SAMPLES = 21
 PROP_T_SAMPLES = 20
 
-#: VCG-Morphology figure (``vcg_loop_fig_GUI.m``). MATLAB draws *filled* dots
+#: VCG-Morphology figure. MATLAB draws *filled* dots
 #: (``scatter3 'filled'``, area 15) with thin connecting lines (main/projected
 #: ``LineWidth 1``, secondary ``0.4``); the basis vectors are ``LineWidth 2``. Pixel
 #: sizes run a touch heavier than the MATLAB areas so the dots read against the plane.
@@ -85,8 +77,8 @@ MORPH_PLANE_NY = 20
 #: agree.
 SPEED_COLORMAP: npt.NDArray[np.float64] = colormaps["jet"](np.linspace(0.0, 1.0, 256))
 
-#: Animated-VCG projection-wall / shadow colours (``plot_animated_VCG.m:35-37,102``),
-#: hard-coded there rather than themed. The floor (frontal XY plane) is yellow-green,
+#: Animated-VCG projection-wall / shadow colours, hard-coded rather than themed. The
+#: floor (frontal XY plane) is yellow-green,
 #: the back wall (transverse XZ) green, the right wall (sagittal YZ) red; the projected
 #: shadow curves are mid-gray. Reused by the matplotlib side panels for tinted
 #: backgrounds (``ax.Color = wall*0.3 + white*0.7``).
@@ -115,7 +107,7 @@ class Polyline:
     color: RGB  # the connecting line's colour
     width: float
     marker_size: float
-    name: str  # legend label (E2 renders the legend; E1 only carries it)
+    name: str  # legend label
     marker_color: RGB | None = None  # None → the line's colour (median open rings)
     marker_filled: bool = False  # True → filled discs (Full VCG), else open rings
 
@@ -148,11 +140,11 @@ class DotCloud:
 
 @dataclass(frozen=True)
 class Vector:
-    """One peak/area/basis vector, drawn ``tail`` -> ``tip`` (``plot_vectors``).
+    """One peak/area/basis vector, drawn ``tail`` -> ``tip``.
 
-    ``tail`` is ``None`` for the peak/area vectors (they run from the origin, as
-    ``plot_vectors`` draws them); E4's morphology basis vectors set it to the loop
-    centroid so ``V1``/``V2``/``V3`` sprout from the loop's centre, not the origin.
+    ``tail`` is ``None`` for the peak/area vectors (they run from the origin); the
+    morphology basis vectors set it to the loop centroid so ``V1``/``V2``/``V3`` sprout
+    from the loop's centre, not the origin.
     """
 
     tip: npt.NDArray[np.float64]  # (3,), display space
@@ -165,7 +157,7 @@ class Vector:
 
 @dataclass(frozen=True)
 class SpeedOverlay:
-    """The jet speed loop that *replaces* the QRS/T loops (``plot_speed_colored``).
+    """The jet speed loop that *replaces* the QRS/T loops.
 
     ``points``/``colors`` are consecutive endpoint **pairs** for a ``mode="lines"``
     item, each pair carrying one segment's speed colour (duplicated across its two
@@ -239,9 +231,8 @@ class LoopScene:
     ``scale`` (Square-Axes off, below) — so the axes box can label its ticks in mV
     while positioning them in display space.
 
-    ``legend`` is *always* populated from whatever is drawn (mirroring MATLAB's
-    ``build_legend`` reading the accumulated handle registry); the view decides whether
-    to show it.
+    ``legend`` is *always* populated from whatever is drawn; the view decides whether to
+    show it.
     """
 
     polylines: tuple[Polyline, ...]
@@ -249,21 +240,22 @@ class LoopScene:
     data_bounds: npt.NDArray[np.float64]  # (2, 3): true-mV min/max of every drawn point
     scale: npt.NDArray[np.float64]  # (3,) per-axis stretch applied; (1,1,1) if square
     bg: RGB
-    axis_color: RGB  # box/grid/tick/label chrome (= MATLAB's `txtcolor`)
+    axis_color: RGB  # box/grid/tick/label chrome
     dots: tuple[DotCloud, ...] = ()
     vectors: tuple[Vector, ...] = ()
     speed: SpeedOverlay | None = None
     legend: tuple[LegendEntry, ...] = ()
     surfaces: tuple[PlaneMesh, ...] = ()
     #: The subset of geometry the camera frames on, in true mV (``None`` → frame on
-    #: ``data_bounds``, i.e. everything). E4 sets this to the main loop + plane + basis
-    #: so a small main loop isn't shrunk to a speck by the large secondary context loop.
+    #: ``data_bounds``, i.e. everything). The morphology figure sets this to the main
+    #: loop + plane + basis so a small main loop isn't shrunk to a speck by the large
+    #: secondary context loop.
     focus_bounds: npt.NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
 class AnimationScene:
-    """The animated VCG loop as plain data (``plot_animated_VCG.m``).
+    """The animated VCG loop as plain data.
 
     ``loop`` is the *static* geometry the GL renderer draws once (the blue loop, the
     three translucent projection walls, the gray shadow curves, the origin dots).
@@ -287,8 +279,8 @@ class AnimationScene:
 class FrameGeometry:
     """Every moving element's position at one animation frame (display space).
 
-    Mirrors the per-frame ``run_animation`` update block: the loop dot, one shadow dot
-    per wall, and the three dashed drop-lines from the dot to each wall.
+    The loop dot, one shadow dot per wall, and the three dashed drop-lines from the dot
+    to each wall.
     """
 
     main_dot: npt.NDArray[np.float64]  # (3,) the dot on the loop
@@ -342,16 +334,16 @@ def matlab_view(az: float, el: float, roll: float = 0.0) -> LoopView:
     return LoopView(azimuth, elevation, roll)
 
 
-#: ``view(23, -45)``, re-applied by MATLAB on every redraw (`plot_vcg_gui.m:220`).
+#: ``view(23, -45)``, re-applied by MATLAB on every redraw.
 DEFAULT_VIEW = matlab_view(23.0, -45.0)
-#: The three Views buttons (`braveheart_gui.m:2146-2181`).
+#: The three Views buttons.
 FRONTAL_VIEW = matlab_view(0.0, -90.0)  # view([0,-90]) — the XY plane
 TRANSVERSE_VIEW = matlab_view(0.0, 180.0)  # view([0,180]) — the XZ plane
 # view(-270,0) + CameraUpVector [0 -1 0]: looking down +X with −Y up, i.e. rolled 90°.
 SAGITAL_VIEW = matlab_view(-270.0, 0.0, roll=90.0)
 #: Degrees per press of the Move-Camera pad (MATLAB's `camorbit(..., 10, ...)`).
 ORBIT_STEP = 10.0
-#: The animated VCG's isometric pose (``plot_animated_VCG.m:91-93`` ``view(-37.5,30)``).
+#: The animated VCG's isometric pose (``view(-37.5, 30)``).
 ANIMATION_VIEW = matlab_view(-37.5, 30.0)
 
 
@@ -368,17 +360,16 @@ def build_loop_scene(
     geh: VCGCalc | None = None,
     options: OverlayOptions = NO_OVERLAYS,
 ) -> LoopScene | None:
-    """The median VCG loop + its checkbox overlays (= ``plot_vcg_gui.m``).
+    """The median VCG loop + its checkbox overlays.
 
     ``None`` before Calculate, or when a lead is empty / the Q or S fiducial is gone —
-    MATLAB's ``isempty(...) → return`` guard, which is what leaves the panel blank.
+    the guard that leaves the panel blank.
 
-    The element order follows ``plot_vcg_gui.m:74-100`` (loops-or-speed → markers →
-    propagation → vectors), because that is the order MATLAB's legend registry
-    accumulates in and hence the legend row order. The **Vectors** overlay reads ``geh``
-    verbatim: its tips live in GEH's origin-shifted, ``[Q,Tend]``-cropped frame while
-    the loop is ``shift_xyz`` of the *full* median, so a tip need not land on the loop —
-    MATLAB-faithful (``plot_vectors`` does the same), deliberately not "fixed".
+    The element order (loops-or-speed → markers → propagation → vectors) is the order
+    the legend registry accumulates in, and hence the legend row order. The **Vectors**
+    overlay reads ``geh`` verbatim: its tips live in GEH's origin-shifted,
+    ``[Q,Tend]``-cropped frame while the loop is ``shift_xyz`` of the *full* median, so
+    a tip need not land on the loop — MATLAB-faithful, deliberately not "fixed".
     """
     if median_vcg is None or medianbeat is None or aps is None:
         return None
@@ -467,7 +458,7 @@ def build_loop_scene(
 def _build_propagation(
     points: npt.NDArray[np.float64], palette: Palette, q: int, s: int
 ) -> list[DotCloud]:
-    """The Propagation overlay's two start-dot clouds (``plot_propagation``).
+    """The Propagation overlay's two start-dot clouds.
 
     QRS: ``points[q : q+21]`` green over blue; T: ``points[s+1 : s+21]`` yellow on red.
     Slices auto-clip at the array end (a short/empty cloud is simply dropped).
@@ -495,7 +486,7 @@ def _build_propagation(
 
 
 def _build_vectors(geh: VCGCalc, palette: Palette) -> tuple[Vector, ...]:
-    """The six peak/area vectors (``plot_vectors``), read verbatim from ``geh``.
+    """The six peak/area vectors, read verbatim from ``geh``.
 
     Peak vectors are drawn at true length; area vectors (voltage-time integrals, a
     different unit) share one display ``ratio`` so the trio stays comparable — pure view
@@ -551,7 +542,7 @@ def _build_speed_overlay(
     s: int,
     tend: int,
 ) -> SpeedOverlay | None:
-    """The jet-coloured speed loop (``plot_speed_colored``), reusing E3's ``vcg_speed``.
+    """The jet-coloured speed loop, reusing ``vcg_speed``.
 
     Segments ``points[i] -> points[i+1]`` for ``i`` in ``[Q, Tend]`` are coloured by
     ``speed_3d[i+1]``. ``smax`` normalises over the Q-onward tail MATLAB actually fills
@@ -619,7 +610,7 @@ def _norm(vec: npt.NDArray[np.float64]) -> float:
 def _scale_to(
     vec: npt.NDArray[np.float64], target_len: float
 ) -> npt.NDArray[np.float64]:
-    """MATLAB ``scale_to``: ``vec`` re-scaled to ``target_len``, keeping direction."""
+    """``vec`` re-scaled to ``target_len``, keeping direction."""
     norm = _norm(vec)
     if norm == 0.0:
         return vec.astype(float)
@@ -654,15 +645,14 @@ def dashed_segments(
 def build_full_vcg_scene(
     vcg: VCG | None, palette: Palette, *, square_axes: bool = True
 ) -> LoopScene | None:
-    """The whole filtered rhythm VCG (= ``full_vcg_button_Callback``, "Raw VCG Data").
+    """The whole filtered rhythm VCG ("Raw VCG Data").
 
     One unsplit loop over every sample — no beat removal, no QRS/T split, no fiducial
-    dots. MATLAB reverses the Y axis on this figure (``set(gca,'Ydir','reverse')``);
-    with
-    no axis-direction control in GL we negate Y instead, which looks the same.
+    dots. MATLAB reverses the Y axis on this figure; with no axis-direction control in
+    GL we negate Y instead, which looks the same.
 
     Colours/weights follow the plain MATLAB figure exactly: an orange thin line over
-    small blue *filled* dots (the ColorOrder-row-1-then-2 effect ``full_vcg_*`` encode).
+    small blue *filled* dots (the ColorOrder-row-1-then-2 effect).
     """
     if vcg is None or vcg.X.size == 0:
         return None
@@ -689,21 +679,19 @@ def build_morph_scene(
     square_axes: bool = False,
     show_basis: bool = True,
 ) -> LoopScene | None:
-    """The VCG-Morphology best-fit-plane figure (= ``vcg_loop_fig_GUI.m``).
+    """The VCG-Morphology best-fit-plane figure.
 
     Slices the **raw** median VCG into a QRS loop (``[Qon, Qoff]``) and a T loop
-    (``[Qoff, Tend]``) — exactly as ``VCG_Morphology`` does, no origin shift — then fits
-    the *main* loop (chosen by ``loop``) to a plane with the golden
-    :func:`~braveheart.metrics.plane_svd`. Draws the green translucent plane, the black
-    main / gray secondary / red projected loops, and (when ``show_basis``) the three RGB
-    basis vectors from the loop centroid. ``None`` before Calculate or when a fiducial
-    is missing (MATLAB's ``isempty`` guard).
+    (``[Qoff, Tend]``) — no origin shift — then fits the *main* loop (chosen by
+    ``loop``) to a plane with the golden :func:`~braveheart.metrics.plane_svd`. Draws
+    the green translucent plane, the black main / gray secondary / red projected loops,
+    and (when ``show_basis``) the three RGB basis vectors from the loop centroid.
+    ``None`` before Calculate or when a fiducial is missing.
 
     The plane coefficients ``A,B,C`` and basis ``V`` come from ``plane_svd``; the
-    centroid and projected loop are re-derived here exactly as the MATLAB figure does
-    locally (``cent = mean``; ``q_proj = q - (q-cent)·n · n``) — trivial geometry over
-    already-validated numbers, pinned by the headless scene test (the §3 posture E1/E2
-    use for ``shift_xyz``/propagation).
+    centroid and projected loop are re-derived here locally (``cent = mean``;
+    ``q_proj = q - (q-cent)·n · n``) — trivial geometry over already-validated numbers,
+    pinned by the headless scene test.
     """
     if median_vcg is None or medianbeat is None:
         return None
@@ -857,7 +845,7 @@ def build_animation_scene(
     *,
     square_axes: bool = True,
 ) -> AnimationScene | None:
-    """The animated VCG loop's geometry + moving-dot track (``plot_animated_VCG``).
+    """The animated VCG loop's geometry + moving-dot track.
 
     ``None`` before Calculate or on an empty lead. Origin-shifts the whole median beat
     via the golden ``shift_xyz`` (as ``build_loop_scene`` does, no fiducial split: the
@@ -866,9 +854,8 @@ def build_animation_scene(
     at ``x=xmax``) so shadows and moving dots sit on the box faces, then reuses
     :func:`_assemble` for the Square-Axes stretch.
 
-    Not a §3 compute-escape: the only transform is ``shift_xyz`` (already golden); the
-    rest is projecting a loop onto three planes and placing dots -- view geometry §3
-    keeps local, pinned by the headless scene test.
+    The only transform is ``shift_xyz`` (already golden); the rest is projecting a loop
+    onto three planes and placing dots, pinned by the headless scene test.
     """
     points = shift_median_loop(median_vcg, aps)
     if points is None:
@@ -1001,7 +988,7 @@ def _wall_mesh(
 
 
 def animation_frame(anim: AnimationScene, i: int) -> FrameGeometry:
-    """Every moving element's position at frame ``i`` (= one ``run_animation`` step)."""
+    """Every moving element's position at frame ``i``."""
     px, py, pz = (float(v) for v in anim.path[i])
     return FrameGeometry(
         main_dot=np.array([px, py, pz]),

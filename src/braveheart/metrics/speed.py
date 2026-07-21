@@ -1,11 +1,10 @@
-"""VCG loop speed / acceleration over time (``original/speed_graph_gui.m``).
+"""VCG loop speed / acceleration over time.
 
 The per-sample speed and acceleration curves the VCG-Speed graph draws exist
-nowhere reusable in the library: MATLAB computes them inline in the GUI figure
-(``speed_graph_gui.m:59-81``), and :func:`~braveheart.metrics.geh.geh_calculations`
-only keeps *scalar* reductions of a private ``speed_3d`` local. This module is the
-``PORTING-GUI.md`` §3 compute-escape that pulls them out behind a clean function so
-both the E3 Speed graph and the E2 loop-Speed overlay can call it.
+nowhere reusable in the library: MATLAB computes them inline in the GUI figure,
+and :func:`~braveheart.metrics.geh.geh_calculations` only keeps *scalar* reductions
+of a private ``speed_3d`` local. This module pulls them out behind a clean function
+so both the E3 Speed graph and the E2 loop-Speed overlay can call it.
 
 **Not identical to GEH's speed block.** GEH computes ``speed_3d`` on the
 origin-shifted, ``[Q, Tend]``-cropped coordinates; this computes it on the *raw,
@@ -13,8 +12,7 @@ full-length* median VCG leads, exactly as the MATLAB figure does. Because the
 origin shift is a per-axis constant, first differences ``x(i+1)-x(i)`` are
 identical, so the speed *values* agree with GEH — but the framing differs: this
 array spans the whole median beat and uses absolute 1-based ``Q/S/Tend`` sample
-indices for its windowed extrema (``test_speed.py`` pins both the MATLAB golden and
-that agreement with ``VCGCalc.speed_qrs_max``).
+indices for its windowed extrema (agreeing with ``VCGCalc.speed_qrs_max``).
 
 **1-based indexing is load-bearing.** ``q``/``s``/``tend`` are the median beat's
 1-based fiducial samples (``medianbeat.Q/S/Tend``), matching the
@@ -59,7 +57,7 @@ def vcg_speed(
     blank_q_ms: float,
     blank_t_ms: float,
 ) -> VcgSpeed:
-    """Speed/accel of the median VCG loop + feature segments (``speed_graph_gui.m``).
+    """Speed/accel of the median VCG loop + feature segments.
 
     ``x/y/z`` are the *raw, full-length* median VCG leads (``median_vcg.X/Y/Z``);
     ``sample_time`` is ms/sample (``1000/hz``); ``q``/``s``/``tend`` are the 1-based
@@ -71,22 +69,22 @@ def vcg_speed(
     zs = np.asarray(z, dtype=float).ravel()
     n = xs.size
 
-    # speed_3d(k) spans samples k-1 -> k; sample 1 = NaN (speed_graph_gui.m:59-63)
+    # speed_3d(k) spans samples k-1 -> k; sample 1 = NaN
     speed_3d = np.zeros(n)
     dsq = (xs[1:] - xs[:-1]) ** 2 + (ys[1:] - ys[:-1]) ** 2 + (zs[1:] - zs[:-1]) ** 2
     speed_3d[1:] = np.sqrt(dsq) / sample_time
     speed_3d[0] = np.nan
 
-    # accel_3d = d(speed)/dt, same segment convention, sample 1 = NaN (:70-74)
+    # accel_3d = d(speed)/dt, same segment convention, sample 1 = NaN
     accel_3d = np.full(n, np.nan)
     accel_3d[1:] = (speed_3d[1:] - speed_3d[:-1]) / sample_time
 
-    # ms -> samples for the min_max_locs blanking offset (:56-57)
+    # ms -> samples for the min_max_locs blanking offset
     blank_q = int(round(blank_q_ms / sample_time))
     blank_t = int(round(blank_t_ms / sample_time))
     hz = 1000.0 / sample_time
 
-    # Feature segments (:77-81). QRS speed in [q+blank_q, s]; T speed in
+    # Feature segments. QRS speed in [q+blank_q, s]; T speed in
     # [s+blank_t, tend]; positive/negative accel in [q+blank_q, n] (neg via -accel).
     qrs_max, _, _ = min_max_locs(speed_3d, q, s, blank_q, hz)
     t_max, _, _ = min_max_locs(speed_3d, s, tend, blank_t, hz)

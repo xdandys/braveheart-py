@@ -1,27 +1,24 @@
-"""``FaceInset`` — the little 3D orientation avatar (``face_figure.m``).
+"""``FaceInset`` — the little 3D orientation avatar.
 
 A blue-sphere head with two black eyes, a blue nose, a white filled-semicircle mouth and
 a red cylinder, in a small GL view pinned to the top-left corner of the 3D VCG loop and
 **slaved to the loop's camera** so it shows which way the loop is being viewed. It is
-MATLAB's ``face_figure``/``toggle_face_figure`` on the main GUI (the *Show body* toggle,
-``face_flag``, default off) and the inline inset ``plot_animated_VCG.m`` draws in the
-Animated-VCG window (always on).
+the *Show body* toggle (default off) on the main GUI, and always on in the Animated-VCG
+window.
 
-Pure decorative chrome (``PORTING-GUI.md`` §3 view-layer, no signal transform) — so the
-geometry is built straight from ``pyqtgraph`` mesh primitives and tested lightly
-(existence + toggle state, not pixels). GL-only: the whole thing lives behind
+Pure decorative chrome (no signal transform) — so the geometry is built straight from
+``pyqtgraph`` mesh primitives and tested lightly (existence + toggle state, not pixels).
+GL-only: the whole thing lives behind
 :func:`~braveheart.gui.plots.gl_support.gl_available`, so under the ``offscreen`` test
 platform it simply never gets built.
 
-**Camera slaving (deviation, PORTING-GUI.md §4).** MATLAB links loop and face axes with
-``linkprop(...,{'CameraPosition','CameraTarget','CameraUpVector'})``
-(``braveheart_gui.m:117``). The port copies only the **rotation** quaternion — the inset
-stays centred on the origin at a fixed distance framing ``[-1.2, 1.2]³`` — which is
-cleaner and gives exactly "rotate the loop → rotate the avatar". The same rotation is
-slaved in both the loop and the animation window (no ``YDir``/``ZDir`` reverse), keeping
-them consistent with each other and with the main VCG page, matching H4's orientation
-choice. The inset's background is opaque (it tracks the loop's), not MATLAB's clear axes
-— this avoids translucent-GL compositing and reads as a small panel in the corner.
+**Camera slaving.** The inset copies only the **rotation** quaternion (rather than
+linking full camera position/target/up) — the inset stays centred on the origin at a
+fixed distance framing ``[-1.2, 1.2]³`` — which gives exactly "rotate the loop → rotate
+the avatar". The same rotation is slaved in both the loop and the animation window (no
+``YDir``/``ZDir`` reverse), keeping them consistent with each other and with the main
+VCG page. The inset's background is opaque (it tracks the loop's) — this avoids
+translucent-GL compositing and reads as a small panel in the corner.
 
 Imports ``pyqtgraph.opengl``, so — like every module under ``plots/`` — it must only be
 imported lazily, from inside a builder guarded by ``gl_available()``.
@@ -42,10 +39,10 @@ if TYPE_CHECKING:
     from braveheart.gui.plots.gl_view import CameraGLView
     from braveheart.gui.theme import RGB
 
-# -- geometry constants (MATLAB face_figure.m / plot_animated_VCG.m) ------------------
-#: Axis half-extent the avatar is framed in (MATLAB ``xlim([-1.2 1.2])``).
+# -- geometry constants ---------------------------------------------------------------
+#: Axis half-extent the avatar is framed in.
 FACE_LIM = 1.2
-#: MATLAB's default "blue" head colour ([0 0.4470 0.7410]) and its 0.7 face alpha.
+#: The "blue" head colour ([0 0.4470 0.7410]) and its 0.7 face alpha.
 _HEAD_COLOR: RGB = (0.0, 0.4470, 0.7410)
 _HEAD_ALPHA = 0.7
 _EYE_COLOR: RGB = (0.0, 0.0, 0.0)
@@ -65,7 +62,7 @@ _FRAME_MARGIN = 1.18
 
 
 def build_face_items() -> list[GLMeshItem]:
-    """The seven meshes of the avatar, placed as in ``face_figure.m``.
+    """The seven meshes of the avatar.
 
     head, left eye, right eye, nose, mouth, red cylinder, cylinder cap — in draw order.
     Item construction is lazy (no GL context needed until paint), so this is safe to
@@ -84,7 +81,7 @@ def build_face_items() -> list[GLMeshItem]:
             glOptions=opts,
         )
 
-    # Head — unit sphere, translucent blue with MATLAB's gouraud-lit look.
+    # Head — unit sphere, translucent blue with a gouraud-lit look.
     head = sphere(1.0, _HEAD_COLOR, _HEAD_ALPHA)
 
     # Eyes — sphere*.2 at (±0.3, -0.7, -0.7); nose — sphere*.15 at (0, -0.3, -1).
@@ -104,8 +101,8 @@ def build_face_items() -> list[GLMeshItem]:
         glOptions="opaque",
     )
 
-    # Red cylinder — MATLAB maps unit cylinder to (x*.3, z*.3+.9, y*.3): radius 0.3 on
-    # +Y from y=0.9 to y=1.2. Build it along +Z, rotate +Z->+Y, then lift to y=0.9.
+    # Red cylinder — radius 0.3 on +Y from y=0.9 to y=1.2. Build it along +Z, rotate
+    # +Z->+Y, then lift to y=0.9.
     cyl_mesh = MeshData.cylinder(rows=1, cols=_CYL_COLS, radius=[0.3, 0.3], length=0.3)
     cylinder = GLMeshItem(
         meshdata=cyl_mesh, color=(*_RED, 1.0), smooth=True, shader="shaded"
@@ -113,7 +110,7 @@ def build_face_items() -> list[GLMeshItem]:
     cylinder.rotate(-90.0, 1.0, 0.0, 0.0)
     cylinder.translate(0.0, 0.9, 0.0)
 
-    # Cap disc closing the cylinder's far end (MATLAB's ``fill3`` cap at y=1.15).
+    # Cap disc closing the cylinder's far end.
     cap = GLMeshItem(
         meshdata=_disc_mesh(0.3, axis=1, at=1.2),
         color=(*_RED, 1.0),
@@ -197,7 +194,7 @@ class FaceInset:
             self._view.raise_()
 
     def reposition(self) -> None:
-        """Pin to the host's top-left corner (like the E1 legend/colorbar overlays)."""
+        """Pin to the host's top-left corner (like the legend/colorbar overlays)."""
         self._view.move(_INSET_MARGIN, _INSET_MARGIN)
 
     def raise_(self) -> None:

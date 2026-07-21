@@ -1,4 +1,4 @@
-"""BRAVEHEART native ``.mat`` loader (``original/load_braveheart_mat.m``).
+"""BRAVEHEART native ``.mat`` loader.
 
 Reads the 12 raw leads (already in mV) plus ``hz`` from the nested struct
 ``data.ecg_raw`` of a BRAVEHEART-formatted MATLAB file.

@@ -1,4 +1,4 @@
-"""ECG wavelet filtering (MATLAB parity for ``ecgfilter.m``).
+"""ECG wavelet filtering (MATLAB parity).
 
 Two independent passes over the 12 leads:
 
@@ -11,7 +11,7 @@ Two independent passes over the 12 leads:
 Note the BraveHeart naming inversion vs DSP convention: in ``Annoparams`` the
 ``highpass`` flag/level/name drive the *baseline-wander* (LF) pass and the
 ``lowpass`` flag/level/name drive the *denoise* (HF) pass. This module takes the
-already-resolved ``ecgfilter.m`` argument names (``wavelet_filt`` = HF denoise,
+already-resolved argument names (``wavelet_filt`` = HF denoise,
 ``wavelet_filt_lf`` = LF wander), so ``ECG12.filter`` maps
 ``aps.lowpass -> wavelet_filt`` and ``aps.highpass -> wavelet_filt_lf``.
 
@@ -56,8 +56,7 @@ def ecgfilter(
     """Filter the 12 ECG leads; return ``(filtered_leads, final_lf_level)``.
 
     ``final_lf_level`` is the reconstruction level used by the LF pass (an int),
-    or ``'N/A'`` when the LF pass is disabled — matching ``ecgfilter.m``'s
-    ``final_lf_wavelet_lvl_min``.
+    or ``'N/A'`` when the LF pass is disabled.
     """
     out: dict[str, npt.NDArray[np.float64]] = {
         name: np.asarray(leads[name], dtype=float).ravel() for name in LEAD_ORDER

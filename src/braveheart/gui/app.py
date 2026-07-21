@@ -3,7 +3,7 @@
 PySide6 and the rest of the GUI stack live in the optional ``[gui]`` extra, so
 everything Qt is imported **inside** :func:`main` — importing this module must not
 drag Qt into the base ``braveheart`` install or the ``braveheart`` CLI import
-graph. Mirrors the shape of ``braveheart.cli.main``.
+graph.
 """
 
 from __future__ import annotations

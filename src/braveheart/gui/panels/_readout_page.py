@@ -1,7 +1,7 @@
 """Shared base for the center-stack pages that show a grid of metric readouts.
 
 The VCG-Calculations, VCG-Speed, VCG-Morphology, and Utilities pages all keep the
-same two collections — ``readouts`` (``{tag: value label}``, filled in Phase D) and
+same two collections — ``readouts`` (``{tag: value label}``) and
 ``_colored`` (``(label, palette-field)`` pairs repainted on theme toggle) — and share
 one ``retheme`` body. This base holds them, plus :meth:`grid_box`, the wrapper that
 turns a :func:`~braveheart.gui.panels._widgets.value_grid` spec into a titled box and
@@ -31,7 +31,7 @@ class ReadoutPage(QWidget):
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.controller = controller
-        #: {matlab_tag: value label} — zero-filled now, filled in Phase D.
+        #: {tag: value label} — zero-filled, filled with metrics.
         self.readouts: dict[str, QLabel] = {}
         #: (label, palette-field) pairs recolored on theme toggle by :meth:`retheme`.
         self._colored: list[tuple[QLabel, str]] = []

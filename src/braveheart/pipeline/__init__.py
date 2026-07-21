@@ -1,4 +1,4 @@
-"""batch_calc orchestrator + batch runner (Stage 8)."""
+"""batch_calc orchestrator + batch runner."""
 
 from __future__ import annotations
 

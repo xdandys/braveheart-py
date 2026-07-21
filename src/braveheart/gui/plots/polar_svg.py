@@ -1,17 +1,16 @@
-"""Polar SVG figure — GEH vector orientation (``PORTING-GUI.md`` G3).
+"""Polar SVG figure — GEH vector orientation.
 
-Port of ``polar_figures.m``, launched by the Section-7 **Polar SVG** button. A 1×4
-polar set: the SVG / QRS / T *area* vectors drawn in the Frontal plane (XY, angle =
-elevation) and the Transverse plane (XZ, angle = azimuth), the 3D QRST angles (area
-solid / peak dotted against their orange upper-limit spokes), and a fourth cartesian
-axis carrying the legend and a red-if-abnormal text summary.
+Launched by the **Polar SVG** button. A 1×4 polar set: the SVG / QRS / T *area*
+vectors drawn in the Frontal plane (XY, angle = elevation) and the Transverse plane
+(XZ, angle = azimuth), the 3D QRST angles (area solid / peak dotted against their
+orange upper-limit spokes), and a fourth cartesian axis carrying the legend and a
+red-if-abnormal text summary.
 
 Pure view logic — the vectors and angles are read from ``state.geh`` (``VCGCalc``), the
 normal bands from ``state.normal_vals``, and the summary's red/black decision from
-``state.abnormal_vals``. Nothing is recomputed. The MATLAB "shade the band with a 0.5°
-loop of spokes then white-mask the inside" trick becomes a single filled polar wedge
-(``fill_between``). The right-click Save-.png / Pop-Out contract is inherited from
-:class:`MplCanvas`.
+``state.abnormal_vals``. Nothing is recomputed. The normal band is drawn as a single
+filled polar wedge (``fill_between``). The right-click Save-.png / Pop-Out contract is
+inherited from :class:`MplCanvas`.
 
 A *direct* ``MplCanvas`` subclass (like :class:`SummaryCanvas`) — a report figure, no
 ECG-paper grid.
@@ -36,25 +35,25 @@ if TYPE_CHECKING:
     from braveheart.gui.state import AppState
     from braveheart.gui.theme import Palette
 
-# Theme-invariant colors hardcoded in polar_figures.m.
+# Theme-invariant colors, hardcoded.
 _BAND = (1.0, 1.0, 0.6902)  # pale-yellow normal band
 _ORANGE = (0.91, 0.41, 0.17)  # QRST-angle normal-limit spokes
 _RED = (1.0, 0.0, 0.0)  # abnormal summary text
-# Gray grid (MATLAB uses near-black [0.1 0.1 0.1]; softened to gray so the spokes read).
+# Gray grid (softened from near-black [0.1 0.1 0.1] so the spokes read against it).
 _GRID = (0.6, 0.6, 0.6)
 
-# Vector line widths (polar_figures.m): SVG 5, QRS/T 1.5, QRST 3, limit spokes 1.5.
+# Vector line widths: SVG 5, QRS/T 1.5, QRST 3, limit spokes 1.5.
 _SVG_LW = 5.0
 _VEC_LW = 1.5
 _ANGLE_LW = 3.0
 _LIMIT_LW = 1.5
 
-#: MATLAB forces the polar r-axis to at least this (``if rr(2) < 50: rlim([0 50])``).
+#: The polar r-axis is forced to at least this (a floor of 50).
 _R_FLOOR = 50.0
 
 
 class PolarSvgCanvas(MplCanvas):
-    """The Polar SVG report (``polar_figures.m``). Blank until Calculate has run."""
+    """The Polar SVG report. Blank until Calculate has run."""
 
     _WINDOW_SIZE = (2100, 400)
 
@@ -149,7 +148,7 @@ class PolarSvgCanvas(MplCanvas):
             ax.set_thetamin(0)
             ax.set_thetamax(180)
             ax.set_thetagrids(np.arange(0, 181, 15))
-            top, bottom = "Head", "Feet"  # orientation cues (polar_figures.m:100-101)
+            top, bottom = "Head", "Feet"  # orientation cues
         else:  # azimuth
             ax.set_theta_zero_location("E")
             ax.set_theta_direction(-1)  # clockwise
@@ -161,7 +160,7 @@ class PolarSvgCanvas(MplCanvas):
             # Radial tick labels run up toward the top, tilted slightly right (default
             # would lay them along the lower-right spoke, over the data vectors).
             ax.set_rlabel_position(-80)
-            top, bottom = "Anterior", "Posterior"  # polar_figures.m:151-152
+            top, bottom = "Anterior", "Posterior"
 
         fg = palette.vert_lines
         # Extra title pad leaves room for the "Head"/"Anterior" cue lifted above it.
@@ -171,8 +170,7 @@ class PolarSvgCanvas(MplCanvas):
         for spine in ax.spines.values():
             spine.set_color(_GRID)  # outline gray, matching the grid
         ax.set_axisbelow(False)  # Layer='top'
-        # MATLAB places these as figure-level annotations; axis-relative is cleaner and
-        # tracks the axis in a 1×4 Qt layout (§4 faithful-behavior improvement). Pushed
+        # Axis-relative annotations (so they track the axis in the 1×4 layout), pushed
         # clear of the top/bottom degree labels so they don't collide.
         ax.text(
             0.5,
@@ -285,7 +283,7 @@ class PolarSvgCanvas(MplCanvas):
 
     @staticmethod
     def _is_abnormal(state: AppState, field: str) -> bool:
-        """Red ⇔ out of range, read off ``abnormal_vals`` (polar_figures.m:193)."""
+        """Red ⇔ out of range, read off ``abnormal_vals``."""
         if state.abnormal_vals is None:
             return False
         return float(getattr(state.abnormal_vals, field)) != 0.0

@@ -1,7 +1,7 @@
-"""``ECG12`` — the 12-lead ECG container (``original/ECG12.m``).
+"""``ECG12`` — the 12-lead ECG container.
 
 Holds the twelve leads plus ``hz``/``units`` and exposes the compute methods the
-pipeline drives: wavelet filtering (:meth:`filter` → Stage-3
+pipeline drives: wavelet filtering (:meth:`filter` →
 :func:`~braveheart.signal.ecgfilter`), median-beat construction
 (:meth:`medianbeat` → :func:`~braveheart.math.medianbeat`), and the
 ``split``/``lead``/``sample_time``/``length`` accessors.
@@ -9,13 +9,13 @@ pipeline drives: wavelet filtering (:meth:`filter` → Stage-3
 **Lead ordering.** MATLAB's ``ECG12`` *declares* its properties
 ``avF, avL, avR`` but every *method* uses the canonical compute order
 ``I, II, III, avR, avF, avL, V1..V6`` (the ``lead()`` index map). This class
-stores the twelve named leads and hands the Stage-3 signal functions a
-**name-keyed dict** (:attr:`leads`), so the three conflicting positional
-orderings in the ``signal`` layer are reconciled by key, never by position.
+stores the twelve named leads and hands the signal functions a **name-keyed
+dict** (:attr:`leads`), so the three conflicting positional orderings in the
+``signal`` layer are reconciled by key, never by position.
 
 Value semantics: :meth:`filter`/:meth:`medianbeat`/:meth:`split` return **new**
 ``ECG12`` objects; the receiver is never mutated. The file-loading constructor
-``ECG12(filename, format)`` is ported as :meth:`from_file` (Stage 7a → the
+``ECG12(filename, format)`` is ported as :meth:`from_file` (the
 :mod:`braveheart.io` registry); ``write`` remains deferred.
 """
 
@@ -102,7 +102,7 @@ class ECG12:
         V5: npt.ArrayLike,
         V6: npt.ArrayLike,
     ) -> ECG12:
-        """Build from all 12 leads (``ECG12.m`` ``nargin == 14``)."""
+        """Build from all 12 leads."""
         return cls(hz, units, I, II, III, avR, avF, avL, V1, V2, V3, V4, V5, V6)  # type: ignore[arg-type]
 
     @classmethod
@@ -121,8 +121,8 @@ class ECG12:
     ) -> ECG12:
         """Build from the 8 independent leads, deriving the limb leads.
 
-        ``ECG12.m`` ``nargin == 10``: ``III = II − I``, ``aVR = −(I+II)/2``,
-        ``aVL = I − II/2``, ``aVF = II − I/2`` (un-augmented Goldberger form).
+        ``III = II − I``, ``aVR = −(I+II)/2``, ``aVL = I − II/2``,
+        ``aVF = II − I/2`` (un-augmented Goldberger form).
         """
         i = np.asarray(I, dtype=float).ravel()
         ii = np.asarray(II, dtype=float).ravel()

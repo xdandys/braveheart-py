@@ -1,13 +1,12 @@
-"""Directory ECG-format conversion (``original/batch_convert.m``).
+"""Directory ECG-format conversion.
 
-Ports the compute/IO half of ``batch_convert.m``: load every ECG of one format in a
-folder and write it back out as unformatted ``.txt`` (the only output format the
-MATLAB Convert-ECG tool supports). The MATLAB GUI ``uigetdir``/waitbar machinery is
-replaced by a clean function; the GUI raises the folder picker and drives progress.
+Load every ECG of one format in a folder and write it back out as unformatted
+``.txt`` (the only output format the MATLAB Convert-ECG tool supports). The GUI
+``uigetdir``/waitbar machinery is replaced by a clean function; the GUI raises the
+folder picker and drives progress.
 
-Per-file resilience mirrors MATLAB's try/catch (``batch_convert.m:73-83``): a file
-that fails to load or write is counted as an error and skipped, never aborting the
-run.
+Per-file resilience mirrors MATLAB's try/catch: a file that fails to load or write
+is counted as an error and skipped, never aborting the run.
 """
 
 from __future__ import annotations

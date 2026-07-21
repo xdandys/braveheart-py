@@ -1,15 +1,14 @@
-"""GEH (Global Electrical Heterogeneity) metrics (``original/GEH_calculations.m``).
+"""GEH (Global Electrical Heterogeneity) metrics.
 
-:func:`geh_calculations` is a faithful, pure-array port of the MATLAB function:
-given a median VCG already cropped to ``[Q, Tend]`` plus the 1-based QRS-end
-index ``qend`` in that cropped frame, it returns the 73 GEH scalars as a
-:class:`GEHResult`. :class:`~braveheart.metrics.vcg_calc.VCGCalc` wraps it and
-adds the remaining loop/interval/quality fields.
+:func:`geh_calculations` takes a median VCG already cropped to ``[Q, Tend]`` plus
+the 1-based QRS-end index ``qend`` in that cropped frame, and returns the 73 GEH
+scalars as a :class:`GEHResult`. :class:`~braveheart.metrics.vcg_calc.VCGCalc`
+wraps it and adds the remaining loop/interval/quality fields.
 
 **1-based indexing is load-bearing.** ``qend`` indexes the cropped frame the same
-way the Stage-2 leaves (:func:`~braveheart.math.mean_vector`,
-:func:`~braveheart.math.max_vector`, :func:`~braveheart.math.vm_integral`) expect;
-the QRS and T windows deliberately overlap at ``qend``. Angles are in degrees.
+way :func:`~braveheart.math.mean_vector`, :func:`~braveheart.math.max_vector`, and
+:func:`~braveheart.math.vm_integral` expect; the QRS and T windows deliberately
+overlap at ``qend``. Angles are in degrees.
 """
 
 from __future__ import annotations
@@ -35,9 +34,8 @@ _YD = np.array([0.0, 1.0, 0.0])  # frontal/sagittal reference (Y polar axis)
 def _angle_between(u: npt.NDArray[np.float64], v: npt.NDArray[np.float64]) -> float:
     """Angle (degrees) between two 3-vectors, ``atan2(|u x v|, u . v)``.
 
-    Matches both MATLAB forms used in ``GEH_calculations.m`` —
-    ``atan2d(norm(cross),dot)`` and ``rad2deg(atan2(norm(cross),dot))`` — which are
-    numerically identical.
+    MATLAB uses both ``atan2d(norm(cross),dot)`` and
+    ``rad2deg(atan2(norm(cross),dot))`` — numerically identical.
     """
     cross = np.cross(u, v)
     return float(
@@ -47,7 +45,7 @@ def _angle_between(u: npt.NDArray[np.float64], v: npt.NDArray[np.float64]) -> fl
 
 @dataclass(frozen=True)
 class GEHResult:
-    """The 73 scalar outputs of :func:`geh_calculations` (GEH_calculations.m:24)."""
+    """The 73 scalar outputs of :func:`geh_calculations`."""
 
     svg_x: float
     svg_y: float
@@ -133,7 +131,7 @@ def geh_calculations(
     qend: int,
     aps: Annoparams,
 ) -> GEHResult:
-    """Compute the 73 GEH metrics on a cropped median VCG (``GEH_calculations.m``).
+    """Compute the 73 GEH metrics on a cropped median VCG.
 
     ``x/y/z/vm`` are the median VCG leads cropped to ``[Q, Tend]``; ``sample_time``
     is ms/sample (``1000/hz``); ``qend`` is the 1-based QRS-end index in the

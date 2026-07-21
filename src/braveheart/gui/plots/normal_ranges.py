@@ -1,14 +1,13 @@
-"""Normal Values figure — patient metrics vs normal ranges (``PORTING-GUI.md`` G3).
+"""Normal Values figure — patient metrics vs normal ranges.
 
-Port of ``normal_range_figure.m``, launched by the Section-7 **Normal Vals.** button.
-A 2×5 grid, one panel per GEH metric that has a published normal range (the 10 fields
-``NormalVals.labels()[5:]``). Each panel draws the patient's value against the
-demographic-adjusted normal band; the patient marker and its value label turn **red**
-when the value falls outside the band.
+Launched by the Section-7 **Normal Vals.** button. A 2×5 grid, one panel per GEH metric
+that has a published normal range (the 10 fields ``NormalVals.labels()[5:]``). Each
+panel draws the patient's value against the demographic-adjusted normal band; the
+patient marker and its value label turn **red** when the value falls outside the band.
 
-Three panel styles (`normal_range_figure.m`): a linear band+line for the magnitude /
-SAI / SVG-component metrics, a 0–180° polar wedge+spoke for the elevation / QRST-angle
-metrics, and a −180…180° clockwise polar for the SVG azimuth.
+Three panel styles: a linear band+line for the magnitude / SAI / SVG-component metrics,
+a 0–180° polar wedge+spoke for the elevation / QRST-angle metrics, and a −180…180°
+clockwise polar for the SVG azimuth.
 
 Pure view logic — every number is read from already-golden ``AppState``: the value from
 ``state.geh`` (``VCGCalc``), the band from ``state.normal_vals``, and the red/black
@@ -39,19 +38,17 @@ if TYPE_CHECKING:
     from braveheart.gui.state import AppState, Demographics
     from braveheart.gui.theme import Palette
 
-# Theme-invariant colors, hardcoded at the MATLAB plot sites (matching summary.py's
-# _Y_COLOR precedent): the pale-yellow normal band, the gray band-boundary labels/ticks,
-# and the abnormal red.
+# Theme-invariant colors, hardcoded at the plot sites: the pale-yellow normal band, the
+# gray band-boundary labels/ticks, and the abnormal red.
 _BAND = (1.0, 1.0, 0.6902)
 _GRAY = (0.4, 0.4, 0.4)
 _RED = (1.0, 0.0, 0.0)
 
-#: Grid color. MATLAB sets near-black (``set(gca,'GridColor',[0.1 0.1 0.1])``); softened
-#: to gray here so the gridlines don't compete with the data spokes.
+#: Grid color. MATLAB uses near-black; softened to gray here so the gridlines don't
+#: compete with the data spokes.
 _GRID = (0.6, 0.6, 0.6)
 
-# Line widths (normal_range_figure.m): band spokes 1.5, patient spoke/line 3, gray edges
-# 0.7.
+# Line widths: band spokes 1.5, patient spoke/line 3, gray edges 0.7.
 _PATIENT_LW = 3.0
 _EDGE_LW = 0.7
 
@@ -61,7 +58,7 @@ _ANGLE = "angle"  # polar, 0–180°
 _AZ = "az"  # polar, −180…180° clockwise (svg_area_az only)
 
 #: The 10 range fields (= ``NormalVals.labels()[5:]``) with their panel title and render
-#: kind, in MATLAB subplot order (``textlabels`` + ``angleplot`` in the figure).
+#: kind, in subplot order.
 _PANELS: tuple[tuple[str, str, str], ...] = (
     ("svg_area_mag", "SVG Magnitude", _LINEAR),
     ("svg_area_az", "SVG Azimuth", _AZ),
@@ -77,7 +74,7 @@ _PANELS: tuple[tuple[str, str, str], ...] = (
 
 
 class NormalRangesCanvas(MplCanvas):
-    """The Normal Values report (``normal_range_figure.m``). Blank until Calculate."""
+    """The Normal Values report. Blank until Calculate."""
 
     _WINDOW_SIZE = (1500, 500)
 
@@ -97,8 +94,7 @@ class NormalRangesCanvas(MplCanvas):
 
     def _build(self) -> None:
         # Projection is fixed per field, so the axes can be created once: the two angle
-        # kinds are polar, the linear kind cartesian. Row-major 2×5, matching
-        # subplot(2,5,i+1-start).
+        # kinds are polar, the linear kind cartesian. Row-major 2×5.
         # Match the window's wide 3:1 aspect up front, so both the embedded canvas and
         # the Save-.png export (which renders the figure at its current size) start with
         # room for the 10 panels + wide title — the default 4:3 crams the ticks/title.
@@ -122,8 +118,8 @@ class NormalRangesCanvas(MplCanvas):
             ax.clear()
             ax.set_facecolor(palette.fig_bg)
 
-        # geh/normal_vals are independent of is_calculated (a future module flag could
-        # null geh, H3), so guard on them directly.
+        # geh/normal_vals are independent of is_calculated (a module flag could null
+        # geh), so guard on them directly.
         if state.geh is None or state.normal_vals is None:
             for ax in self._axes:
                 ax.axis("off")
@@ -156,8 +152,8 @@ class NormalRangesCanvas(MplCanvas):
     def _is_abnormal(state: AppState, field: str) -> bool:
         """Red ⇔ the value is out of range, read straight off ``abnormal_vals``.
 
-        Mirrors ``normal_range_figure.m:80``'s inline ``< LLN || > ULN``; the library's
-        ``AbnormalVals`` already computed exactly that (NaN → flag 0 → black).
+        The library's ``AbnormalVals`` already computed ``< LLN || > ULN``
+        (NaN → flag 0 → black).
         """
         if state.abnormal_vals is None:
             return False
@@ -190,12 +186,12 @@ class NormalRangesCanvas(MplCanvas):
 
     @staticmethod
     def _num_or_na(value: float | None) -> str:
-        """MATLAB ``string(x)`` when numeric, else ``'N/A'`` (ints print bare)."""
+        """Numeric value as a bare string (ints without a decimal), else ``'N/A'``."""
         if value is None:
             return "N/A"
         return str(int(value)) if float(value).is_integer() else str(value)
 
-    # -- linear panel (normal_range_figure.m:165-221) --------------------------
+    # -- linear panel ----------------------------------------------------------
 
     def _draw_linear(
         self,
@@ -215,7 +211,7 @@ class NormalRangesCanvas(MplCanvas):
 
         ax.set_ylim(0, 1)
         ax.set_xlim(lo, hi)
-        # X-tick step + rounded ends (normal_range_figure.m:182-202).
+        # X-tick step + rounded ends.
         xt1 = (math.floor if lo < 0 else math.ceil)(lo / 10) * 10
         xt2 = (math.floor if hi < 0 else math.ceil)(hi / 10) * 10
         step = 30 if (hi - lo) > 140 else 20
@@ -245,7 +241,7 @@ class NormalRangesCanvas(MplCanvas):
             spine.set_color(_GRID)  # outline gray, matching the grid
         ax.tick_params(axis="x", colors=fg)
 
-    # -- polar panels (normal_range_figure.m:87-161) ---------------------------
+    # -- polar panels ----------------------------------------------------------
 
     def _draw_polar(
         self,
@@ -259,7 +255,7 @@ class NormalRangesCanvas(MplCanvas):
         kind: str,
     ) -> None:
         fg = palette.vert_lines
-        # Yellow band wedge over [LLN, ULN] at r 0..1 (replaces the 0.5° spoke loop).
+        # Yellow band wedge over [LLN, ULN] at r 0..1.
         theta = np.linspace(math.radians(lln), math.radians(uln), 180)
         ax.fill_between(theta, 0, 1, color=_BAND)
         ax.plot(
@@ -289,7 +285,7 @@ class NormalRangesCanvas(MplCanvas):
             # Stop before +180: it coincides with -180, and drawing both stacks the two
             # labels into a smeared "180".
             ax.set_thetagrids(np.arange(-180, 180, 30))
-            # Value placed opposite the angle (normal_range_figure.m:161).
+            # Value placed opposite the angle.
             ax.text(
                 math.radians(-value), -0.3, format_matlab(value, 1),
                 color=line_color, fontweight="bold", ha="center",

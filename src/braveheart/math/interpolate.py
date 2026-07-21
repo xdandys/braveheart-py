@@ -1,10 +1,5 @@
 """MATLAB ``interp1(V, Xq, 'spline')`` not-a-knot cubic spline (MATLAB parity).
 
-Ports the 2-argument spline interpolation in ``original/VCG.m:151`` (``stretch_x``)::
-
-    interp_t     = 1:delta:length(obj.X);
-    stretched_X  = interp1(obj.X, interp_t, 'spline');
-
 In the 2-argument form ``interp1(V, Xq, 'spline')`` the sample points are
 implicitly ``1:length(V)`` (1-based) and ``Xq`` are fractional 1-based indices.
 MATLAB's ``'spline'`` is a **not-a-knot** cubic spline, which is exactly

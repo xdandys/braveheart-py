@@ -1,19 +1,19 @@
-"""Headless summary-figure renderer (``summary_figure.m`` / ``batch_calc.m:345``).
+"""Headless summary-figure renderer.
 
 The one-page report MATLAB saves per file during a batch (``batchout.sumfig``) and
-shows behind the GUI's Section-7 **Summary** button. A 7-row figure: the top 3/7 is
-the median VCG beat (VM + X/Y/Z overlaid, Qon/Qoff/Tend markers, ±0.05 mV lines, and
-a text block of X/Y/Z cross-correlation, good-quality probability, QRS, QT); the
-bottom four rows are full-length X / Y / Z / VM rhythm strips with R-peak dots and
-``PVC``/``Out`` labels at removed-beat locations.
+shows behind the GUI's **Summary** button. A 7-row figure: the top 3/7 is the median
+VCG beat (VM + X/Y/Z overlaid, Qon/Qoff/Tend markers, ±0.05 mV lines, and a text
+block of X/Y/Z cross-correlation, good-quality probability, QRS, QT); the bottom four
+rows are full-length X / Y / Z / VM rhythm strips with R-peak dots and ``PVC``/``Out``
+labels at removed-beat locations.
 
 This module is **Qt-free and pyplot-free** so it can render inside batch worker
 processes (``run_batch``): :func:`render_summary_figure` only *draws* onto a
 caller-supplied matplotlib ``Figure`` (no matplotlib import needed), and
 :func:`save_summary_png` builds a bare ``Figure`` + Agg canvas (matplotlib imported
-lazily, like ``openpyxl`` in ``serialize.py``). The GUI's ``SummaryCanvas`` (G2)
-delegates its drawing here so there is a single implementation; it passes theme
-colors, the batch path passes the fixed light set.
+lazily, like ``openpyxl`` in ``serialize.py``). The GUI's ``SummaryCanvas`` delegates
+its drawing here so there is a single implementation; it passes theme colors, the
+batch path passes the fixed light set.
 """
 
 from __future__ import annotations
@@ -34,13 +34,13 @@ if TYPE_CHECKING:
     from braveheart.metrics import Quality
     from braveheart.pipeline.batch_calc import BatchOutput
 
-# Theme-invariant colors hardcoded at the MATLAB plot sites (summary_figure.m):
+# Theme-invariant colors hardcoded at the MATLAB plot sites:
 # Y / Z are default-ColorOrder rows 2 / 3; Tend + the X zero-line are red.
 _Y_COLOR = (0.8500, 0.3250, 0.0980)  # orange
 _Z_COLOR = (0.9290, 0.6940, 0.1250)  # yellow
 _TEND_COLOR = (1.0, 0.0, 0.0)  # red
 
-# Line widths (summary_figure.m): VM 2, X/Y/Z 1.2, fiducials 1.15; strips 1 / zero 0.5.
+# Line widths: VM 2, X/Y/Z 1.2, fiducials 1.15; strips 1 / zero 0.5.
 _VM_LW = 2.0
 _XYZ_LW = 1.2
 _FIDUCIAL_LW = 1.15
@@ -59,7 +59,7 @@ class SummaryColors:
     """The theme-variable colors the summary figure needs (RGB, 0..1).
 
     Everything else (Y/Z traces, Tend, the ±0.05 lines) is theme-invariant and
-    hardcoded above, matching ``summary_figure.m``.
+    hardcoded above, matching the MATLAB original.
     """
 
     fg: RGB  # axes/text/X foreground (MATLAB txtcolor / vert_lines)
@@ -191,7 +191,7 @@ def save_summary_png(
     return out
 
 
-# -- drawing (ported verbatim from gui/plots/summary.py) -----------------------
+# -- drawing -------------------------------------------------------------------
 
 
 def _draw_median(
@@ -329,7 +329,7 @@ def _label_beats(
     """Draw a `PVC`/`Out` label at each beat, keeping it inside the strip box.
 
     The label's vertical direction adapts to the beat's polarity so the Z lead's
-    downward R-peaks don't push it off the bottom edge (summary_figure.m).
+    downward R-peaks don't push it off the bottom edge.
     """
     midpoint = 0.5 * (ymin + ymax)
     for idx in indices:

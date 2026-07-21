@@ -1,20 +1,16 @@
 """NNetV2 median-beat annotation — the default re-annotation path.
 
-Port of ``original/nnet_median_annotateV2.m`` (with its helpers
-``viterbiDecode.m`` and ``extractFiducialPoints.m``). Turns a VM median beat into
-the fiducial points Q, S (= QRS onset/offset), T (peak) and Tend via the exported
-``MedianAnnoNetV2`` network:
+Turns a VM median beat into the fiducial points Q, S (= QRS onset/offset),
+T (peak) and Tend via the exported ``MedianAnnoNetV2`` network:
 
     resample→500 Hz → butter(4, 100 Hz) LPF (filtfilt) → z-score → ONNX net →
     softmax scores → Viterbi decode → fiducial extraction → T-peak search.
 
-Inference is ONNX Runtime only (no PyTorch). Validated to the MATLAB golden
-``nn_v2_example1.mat``: fiducials **exact** (Q=23, S=73, T=195, Tend=247),
-``signal_filt`` max|Δ|≈1.8e-15, ``sig_norm`` likewise, ``scores`` max|Δ|≈1.3e-6
-(the net emits float32), ``sum_se`` Δ≈1.2e-6.
+Inference is ONNX Runtime only (no PyTorch). The net emits float32, so ``scores``
+match the MATLAB reference to ~1e-6 rather than machine precision.
 
 V1 (``MedianAnnoNet``, FSST) is intentionally not ported — V2 is the only shipped
-net. The MATLAB ``debug``/``plot_scores`` path is GUI-only and lands in Stage 9.
+net.
 """
 
 from __future__ import annotations
@@ -62,7 +58,7 @@ class NNetV2Annotation:
 def viterbi_decode(probs: npt.ArrayLike) -> tuple[npt.NDArray[np.int_], bool]:
     """Clean up per-sample class probabilities with a left-to-right HMM.
 
-    Port of ``viterbiDecode.m``. ``probs`` is ``(3, T)`` softmax over states
+    ``probs`` is ``(3, T)`` softmax over states
     0=Other, 1=QRS, 2=T. Allowed transitions: 0→0, 0→1, 1→1, 1→2, 2→2, 2→0;
     forced start in state 0. Returns ``(path, was_modified)`` where ``path`` is
     the length-``T`` decoded state sequence and ``was_modified`` is True when it
@@ -102,7 +98,7 @@ def extract_fiducial_points(
 ) -> tuple[float, float, float, dict[str, bool]]:
     """Extract Qon, Qoff, Tend from a Viterbi-cleaned state path.
 
-    Port of ``extractFiducialPoints.m``. ``y`` is the int state array (0/1/2).
+    ``y`` is the int state array (0/1/2).
     Returns ``(Qon, Qoff, Tend, valid)`` with **1-based** indices (to match
     MATLAB) and a validity dict. If all three are found but not strictly ordered
     ``Qon < Qoff < Tend``, all are reset to NaN.
@@ -175,7 +171,7 @@ def _net_scores(
 def nnet_median_annotate_v2(vm: npt.ArrayLike, hz: float) -> NNetV2Annotation:
     """Annotate a VM median beat with the NNetV2 network.
 
-    Port of ``nnet_median_annotateV2.m``. ``vm`` is a 1-D VM median beat sampled
+    ``vm`` is a 1-D VM median beat sampled
     at ``hz``. Returns an :class:`NNetV2Annotation` with 1-based fiducials in the
     *original* sampling rate. Non-500 Hz input is resampled to 500 Hz for the net
     and the fiducials are mapped back via ``resamp_loc``.

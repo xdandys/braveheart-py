@@ -1,14 +1,12 @@
 """``AppState`` — the GUI view-model.
 
-The MATLAB GUI stashes everything in one ``handles`` struct that every callback
-rewrites. The port replaces that with an explicit view-model (this module) that
-the :class:`~braveheart.gui.controller.Controller` owns and mutates, plus Qt
-signals panels subscribe to. ``AppState`` holds *only data* — no widgets, no Qt
-types, no computation — so the whole app is testable headlessly by driving the
-controller and asserting on the state.
+An explicit view-model that the :class:`~braveheart.gui.controller.Controller` owns
+and mutates, plus Qt signals panels subscribe to. ``AppState`` holds *only data* —
+no widgets, no Qt types, no computation — so the whole app is testable headlessly by
+driving the controller and asserting on the state.
 
 Everything is ``None`` until a file is loaded / calculated, except the always-present
-view settings (``theme``). Field types are the already-ported library value classes.
+view settings (``theme``). Field types are the library value classes.
 """
 
 from __future__ import annotations
@@ -43,8 +41,7 @@ if TYPE_CHECKING:
 class Demographics:
     """Patient covariates used for normal-range comparison.
 
-    Mirrors the ``handles`` demographic fields; ``male``/``white`` are 0/1 flags as
-    the library's normal-range functions expect.
+    ``male``/``white`` are 0/1 flags as the library's normal-range functions expect.
     """
 
     age: float | None = None
@@ -68,20 +65,19 @@ class AppState:
     qrs: npt.NDArray[np.intp] | None = None  # 0-based R-peak sample indices
     #: Per-lead pacing flags from CWT spike detection. ``None`` when detection
     #: did not run (CWT off / Safe Mode); an all-zero dict when it ran but found
-    #: nothing paced. Feeds the Section-1 pacing indicator (B2).
+    #: nothing paced. Feeds the Section-1 pacing indicator.
     lead_ispaced: dict[str, int] | None = None
     #: Loader key of the last load, so ``reload()`` can reprocess headlessly.
     ecg_format: str | None = None
     #: Age/sex/race read from the loaded file (``io.load_demographics``); ``None``
-    #: before any load. Auto-fills the Utilities-page demographics widgets (C2). The
-    #: numeric ``demographics`` covariates below are a separate widgets→flags pull (D3).
+    #: before any load. Auto-fills the Utilities-page demographics widgets. The numeric
+    #: ``demographics`` covariates below are a separate widgets→flags pull.
     file_demographics: EcgDemographics | None = None
-    #: First-pass heart rate (``batchout.hr_orig``) computed at Load. Stored for
-    #: later phases only; MATLAB's ``hr_txt`` is a hidden ``.fig`` control the live
-    #: app never renders, so there is no visible HR readout (B3).
+    #: First-pass heart rate (``batchout.hr_orig``) computed at Load. Stored for later
+    #: use; the live app has no visible HR readout.
     hr: float | None = None
     #: Number of initial beats (``batchout.NQRS_orig``) and the ``[hf, lf]`` noise
-    #: pair (``batchout.noise``), stashed at Calculate so F3's median-mode shift can
+    #: pair (``batchout.noise``), stashed at Calculate so the median-mode shift can
     #: reconstruct ``Quality.from_beats`` without re-running ``batch_calc``.
     nqrs_orig: int | None = None
     noise: npt.NDArray[np.float64] | None = None
@@ -95,12 +91,12 @@ class AppState:
     medianbeat: Beats | None = None
     median_vcg: VCG | None = None
     #: The 12-lead median beat (``batchout.median_12L``). Kept alongside
-    #: ``median_vcg`` because ``module_output`` needs it, and F3's median-mode
-    #: shift recomputes the metric modules directly (no ``batch_calc``).
+    #: ``median_vcg`` because ``module_output`` needs it, and the median-mode shift
+    #: recomputes the metric modules directly (no ``batch_calc``).
     median_12l: ECG12 | None = None
     #: Constituent-beat stacks (N beats × M samples per lead) that the median was
-    #: averaged from; drawn dotted behind each median and used for its y-scale
-    #: (display_medianbeats.m). ``None`` until Calculate.
+    #: averaged from; drawn dotted behind each median and used for its y-scale.
+    #: ``None`` until Calculate.
     beatsig_vcg: VCG | None = None
     geh: VCGCalc | None = None
     lead_morph: LeadMorphology | None = None
@@ -112,29 +108,29 @@ class AppState:
     #: retained so Export can rebuild a CLI-identical ``AnnoResult`` row (via
     #: ``AnnoResult.from_result(batchout=...)``) and reach the raw signals
     #: (``vcg_raw``/``ecg_raw_postinterp``/``pacer_spikes``/``beatsig_12L``) the
-    #: ``_data.mat`` bundle needs, without recomputing (H2).
+    #: ``_data.mat`` bundle needs, without recomputing.
     batchout: BatchOutput | None = None
     #: Per-patient normal ranges for the 10 comparable GEH metrics, built at Calculate
-    #: from ``demographics`` + ``hr``. Reused by the normal-ranges figure (G3).
+    #: from ``demographics`` + ``hr``. Reused by the normal-ranges figure.
     normal_vals: NormalVals | None = None
     #: The same 10 metrics classified against ``normal_vals``: 0 in range, +1 above the
-    #: ULN, -1 below the LLN. Drives the VCG-Calculations page's ↑/↓ arrows (D3).
+    #: ULN, -1 below the LLN. Drives the VCG-Calculations page's ↑/↓ arrows.
     abnormal_vals: AbnormalVals | None = None
 
     # -- parameters ------------------------------------------------------------
     aps: Annoparams | None = None
     qps: Qualparams | None = None
     module_flags: ModuleFlags | None = None
-    #: The numeric covariates pulled off the Utilities widgets at Calculate (D3, =
-    #: ``pull_gui_demographics.m``) and fed to ``normal_vals``. Distinct from
-    #: ``file_demographics``, which is the raw strings the *file* carried.
+    #: The numeric covariates pulled off the Utilities widgets at Calculate and fed to
+    #: ``normal_vals``. Distinct from ``file_demographics``, which is the raw strings
+    #: the *file* carried.
     demographics: Demographics = field(default_factory=Demographics)
 
     # -- interaction -----------------------------------------------------------
     selection: int | None = None  # selected beat index
     note: str = ""
     #: Safe Mode (Utilities page): filter + visualize only, skip the full
-    #: computation. Persists across loads; consumed at load/reload time (B2).
+    #: computation. Persists across loads; consumed at load/reload time.
     safe_mode: bool = False
 
     @property

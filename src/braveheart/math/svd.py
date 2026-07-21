@@ -1,7 +1,6 @@
 """SVD with sign canonicalization (MATLAB parity for cross-platform comparison).
 
-Replicates the ``svd`` calls in ``original/plane_svd.m`` and
-``original/svd_twave.m``. MATLAB's ``[U,S,V] = svd(A)`` and ``numpy.linalg.svd``
+MATLAB's ``[U,S,V] = svd(A)`` and ``numpy.linalg.svd``
 both compute a valid ``A = U diag(s) V.T``, but the sign of each matched
 singular-vector pair ``(U[:,k], V[:,k])`` is mathematically arbitrary and LAPACK
 may pick opposite signs on different platforms (numpy also returns ``Vh = V.T``).
@@ -13,7 +12,7 @@ the paired ``U[:,k]`` so the reconstruction is preserved. Applying the identical
 rule to both MATLAB's and numpy's output makes them agree column-for-column.
 
 This is a *comparison/reproducibility* device, distinct from the anterior/
-handedness convention ``plane_svd.m`` later imposes on V columns 1 and 3.
+handedness convention later imposed on V columns 1 and 3.
 """
 
 from __future__ import annotations

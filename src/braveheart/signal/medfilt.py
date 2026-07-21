@@ -1,6 +1,6 @@
 """MATLAB ``medfilt1`` — median filter, bit-exact for odd and even windows.
 
-Ports the ``medfilt1`` usage in ``original/qrs_width_est.m``. MATLAB uses
+MATLAB uses
 ``y[k] = median(x[k-floor(n/2) : k-floor(n/2)+n])`` with **zero-padding** at the
 edges. For odd ``n`` this is identical to ``scipy.signal.medfilt``; for even
 ``n`` the window is offset by ``n/2`` and the median averages the two central

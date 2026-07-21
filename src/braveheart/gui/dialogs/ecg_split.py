@@ -1,4 +1,4 @@
-"""ECG-Splitter flow (H5) — ``launch_ecgsplit_button_Callback`` (``braveheart_gui.m``).
+"""ECG-Splitter flow.
 
 Prompts for a single cut sample and splits the loaded ECG into two unformatted
 ``.txt`` halves next to the source (``<stem>_split_1.txt`` / ``_split_2.txt``). An

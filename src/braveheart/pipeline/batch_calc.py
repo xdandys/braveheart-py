@@ -1,4 +1,4 @@
-"""End-to-end compute orchestrator (``original/batch_calc.m``, Stage 8a).
+"""End-to-end compute orchestrator.
 
 :func:`batch_calc` takes a raw 12-lead :class:`~braveheart.core.ecg12.ECG12` and
 runs the full headless pipeline — noise test, raw VCG, R-peak detection, optional
@@ -9,13 +9,12 @@ re-annotation, beat/HR statistics, and quality scoring — returning a
 
 This is pure orchestration of already-ported, golden-tested units; it computes no
 metrics itself. The three metric modules (GEH / lead- / VCG-morphology) are built
-downstream by :func:`~braveheart.metrics.module_output` (Stage 8b ``AnnoResult``).
+downstream by :func:`~braveheart.metrics.module_output`.
 
-The ``save_figures`` plotting half of ``batch_calc.m`` (lines 345-507) and the GUI
-median-override arguments (``ovrmedianbeat``/``ovrmedianvcg``/``ovrmedian12L``/
-``ovrvcgbeatsig``/``other``) are intentionally not ported — they belong to the
-Stage 9 GUI. Only the de-novo compute path (and the ``ovrbeats`` manual-annotation
-override) is reproduced here.
+The figure-plotting half of the MATLAB original and the GUI median-override
+arguments (``ovrmedianbeat``/``ovrmedianvcg``/``ovrmedian12L``/``ovrvcgbeatsig``/
+``other``) are intentionally not ported — they belong to the GUI. Only the de-novo
+compute path (and the ``ovrbeats`` manual-annotation override) is reproduced here.
 """
 
 from __future__ import annotations
@@ -41,10 +40,10 @@ _NAN = float("nan")
 class BatchOutput:
     """Result bundle from :func:`batch_calc` (MATLAB ``batchout`` struct).
 
-    Field names mirror ``batch_calc.m``. ``pacer_spikes``/``lead_ispaced`` are
-    ``None`` when pacing-spike detection is disabled (the default), or the CWT
-    per-lead structures when enabled; ``lead_ispaced`` may also be an all-``-1``
-    sentinel dict flagged by the legacy width filter.
+    ``pacer_spikes``/``lead_ispaced`` are ``None`` when pacing-spike detection is
+    disabled (the default), or the CWT per-lead structures when enabled;
+    ``lead_ispaced`` may also be an all-``-1`` sentinel dict flagged by the legacy
+    width filter.
     """
 
     ecg_raw: ECG12
@@ -69,7 +68,7 @@ class BatchOutput:
 
 
 # All-`-1` sentinel: the legacy width filter detected pacing (distinct from the
-# CWT boolean flags). AnnoResult (Stage 8b) interprets it as width-filter pacing.
+# CWT boolean flags). AnnoResult interprets it as width-filter pacing.
 _LEAD_ISPACED_WIDTH = {
     "I": -1, "II": -1, "III": -1, "avR": -1, "avL": -1, "avF": -1,
     "V1": -1, "V2": -1, "V3": -1, "V4": -1, "V5": -1, "V6": -1,
@@ -83,7 +82,7 @@ def batch_calc(
     *,
     ovrbeats: Beats | None = None,
 ) -> BatchOutput:
-    """Filter, annotate, and build median beats for a raw ECG (``batch_calc.m``).
+    """Filter, annotate, and build median beats for a raw ECG.
 
     ``ecg_raw`` is an unfiltered 12-lead ECG; ``aps``/``qps`` the annotation and
     quality parameters. ``ovrbeats`` supplies a manual annotation (GUI/``.anno``
@@ -118,9 +117,8 @@ def batch_calc(
     lead_ispaced: dict[str, int] | None = None
 
     if aps.cwt_spike_removal == 1:
-        # MATLAB-parity: CWT pacing-spike removal. Untested by the default/clean
-        # example corpus (cwt_spike_removal defaults to 0). Do not change without
-        # a paced golden.
+        # MATLAB-parity: CWT pacing-spike removal. Not covered by a golden
+        # (cwt_spike_removal defaults to 0). Do not change without a paced golden.
         spikeless, spikes, ispaced = find_and_interpolate_pacing_spikes_12L(
             cast("dict[str, npt.ArrayLike]", ecg_raw.leads),
             hz, aps.pacer_zcut, aps.pacer_zpk, aps.pacer_maxscale,
@@ -136,7 +134,7 @@ def batch_calc(
             if aps.interpolate == 0:
                 # MATLAB-parity: keep qrs2 (detected on the interpolated signal)
                 # but restore the *non-interpolated* signals; do NOT re-detect
-                # (would re-catch the pacing spikes). Untested here.
+                # (would re-catch the pacing spikes).
                 ecg_raw_postinterp = ecg_raw
                 filtered_ecg = ecg_raw_postinterp.filter(_NAN, aps)[0]
                 filtered_vcg = VCG.from_ecg(filtered_ecg, aps)
@@ -170,7 +168,6 @@ def batch_calc(
     # 7. Beat annotation.
     if ovrbeats is not None:
         # Manual annotation supplied (GUI/.anno) -- skip auto detection/removal.
-        # Wired for Stage 9; not exercised by the Stage 8a corpus.
         beats_final = ovrbeats
     else:
         # Legacy width-based pacing-spike removal (default spike_removal == 1).
@@ -178,8 +175,7 @@ def batch_calc(
             vcg3, _ = vcg2.remove_pacer_spikes(qrs2, aps)
             qrs2 = vcg3.peaks(aps)
             # MATLAB-parity: if the R peaks changed, the width filter found pacing
-            # -> flag with the all-`-1` sentinel. Untested (examples are unpaced,
-            # so the peaks do not change).
+            # -> flag with the all-`-1` sentinel.
             if not np.array_equal(vcg2.peaks(aps), vcg3.peaks(aps)):
                 lead_ispaced = dict(_LEAD_ISPACED_WIDTH)
 
@@ -233,7 +229,7 @@ def batch_calc(
     median_12l, beatsig_12l = filtered_ecg.medianbeat(startb, endb)
     beat_stats = BeatStats.from_beats(beats_final, 1000.0 / hz)
 
-    filtered_vcg = vcg2  # final overwrite (batch_calc.m:302)
+    filtered_vcg = vcg2  # final overwrite
 
     # 12. Quality scoring.
     quality = Quality.from_beats(

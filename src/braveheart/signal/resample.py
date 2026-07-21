@@ -1,8 +1,7 @@
 """MATLAB ``resample(x, p, q)`` (MATLAB parity).
 
-Replicates the anti-alias resampling in ``original/nnet_median_annotateV2.m:44``
-(``signal = resample(signal, 500, freq);``) — resampling the VM median beat to
-500 Hz before the neural annotator.
+Replicates the anti-alias resampling that brings the VM median beat to 500 Hz
+before the neural annotator (``signal = resample(signal, 500, freq)``).
 
 MATLAB ``resample(x, p, q)`` designs a polyphase anti-alias FIR (defaults N=10,
 beta=5) via ``firls`` least-squares. scipy's ``resample_poly`` uses a windowed-

@@ -1,24 +1,23 @@
-"""The Animated VCG window (Section 6.1's **Animate** button, ``plot_animated_VCG.m``).
+"""The Animated VCG window — the **Animate** button's standalone window.
 
-A standalone window (MATLAB opens a separate figure) that walks a red dot around the
-median VCG loop, sample 1→N. It is a hybrid: the 3D loop on the **left** is GL
-(:class:`AnimatedVcgView`, a :class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView`
-subclass) — three translucent projection walls, the loop's gray shadow on each wall,
-moving shadow dots and dashed drop-lines; the six 2D side panels on the **right** are
-matplotlib (:class:`AnimatedProjections`) — the XY/XZ/YZ projections + the X/Y/Z traces,
-each with its own moving dot. A :class:`QTimer` drives both in lock-step.
+Walks a red dot around the median VCG loop, sample 1→N. It is a hybrid: the 3D loop on
+the **left** is GL (:class:`AnimatedVcgView`, a
+:class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView` subclass) — three translucent
+projection walls, the loop's gray shadow on each wall, moving shadow dots and drop-
+lines; the six 2D side panels on the **right** are matplotlib
+(:class:`AnimatedProjections`) — the XY/XZ/YZ projections + the X/Y/Z traces, each with
+its own moving dot. A :class:`QTimer` drives both in lock-step.
 
 All geometry lives in the Qt-free ``vcg_scene`` (``build_animation_scene`` /
 ``animation_frame``) so it is headlessly testable — GL cannot initialize under the
-``offscreen`` platform the suite runs on (E1). The widgets only render + step frames.
+``offscreen`` platform the suite runs on. The widgets only render + step frames.
 
-**Deviations (PORTING-GUI.md §4).** Save writes an **MP4/H.264** by default (universally
-playable) rather than MATLAB's Motion-JPEG AVI (``.avi`` is still accepted); the drop-
-lines are solid, not dashed (GL has no native dash, and per-frame re-dashing is not
-worth it); the 3D loop keeps the E1/E2 loop's orientation (no ``YDir``/``ZDir`` reverse)
-so it matches the main VCG page the user already knows. The window carries the H4b
-orientation inset (the little face avatar), always on. Displayed data still matches the
-library exactly.
+**Deviations.** Save writes an **MP4/H.264** by default (universally playable) rather
+than a Motion-JPEG AVI (``.avi`` is still accepted); the drop-lines are solid, not
+dashed (GL has no native dash, and per-frame re-dashing is not worth it); the 3D loop
+keeps the loop's orientation (no ``YDir``/``ZDir`` reverse) so it matches the main VCG
+page the user already knows. The window carries the orientation inset (the little face
+avatar), always on. Displayed data still matches the library exactly.
 """
 
 from __future__ import annotations
@@ -68,27 +67,27 @@ if TYPE_CHECKING:
     from braveheart.gui.plots.vcg_scene import AnimationScene, LoopScene
     from braveheart.gui.theme import RGB
 
-#: Moving-marker pixel sizes (MATLAB ``scatter3`` areas 100 / 50). The loop dot is
-#: bigger than its three wall shadows so the eye tracks it.
+#: Moving-marker pixel sizes. The loop dot is bigger than its three wall shadows so the
+#: eye tracks it.
 _MAIN_DOT_SIZE = 14.0
 _SHADOW_DOT_SIZE = 10.0
-#: 2D side-panel marker sizes and line widths (``plot_animated_VCG.m`` subplot block).
+#: 2D side-panel marker sizes and line widths.
 _PROJ_DOT_SIZE = 7.0
 _PROJ_LOOP_LW = 1.0
 _PROJ_MARKER_SIZE = 2.0
 _TRACE_LW = 2.0
-_TRACE_YPAD = 0.1  # MATLAB's ±0.1 mV shared trace headroom
-#: Playback tick (ms). MATLAB paces off ``drawnow`` throughput; ~50 fps reads smoothly.
+_TRACE_YPAD = 0.1  # ±0.1 mV shared trace headroom
+#: Playback tick (ms). ~50 fps reads smoothly.
 _FRAME_INTERVAL_MS = 20
-#: Saved-video frame rate (MATLAB ``VideoWriter`` default).
+#: Saved-video frame rate.
 _SAVE_FPS = 30
-#: The whole window, ~MATLAB's ``center_gui_figure(1500, 800)``.
+#: The whole window.
 _WINDOW_W = 1500
 _WINDOW_H = 800
 
 
 def _tint(color: RGB) -> tuple[float, float, float]:
-    """A panel background = ``wall*0.3 + white*0.7`` (``ax.Color = patch*a + ...``)."""
+    """A panel background = ``wall*0.3 + white*0.7``."""
     return tuple(0.3 * c + 0.7 for c in color)  # type: ignore[return-value]
 
 
@@ -98,7 +97,7 @@ def _tint(color: RGB) -> tuple[float, float, float]:
 
 
 class AnimatedVcgView(VcgLoopView):
-    """The animated 3D VCG loop: the E1 renderer + projection walls + a moving dot.
+    """The animated 3D VCG loop: the loop renderer + projection walls + a moving dot.
 
     Reuses :class:`VcgLoopView` wholesale (camera, axes box, chart menu, GL fallback);
     only the scene differs (``_build_scene`` → ``build_animation_scene``) and a few
@@ -144,7 +143,7 @@ class AnimatedVcgView(VcgLoopView):
         return self._anim.loop if self._anim is not None else None
 
     def reset_view(self) -> None:
-        """Frame the loop at the animation's isometric pose (``view(-37.5, 30)``)."""
+        """Frame the loop at the animation's isometric pose."""
         if self._gl is not None:
             self._gl.setCameraParams(center=self._center(), distance=self._distance())
         self.apply_view(ANIMATION_VIEW)
@@ -168,7 +167,7 @@ class AnimatedVcgView(VcgLoopView):
         from pyqtgraph.opengl import GLScatterPlotItem
 
         # Depth test off (like a Marker's face dot): the moving dot must always show
-        # over the loop and walls, mirroring MATLAB's `uistack(p3d, 'top')`.
+        # over the loop and walls.
         item = GLScatterPlotItem(
             pos=np.zeros((1, 3), dtype=np.float32),
             color=(*ANIM_DOT_COLOR, 1.0),
@@ -489,8 +488,7 @@ class AnimatedVcgWindow(QWidget):
         self.resize(_WINDOW_W, _WINDOW_H)
 
         self.gl_view = AnimatedVcgView(controller, square_axes=square_axes)
-        # The orientation avatar (H4b) is always on here — MATLAB draws it inline in the
-        # animation figure (a no-op on the GL-fallback path).
+        # The orientation avatar is always on here (a no-op on the GL-fallback path).
         self.gl_view.set_show_body(True)
         self.projections = AnimatedProjections(controller, square_axes=square_axes)
 
@@ -537,7 +535,7 @@ class AnimatedVcgWindow(QWidget):
         return self.gl_view.sample_count
 
     def play(self) -> None:
-        """Reset to sample 1 and replay once (= MATLAB ``play_callback``)."""
+        """Reset to sample 1 and replay once."""
         n = self._sample_count()
         if n == 0:
             return
@@ -562,7 +560,7 @@ class AnimatedVcgWindow(QWidget):
     # -- video export -----------------------------------------------------------------
 
     def save_video(self) -> None:
-        """Capture every frame and encode a video (= MATLAB ``save_movie_callback``)."""
+        """Capture every frame and encode a video."""
         if not gl_available() or self._sample_count() == 0:
             return
         filename = self.controller.state.filename

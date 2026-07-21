@@ -1,4 +1,4 @@
-"""Unformatted text loader (``original/load_unformatted.m``).
+"""Unformatted text loader.
 
 Whitespace-delimited columns, one column per lead in canonical order
 (I, II, III, aVR, aVF, aVL, V1–V6). The **first sample of every column is the
@@ -19,7 +19,7 @@ FORMAT_ID = "unformatted"
 EXTENSIONS = (".txt",)
 DEFAULT_HZ = 500
 
-# Column order in the file == ECG12 canonical order (load_unformatted.m:35-38).
+# Column order in the file == ECG12 canonical order.
 _N_LEADS = 12
 
 
@@ -32,13 +32,13 @@ def load_unformatted(filename: str | Path) -> ECG12:
         )
     data = data[:, :_N_LEADS]
 
-    # First sample of each lead is the sampling frequency (load_unformatted.m:42-48).
+    # First sample of each lead is the sampling frequency.
     freq_row = data[0, :]
     if freq_row.min() != freq_row.max():
         raise ValueError("load_unformatted: frequency error")
     freq = float(freq_row[0])
 
-    leads = data[1:, :]  # strip the frequency row (load_unformatted.m:51-64)
+    leads = data[1:, :]  # strip the frequency row
     return ECG12.from_all(
         freq,
         "mV",

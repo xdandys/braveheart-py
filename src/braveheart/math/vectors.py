@@ -1,6 +1,5 @@
 """VCG vector/integration leaf utilities (MATLAB parity).
 
-Ports the area/peak/integration leaf functions from ``original/``:
 ``max_vector``, ``mean_vector``, ``mean_vector_leadmorph``, ``saiqrst``,
 ``vm_integral``, ``min_max_locs`` and ``shift_xyz``.
 
@@ -47,7 +46,7 @@ def max_vector(
     sample_time: float,
     qend: int,
 ) -> tuple[float, float, float, float, float, float]:
-    """QRS-peak and T-peak vector tips (``original/max_vector.m``).
+    """QRS-peak and T-peak vector tips.
 
     Returns ``(XQ_max, YQ_max, ZQ_max, XT_max, YT_max, ZT_max)`` — the loop points
     farthest from ``(xorig, yorig, zorig)`` within the QRS window ``1:qend`` and
@@ -78,7 +77,7 @@ def mean_vector(
     qend: int,
     baseline_flag: str,
 ) -> tuple[float, float, float, float, float, float]:
-    """Mean/area vector per axis over QRS and T (``original/mean_vector.m``).
+    """Mean/area vector per axis over QRS and T.
 
     Returns ``(XQ_mean, XT_mean, YQ_mean, YT_mean, ZQ_mean, ZT_mean)``.
     """
@@ -93,7 +92,7 @@ def mean_vector(
 def mean_vector_leadmorph(
     x: npt.ArrayLike, sample_time: float, fidpts: npt.ArrayLike, baseline_flag: str
 ) -> tuple[float, float]:
-    """Single-lead QRS/T areas (``original/mean_vector_leadmorph.m``).
+    """Single-lead QRS/T areas.
 
     ``fidpts`` are 1-based ``[Q, QRS, S, T, ...]``; uses ``q=fidpts[0]``,
     ``s=fidpts[2]``, ``t=fidpts[3]``. Returns ``(QRS_area, T_area)``.
@@ -114,7 +113,7 @@ def saiqrst(
     sample_time: float,
     baseline_flag: str,
 ) -> tuple[float, float, float, float]:
-    """Sum Absolute Integral QRST over the whole beat (``original/saiqrst.m``).
+    """Sum Absolute Integral QRST over the whole beat.
 
     Returns ``(sai_x, sai_y, sai_z, sai_vm)``.
     """
@@ -128,7 +127,7 @@ def saiqrst(
 def vm_integral(
     vm: npt.ArrayLike, qend: int, sample_time: float, baseline_flag: str
 ) -> tuple[float, float, float]:
-    """Area under the VM lead, total/QRS/T (``original/vm_integral.m``).
+    """Area under the VM lead, total/QRS/T.
 
     Returns ``(VM_area, VMQ_area, VMT_area)``. QRS/T windows overlap at ``qend``.
     """
@@ -153,7 +152,7 @@ class Extreme(NamedTuple):
 def min_max_locs(
     s: npt.ArrayLike, start: int, stop: int, b: int, hz: float
 ) -> tuple[Extreme, Extreme, float]:
-    """Max/min of a speed signal in window ``S(start+B : stop)`` (``min_max_locs.m``).
+    """Max/min of a speed signal in window ``S(start+B : stop)``.
 
     ``start``/``stop``/``b`` are 1-based samples/counts. Returns ``(Max, Min,
     median_val)`` with locations as absolute 1-based indices and times in ms. The
@@ -220,7 +219,7 @@ class ShiftXYZ(NamedTuple):
 def shift_xyz(
     x: npt.ArrayLike, y: npt.ArrayLike, z: npt.ArrayLike, origin_flag: str
 ) -> ShiftXYZ:
-    """Translate a VCG loop so a chosen midpoint sits at the origin (``shift_xyz.m``).
+    """Translate a VCG loop so a chosen midpoint sits at the origin.
 
     ``origin_flag``: ``'Avg'`` (midpoint of first/last sample), ``'Tend'`` (last
     sample), or ``'zero_origin'`` ((0,0,0)).

@@ -1,9 +1,9 @@
-"""Core value classes: ``Annoparams``, ``ECG12``, ``VCG``, ``Beats`` (Stage 5).
+"""Core value classes: ``Annoparams``, ``ECG12``, ``VCG``, ``Beats``.
 
-The OOP spine that wires the Stage 2-4 pure functions into the object graph the
-batch pipeline (Stage 8) and GUI (Stage 9) drive. All classes use value
-semantics: transforming methods return new instances. Fiducial indices are stored
-0-based (matching the ``annotate`` layer); the MATLAB goldens are 1-based.
+The OOP spine that wires the pure functions into the object graph the batch
+pipeline and GUI drive. All classes use value semantics: transforming methods
+return new instances. Fiducial indices are stored 0-based (matching the
+``annotate`` layer); the MATLAB goldens are 1-based.
 """
 
 from __future__ import annotations

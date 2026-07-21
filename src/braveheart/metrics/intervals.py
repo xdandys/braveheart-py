@@ -1,9 +1,8 @@
 """Rate-corrected and derived ECG intervals (JT, QTc Bazett, QTc Fridericia).
 
-MATLAB computes these three inline in the GUI (``update_gui_values.m:126-135``) rather
-than in a metrics module, so no ``VCGCalc`` field carries them. They are clinical
-formulas, not presentation logic, so the port extracts them here (``PORTING-GUI.md`` §3
-compute-escape) and the GUI merely calls this.
+MATLAB computes these three inline in the GUI rather than in a metrics module, so
+no ``VCGCalc`` field carries them. They are clinical formulas, not presentation
+logic, so they are extracted here and the GUI merely calls this.
 
 Do not confuse the ``jt`` here with :class:`~braveheart.metrics.beat_stats.BeatStats`'
 ``jt_median``/``jt_min``/… (per-beat JT across the rhythm strip) or ``VCGCalc``'s
@@ -27,7 +26,7 @@ class DerivedIntervals:
 
 
 def derived_intervals(qt_int: float, qrs_int: float, hr: float) -> DerivedIntervals:
-    """Derive JT and the two rate-corrected QTs (``update_gui_values.m:126-135``).
+    """Derive JT and the two rate-corrected QTs.
 
     With RR (in seconds) taken as ``60 / hr``:
 

@@ -1,4 +1,4 @@
-"""``SpeedGraph`` — the Section-6.5 VCG-Speed canvas (= ``speed_graph_gui.m``).
+"""``SpeedGraph`` — the VCG-Speed canvas.
 
 One dual-axis figure: **VM voltage on the left** (blue), **loop speed on the right**
 (red). Over them: dashed Qon/QRS-end/T-end verticals (black / blue / red), the fastest
@@ -7,9 +7,9 @@ filled midpoint, an optional dV/dt acceleration overlay (dark-green trace + oran
 positive / purple negative segment markers), and gray blanking bands. Ticks every 50 ms
 with Qon at 0 ms.
 
-All numbers come from :meth:`Controller.speed_trace` (the ``metrics/speed.py`` escape);
-the canvas only reads ``state.median_vcg``/``state.medianbeat`` for the axis geometry,
-never computing. Blank in the theme background until Calculate has run.
+All numbers come from :meth:`Controller.speed_trace`; the canvas only reads
+``state.median_vcg``/``state.medianbeat`` for the axis geometry, never computing. Blank
+in the theme background until Calculate has run.
 """
 
 from __future__ import annotations
@@ -32,19 +32,19 @@ if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
     from braveheart.math import Extreme
 
-# Line widths / marker sizes (speed_graph_gui.m): traces 2, fiducials 1, segments 2;
-# hollow diamonds 70, filled midpoints 90 (scatter areas).
+# Line widths / marker sizes: traces 2, fiducials 1, segments 2; hollow diamonds 70,
+# filled midpoints 90 (scatter areas).
 _TRACE_LW = 2.0
 _FIDUCIAL_LW = 1.0
 _SEG_LW = 2.0
 _DIAMOND_SIZE = 70
 _MID_SIZE = 90
-#: Theme-invariant feature colors (speed_graph_gui.m:133-188). QRS segment + Qon
-#: vertical follow the theme foreground (MATLAB black, dark-mode-invisible); rest fixed.
+#: Theme-invariant feature colors. QRS segment + Qon vertical follow the theme
+#: foreground (black in the original, invisible in dark mode); the rest are fixed.
 _T_GREEN = (0.0, 0.7, 0.0)
 _ACCEL_TRACE = (0.0, 0.3, 0.0)
-_ACCEL_POS = (0.9290, 0.6940, 0.1250)  # MATLAB default orange
-_ACCEL_NEG = (0.4940, 0.1840, 0.5560)  # MATLAB default purple
+_ACCEL_POS = (0.9290, 0.6940, 0.1250)  # orange
+_ACCEL_NEG = (0.4940, 0.1840, 0.5560)  # purple
 _BLANK_GRAY = (0.6, 0.6, 0.6)
 _BLANK_ALPHA = 0.3
 #: Font sizes — larger in the pop-out (more room) than the compact embedded canvas.
@@ -80,15 +80,15 @@ class SpeedGraph(MplCanvas):
         self._blank_t = 20.0
         self._accel = False
         self._legend = False
-        # In the popped-out window the legend renders beside the chart (MATLAB's
-        # `bestoutside`); the embedded canvas keeps it in-axes upper-right.
+        # In the popped-out window the legend renders beside the chart; the embedded
+        # canvas keeps it in-axes upper-right.
         self._popout = False
         super().__init__(controller)
         self.setMinimumHeight(2 * 96)
 
     def _make_twin(self) -> SpeedGraph:
         """Pop out a copy carrying the current blanking + dV/dt / Legend toggles, with
-        the legend moved beside the chart (= MATLAB pop-out's ``'bestoutside'``)."""
+        the legend moved beside the chart."""
         twin = SpeedGraph(self.controller)
         twin._popout = True
         twin.set_options(
@@ -281,9 +281,9 @@ class SpeedGraph(MplCanvas):
                 ax, trace.accel_neg_max, tx, vm, _ACCEL_NEG, fg
             )
 
-        # Right-axis label gains "& Acceleration (mV/ms^2)" when the dV/dt overlay is on
-        # (= speed_graph_gui.m:170); shrink it a step so the longer text still fits the
-        # axis height, especially on the short embedded canvas.
+        # Right-axis label gains "& Acceleration (mV/ms^2)" when the dV/dt overlay is
+        # on; shrink it a step so the longer text still fits the axis height, especially
+        # on the short embedded canvas.
         r_label = "Speed (mV/ms)"
         r_fs = axis_fs
         if self._accel:
@@ -298,12 +298,10 @@ class SpeedGraph(MplCanvas):
         self._set_ticks(ax, tx, st, n)
 
         if self._legend:
-            # Explicit MATLAB order (speed_graph_gui.m:206-233): s1 s2 [s_accel]
-            # sqon sqoff stoff [s_fill] s4 s4_m s5 s5_m [s6 s6_m s7 s7_m].
             # Each fastest segment contributes BOTH its hollow diamond ("Segment") and
-            # its filled midpoint ("Point (Mean)"). MATLAB mislabels the green T markers
-            # "Fastest QRS ..." (a copy-paste bug at lines 143-145); we use the correct
-            # "T" wording — a §4 cosmetic-bug fix.
+            # its filled midpoint ("Point (Mean)"). The original mislabels the green T
+            # markers "Fastest QRS ..." (a copy-paste bug); we use the correct "T"
+            # wording.
             entries: list[tuple[Artist | None, str]] = [
                 (vm_line, "VCG VM"),
                 (speed_line, "VCG Speed"),

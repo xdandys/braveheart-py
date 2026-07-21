@@ -1,15 +1,14 @@
-"""Writing a chart out as a 600-DPI PNG (= ``save_fig_from_button.m``).
+"""Writing a chart out as a 600-DPI PNG.
 
-The backend-neutral sink behind the chart-interaction contract (``PORTING-GUI.md`` §3),
-which replaces every explicit Save button in the MATLAB GUI with a right-click menu
-item.
+The backend-neutral sink behind the chart-interaction contract, which replaces every
+explicit Save button in the MATLAB GUI with a right-click menu item.
 
-Two backends feed it. The GL views (E1) grab their on-screen framebuffer 1:1 and hand
-the resulting :class:`QImage` to :func:`save_qimage_png`. The matplotlib canvases (E3)
-re-render their :class:`~matplotlib.figure.Figure` off-screen at 600 DPI — genuinely
-more pixels, not just DPI metadata — via :func:`render_figure_qimage` /
-:func:`save_figure_png`. Both are WYSIWYG in the active theme (the MATLAB light→white
-print swap is not reproduced, matching the GL half).
+Two backends feed it. The GL views grab their on-screen framebuffer 1:1 and hand the
+resulting :class:`QImage` to :func:`save_qimage_png`. The matplotlib canvases re-render
+their :class:`~matplotlib.figure.Figure` off-screen at 600 DPI — genuinely more pixels,
+not just DPI metadata — via :func:`render_figure_qimage` / :func:`save_figure_png`. Both
+are WYSIWYG in the active theme (the MATLAB light→white print swap is not reproduced,
+matching the GL half).
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ from PySide6.QtGui import QImage
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
-#: MATLAB exports its figures at 600 DPI; the contract keeps that.
+#: Figures are exported at 600 DPI.
 SAVE_DPI = 600
 #: 600 dots per inch, in the dots-per-metre PNG metadata actually stores.
 _DOTS_PER_METRE = round(SAVE_DPI / 0.0254)

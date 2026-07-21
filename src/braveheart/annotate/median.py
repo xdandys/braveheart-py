@@ -1,22 +1,17 @@
 """Median-beat selection: beat alignment, window location, and correlation fit.
 
-Port of ``original/com_or_rpeak.m``, ``original/medianloc.m`` and
-``original/median_fit.m`` — the thin selection wrappers that turn an annotated
-multi-beat fiducial stack into the aligned window used to build (and score) the
-median beat. Build on the already-ported :func:`~braveheart.math.center_of_mass`,
+The thin selection wrappers that turn an annotated multi-beat fiducial stack into
+the aligned window used to build (and score) the median beat. Build on
+:func:`~braveheart.math.center_of_mass`,
 :func:`~braveheart.signal.qrs_width_est` and :func:`~braveheart.math.norm_corr`.
 
-Index convention (matching the Stage-3/Stage-4 pure-array layer): every function
-works in and returns **0-based** sample indices. The MATLAB goldens are 1-based;
-the tests bridge with ``+1``. (Contrast :mod:`braveheart.annotate.nnet`, which
-returns 1-based indices.)
+Index convention: every function works in and returns **0-based** sample indices.
+The MATLAB goldens are 1-based; the tests bridge with ``+1``. (Contrast
+:mod:`braveheart.annotate.nnet`, which returns 1-based indices.)
 
 The ``Beats``-class glue that wraps these — applying the ``shiftq``/``shiftt``
-window shifts (``Beats.medianloc``) and driving the per-lead loops — is Stage 5.
-
-Validated against ``func_goldens_stage4c.mat`` (example1 Kors VCG, 500 Hz,
-8 clean sinus beats): the aligned-R, window indices, and rounded correlations
-reproduce the MATLAB outputs exactly.
+window shifts (``Beats.medianloc``) and driving the per-lead loops — lives in
+:mod:`braveheart.core.beats`.
 """
 
 from __future__ import annotations
@@ -57,7 +52,7 @@ def com_or_rpeak(
     cov_thresh: float = 30.0,
     cov_mf_samp: int = 20,
 ) -> npt.NDArray[np.int_]:
-    """Aligned R location per beat (``com_or_rpeak.m``).
+    """Aligned R location per beat.
 
     With ``align_flag='Rpeak'`` the input ``qrs`` peaks are returned unchanged.
     With ``align_flag='CoV'`` (the default) each beat's QRS window is found by
@@ -99,7 +94,7 @@ def com_or_rpeak(
 def medianloc(
     q: npt.ArrayLike, r: npt.ArrayLike, s: npt.ArrayLike, t: npt.ArrayLike
 ) -> tuple[npt.NDArray[np.int_], npt.NDArray[np.int_], npt.NDArray[np.int_]]:
-    """Per-beat median-beat window, aligned on R (``medianloc.m``).
+    """Per-beat median-beat window, aligned on R.
 
     Given stacks of Q, R, S, T sample indices (all 0-based, one entry per beat),
     return ``(startb, endb, qoffb)``: the window wide enough to contain every beat
@@ -129,7 +124,7 @@ def median_fit(
     fidpts_s: float,
     fidpts_tend: float,
 ) -> CorrelationTest:
-    """Mean pairwise beat correlation per lead over the QRST window (``median_fit.m``).
+    """Mean pairwise beat correlation per lead over the QRST window.
 
     ``median_matrix`` maps ``'X'``/``'Y'``/``'Z'`` to an ``N x M`` stack of the
     individual beats (as built by :func:`~braveheart.math.medianbeat`);
@@ -143,7 +138,7 @@ def median_fit(
     ``round((sum - N) / (N*(N-1)/2), 3)`` — the ``- N`` drops the N unit diagonal
     self-correlations, leaving the mean of the off-diagonal pairs.
     """
-    # MATLAB-parity: NaN fiducials -> all-NaN result (median_fit.m early return)
+    # MATLAB-parity: NaN fiducials -> all-NaN result (early return)
     if np.isnan(fidpts_q) or np.isnan(fidpts_s) or np.isnan(fidpts_tend):
         return CorrelationTest(x=float("nan"), y=float("nan"), z=float("nan"))
 

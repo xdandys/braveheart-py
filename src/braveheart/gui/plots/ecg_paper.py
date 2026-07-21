@@ -1,15 +1,14 @@
-"""Section-7 ECG-paper figures (``PORTING-GUI.md`` G1).
+"""ECG-paper figures.
 
-The three "View/Save ECGs & Figures" viewers that render on simulated ECG paper —
-ports of ``view_12lead_ecg.m`` / ``view_xyz_ecg.m`` / ``view_median12lead_ecg.m``.
-Unlike the embedded Section-2 rhythm strip (``LeadPanel``) and Section-4 median panel
-(``MedianBeats``), these are single-axis printout displays: every lead is stacked
-vertically with a fixed mV offset, a 1 mV / 200 ms calibration pulse is prepended to
-each trace, a red/pink ECG-paper grid is drawn manually (gated by the Section-7
-Gridlines dropdown), a white paper rectangle sits behind, the data aspect is locked
-square (200 ms ≡ 0.5 mV), and there are no R-peak or fiducial markers.
+The three "View/Save ECGs & Figures" viewers that render on simulated ECG paper.
+Unlike the embedded rhythm strip (``LeadPanel``) and median panel (``MedianBeats``),
+these are single-axis printout displays: every lead is stacked vertically with a fixed
+mV offset, a 1 mV / 200 ms calibration pulse is prepended to each trace, a red/pink
+ECG-paper grid is drawn manually (gated by the Gridlines dropdown), a white paper
+rectangle sits behind, the data aspect is locked square (200 ms ≡ 0.5 mV), and there
+are no R-peak or fiducial markers.
 
-Pure view logic — every sample is read straight from already-golden ``AppState`` data
+Pure view logic — every sample is read straight from already-computed ``AppState`` data
 (``ecg`` / ``vcg`` / ``median_12l`` / ``median_vcg``); nothing is recomputed. The
 right-click Save-.png / Pop-Out contract is inherited from :class:`MplCanvas`.
 
@@ -38,8 +37,8 @@ if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
     from braveheart.gui.theme import Palette
 
-# Grid colors, hardcoded in the MATLAB drawing functions (theme-invariant): minor pink,
-# major salmon, both at linewidth 0.8. White paper + black traces are constant too.
+# Grid colors, hardcoded (theme-invariant): minor pink, major salmon, both at linewidth
+# 0.8. White paper + black traces are constant too.
 _GRID_MINOR = (0.9373, 0.6667, 0.6667)
 _GRID_MAJOR = (0.9020, 0.3922, 0.3922)
 _GRID_LW = 0.8
@@ -53,8 +52,7 @@ _Y_SMALL = 0.1
 _X_LARGE_MS = 200.0
 _X_SMALL_MS = 40.0
 
-# The empty left gutter (samples) that holds the lead labels (MATLAB xlim left = -400,
-# labels drawn at x = -250).
+# The empty left gutter (samples) that holds the lead labels.
 _LEFT_MARGIN = 400.0
 _LABEL_X = -250.0
 _LABEL_FONT = 10
@@ -70,8 +68,8 @@ def _cal_pulse(sample_time: float) -> npt.NDArray[np.float64]:
     """The 1 mV / 200 ms calibration square wave prepended to each trace.
 
     Layout (samples): 100 leading NaN, a quarter-pulse baseline at 0, the 1 mV pulse, a
-    quarter-pulse baseline, 50 trailing NaN — the ``view_12lead_ecg.m`` ``sqwave``.
-    The caller adds the lead's first sample so the pulse sits at the trace start level.
+    quarter-pulse baseline, 50 trailing NaN. The caller adds the lead's first sample so
+    the pulse sits at the trace start level.
     """
     full = _mround(_X_LARGE_MS / sample_time)  # samples in 200 ms
     quarter = _mround(_X_LARGE_MS / sample_time / 4)
@@ -109,15 +107,15 @@ class EcgPaperCanvas(MplCanvas):
 
     Subclasses build the trace/label geometry in :meth:`_layout`; the base draws the
     paper, grid, traces, labels, title, and locks the square aspect. The Gridlines
-    dropdown value is snapshotted into ``_majorgrid``/``_minorgrid`` at construction
-    (MATLAB reads ``grid_popup`` in the launch callback), so a ``refresh`` keeps it.
+    dropdown value is snapshotted into ``_majorgrid``/``_minorgrid`` at construction, so
+    a ``refresh`` keeps it.
     """
 
-    #: Appended to the file stem for the exported PNG (= the MATLAB save suffix).
+    #: Appended to the file stem for the exported PNG.
     _EXPORT_SUFFIX = ""
     #: Human name shown in the window title bar and (via the stem) the figure title.
     _FIGURE_NAME = "ECG"
-    #: Standalone-window size (MATLAB ``center_gui_figure(...)`` per figure).
+    #: Standalone-window size.
     _WINDOW_SIZE = (1000, 600)
 
     def __init__(
@@ -167,7 +165,7 @@ class EcgPaperCanvas(MplCanvas):
             self.draw()  # type: ignore[no-untyped-call]
             return
 
-        # White paper behind everything (MATLAB circshifts the rectangle to the back).
+        # White paper behind everything.
         ax.add_patch(
             Rectangle(
                 (0.0, 0.0),
@@ -188,7 +186,7 @@ class EcgPaperCanvas(MplCanvas):
 
         ax.set_xlim(-_LEFT_MARGIN, layout.xmax)
         ax.set_ylim(0.0, layout.yceil)
-        # Square ECG boxes: 200 ms (x) locked against 0.5 mV (y) = MATLAB daspect.
+        # Square ECG boxes: 200 ms (x) locked against 0.5 mV (y).
         ax.set_aspect(layout.x_large / _Y_LARGE)
         ax.axis("off")
         if self.controller.state.filename:
@@ -251,9 +249,9 @@ class EcgPaperCanvas(MplCanvas):
     # -- subclass hooks --------------------------------------------------------
 
     def _label_color(self, palette: Palette) -> tuple[float, float, float]:
-        """Lead-label color. Stacked figures label in the dark gutter → theme foreground
-        (= MATLAB ``Color=colors.txtcolor``); the median tile labels on the white paper,
-        so it overrides to black (MATLAB passes no Color arg there)."""
+        """Lead-label color. Stacked figures label in the dark gutter → theme
+        foreground; the median tile labels on the white paper, so it overrides to
+        black."""
         return palette.vert_lines
 
     def _layout(self) -> _PaperLayout | None:
@@ -261,8 +259,8 @@ class EcgPaperCanvas(MplCanvas):
         raise NotImplementedError
 
 
-# The 12 standard leads in clinical display order (MATLAB reorders the augmented leads:
-# view_12lead_ecg.m renames fn_ecg{6..8} to avR/avL/avF). Top-to-bottom on the page.
+# The 12 standard leads in clinical display order (the augmented leads run avR/avL/avF),
+# top-to-bottom on the page.
 _TWELVE_ORDER: tuple[str, ...] = (
     "I", "II", "III", "avR", "avL", "avF",
     "V1", "V2", "V3", "V4", "V5", "V6",
@@ -284,7 +282,7 @@ def _stacked_layout(
 
     Each lead becomes ``[pulse+lead[0], lead, tail·NaN]`` and is stacked 2 mV apart, top
     lead first. A single global shift (from the bottom lead) lifts the whole stack
-    clear of zero (``view_12lead_ecg.m`` lines 140-144).
+    clear of zero.
     """
     pulse = _cal_pulse(sample_time)
     tail_nan = np.full(tail, np.nan)
@@ -319,7 +317,7 @@ def _stacked_layout(
 
 
 class TwelveLeadCanvas(EcgPaperCanvas):
-    """12-Lead ECG viewer (``view_12lead_ecg.m``) — the filtered ``state.ecg``."""
+    """12-Lead ECG viewer — the filtered ``state.ecg``."""
 
     _EXPORT_SUFFIX = "_12lead_ecg"
     _FIGURE_NAME = "12-Lead ECG"
@@ -334,7 +332,7 @@ class TwelveLeadCanvas(EcgPaperCanvas):
 
 
 class XyzEcgCanvas(EcgPaperCanvas):
-    """X,Y,Z VCG viewer (``view_xyz_ecg.m``) — ``state.vcg`` (X/Y/Z/VM stacked)."""
+    """X,Y,Z VCG viewer — ``state.vcg`` (X/Y/Z/VM stacked)."""
 
     _EXPORT_SUFFIX = "_xyz_ecg"
     _FIGURE_NAME = "X,Y,Z VCG"
@@ -345,14 +343,13 @@ class XyzEcgCanvas(EcgPaperCanvas):
         vcg = self.controller.state.vcg
         if vcg is None:
             return None
-        # MATLAB appends an extra 50-sample NaN pad to each X,Y,Z row.
+        # An extra 50-sample NaN pad is appended to each X,Y,Z row.
         return _stacked_layout(_XYZ_ORDER, vcg, vcg.sample_time(), self._YCEIL, tail=50)
 
 
 # The Median Beats 4x4 tile, bottom row to top row; each row's four columns are median
 # beats laid side-by-side. Signal names are explicit (X/Y/Z/VM come from median_vcg, the
-# rest from median_12l) so nothing depends on the library's lead field order
-# (= view_median12lead_ecg.m new_ecg rows 1-4 + the fn{...} label indices).
+# rest from median_12l) so nothing depends on the library's lead field order.
 _MEDIAN_ROWS: tuple[tuple[str, ...], ...] = (
     ("X", "Y", "Z", "VM"),
     ("V3", "V4", "V5", "V6"),
@@ -360,13 +357,13 @@ _MEDIAN_ROWS: tuple[tuple[str, ...], ...] = (
     ("I", "II", "III", "avF"),
 )
 _VCG_LEADS = frozenset({"X", "Y", "Z", "VM"})
-#: NaN gap between adjacent beats and after the leading pulse (MATLAB nan(300)/nan(50)).
+#: NaN gap between adjacent beats and after the leading pulse.
 _BEAT_GAP = 300
 _ROW_LEAD_GAP = 50
 
 
 class MedianEcgCanvas(EcgPaperCanvas):
-    """Median Beats viewer (``view_median12lead_ecg.m``) — a 4x4 tile of median beats.
+    """Median Beats viewer — a 4x4 tile of median beats.
 
     Needs both ``state.median_12l`` (the 12 ECG leads) and ``state.median_vcg``
     (X/Y/Z/VM), so it is blank until Calculate runs. Rows use dynamic vertical spacers
@@ -378,8 +375,8 @@ class MedianEcgCanvas(EcgPaperCanvas):
     _WINDOW_SIZE = (1000, 500)
 
     def _label_color(self, palette: Palette) -> tuple[float, float, float]:
-        # Column labels sit on the white paper, so they are always black (MATLAB draws
-        # them with no Color arg) — a theme-foreground white would vanish in dark mode.
+        # Column labels sit on the white paper, so they are always black — a
+        # theme-foreground white would vanish in dark mode.
         return _TRACE_BLACK
 
     def _layout(self) -> _PaperLayout | None:
@@ -412,7 +409,7 @@ class MedianEcgCanvas(EcgPaperCanvas):
         x_small = _X_SMALL_MS / sample_time
 
         beatlen = beat("I").size
-        # Column label x-positions (MATLAB text(275,...) / text(350+len+225,...) / ...).
+        # Column label x-positions.
         col_x = (
             275.0,
             350.0 + beatlen + 225.0,

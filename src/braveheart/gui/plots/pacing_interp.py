@@ -1,16 +1,15 @@
-"""Pacing-spike diagnostic popups (``PORTING-GUI.md`` H7).
+"""Pacing-spike diagnostic popups.
 
-The two figures of ``pacer_interpolation_button_Callback`` (``braveheart_gui.m:5999``),
-both a 6×2 per-lead grid over the ECG12 fieldname-order leads:
+The two Pacing figures, both a 6×2 per-lead grid over the ECG12 fieldname-order leads:
 
-* :class:`PacingDetectionCanvas` — the Pacemaker Spike Detection (Z-cutoff) figure
-  (the callback's ``debug`` re-run, ``:6062``): per lead the |mod-Z-score| trace (red,
-  left axis) with the dashed Z-cutoff guide, over the raw ECG (black, right axis) with
-  blue on/off markers at the detected spike bounds. Shown whenever CWT spike removal is
-  on — **independent of interpolation** — so the Z cutoff can be tuned on any ECG.
-* :class:`PacingInterpCanvas` — the interpolation overlay (``:6021``): per lead the
-  pre-spike signal (red), the cosh-interpolated final signal (black), and the
-  interpolated segments (green). Shown only when interpolation is on and pacing found.
+* :class:`PacingDetectionCanvas` — the Pacemaker Spike Detection (Z-cutoff) figure:
+  per lead the |mod-Z-score| trace (red, left axis) with the dashed Z-cutoff guide,
+  over the raw ECG (black, right axis) with blue on/off markers at the detected spike
+  bounds. Shown whenever CWT spike removal is on — **independent of interpolation** —
+  so the Z cutoff can be tuned on any ECG.
+* :class:`PacingInterpCanvas` — the interpolation overlay: per lead the pre-spike
+  signal (red), the cosh-interpolated final signal (black), and the interpolated
+  segments (green). Shown only when interpolation is on and pacing found.
 
 Pure view logic — the traces come from the controller's ``pacing_detection_diagnostics``
 / ``pacing_interp_diagnostics`` (the already-golden ``pacing_spike_detection_12L`` /
@@ -38,8 +37,7 @@ if TYPE_CHECKING:
 _RED = (1.0, 0.0, 0.0)
 _GREEN = (0.0, 0.6, 0.0)
 
-# The 6×2 panel order (row-major), = ECG12 fieldname order (avF/avL/avR before V1),
-# matching MATLAB's ``fieldnames(prespike)`` after dropping hz/units.
+# The 6×2 panel order (row-major), = ECG12 fieldname order (avF/avL/avR before V1).
 _LEADS: tuple[str, ...] = (
     "I", "II", "III", "avF", "avL", "avR",
     "V1", "V2", "V3", "V4", "V5", "V6",
@@ -69,8 +67,8 @@ class PacingDetectionCanvas(MplCanvas):
             self._figure.add_subplot(gs[i // 2, i % 2]) for i in range(len(_LEADS))
         ]
         self._twins = [ax.twinx() for ax in self._axes]
-        # Wide right margin so the outside legend (eastoutside, MATLAB) clears the
-        # twin's right-side y-tick labels with a gap, yet still fits without clipping.
+        # Wide right margin so the outside legend clears the twin's right-side y-tick
+        # labels with a gap, yet still fits without clipping.
         self._figure.subplots_adjust(left=0.05, right=0.72, top=0.93, bottom=0.04)
         self.refresh()
 
@@ -90,7 +88,7 @@ class PacingDetectionCanvas(MplCanvas):
             self.draw()  # type: ignore[no-untyped-call]
             return
 
-        fg = self.plot_palette.vert_lines  # MATLAB "black" (right axis)
+        fg = self.plot_palette.vert_lines  # theme foreground (right axis)
         blue = self.plot_palette.blue_text
         title = (
             f"Pacemaker Spike Detection — Z Cutoff/%Peak = "
@@ -114,8 +112,8 @@ class PacingDetectionCanvas(MplCanvas):
                     [], [], color=blue, lw=0, marker="o", label="On/Off Interpolation"
                 )
             )
-        # A single legend top-aligned in the right margin, past the twin's y-ticks
-        # (MATLAB 'eastoutside'); figure coords so it never overlaps the tiles or clips.
+        # A single legend top-aligned in the right margin, past the twin's y-ticks;
+        # figure coords so it never overlaps the tiles or clips.
         self._figure.legend(
             handles=handles, loc="upper left", bbox_to_anchor=(0.78, 0.92), fontsize=10,
             labelcolor=fg, facecolor=self.plot_palette.fig_bg, edgecolor=fg,
@@ -186,7 +184,7 @@ class PacingInterpCanvas(MplCanvas):
         self._axes = [
             self._figure.add_subplot(gs[i // 2, i % 2]) for i in range(len(_LEADS))
         ]
-        # Leave a right margin for the outside legend (eastoutside, MATLAB).
+        # Leave a right margin for the outside legend.
         self._figure.subplots_adjust(left=0.05, right=0.80, top=0.95, bottom=0.04)
         self.refresh()
 
@@ -205,12 +203,12 @@ class PacingInterpCanvas(MplCanvas):
             self.draw()  # type: ignore[no-untyped-call]
             return
 
-        fg = self.plot_palette.vert_lines  # MATLAB "black" -> theme foreground
+        fg = self.plot_palette.vert_lines  # theme foreground
         for ax, name in zip(self._axes, _LEADS, strict=True):
             self._draw_panel(ax, diag, name, fg)
 
-        # A single legend top-aligned in the right margin, right of the whole grid
-        # (MATLAB 'eastoutside'); figure coords so it never overlaps the tiles or clips.
+        # A single legend top-aligned in the right margin, right of the whole grid;
+        # figure coords so it never overlaps the tiles or clips.
         self._figure.legend(
             handles=[
                 Line2D([], [], color=_RED, lw=1.0, label="Removed Spikes"),

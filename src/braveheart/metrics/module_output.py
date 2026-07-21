@@ -1,11 +1,11 @@
-"""``module_output`` -- assemble the three metric modules (``module_output.m``).
+"""``module_output`` -- assemble the three metric modules.
 
 The try/except dispatcher that builds :class:`~braveheart.metrics.vcg_calc.VCGCalc`,
 :class:`~braveheart.metrics.lead_morphology.LeadMorphology`, and
 :class:`~braveheart.metrics.vcg_morphology.VCGMorphology` from a median beat. Each
 module is either computed (if its flag is set) or replaced by its ``allnan()``
 fallback; any exception during computation also yields the all-NaN object, so a
-single bad metric never aborts the batch (principle #5).
+single bad metric never aborts the batch.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from braveheart.metrics.vcg_morphology import VCGMorphology
 
 @dataclass(frozen=True)
 class ModuleFlags:
-    """Which metric modules to compute (``flags`` struct in ``module_output.m``)."""
+    """Which metric modules to compute."""
 
     vcg_calc_flag: bool = True
     lead_morph_flag: bool = True

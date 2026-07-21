@@ -1,8 +1,7 @@
 """Generic array helpers used for filtering edge effects (MATLAB parity).
 
-Ports ``original/mirror.m`` and ``original/middlethird.m``. ``mirror`` reflect-
-pads a vector to triple length for edge-effect-free filtering; ``middlethird``
-extracts the central third back out (its inverse).
+``mirror`` reflect-pads a vector to triple length for edge-effect-free
+filtering; ``middlethird`` extracts the central third back out (its inverse).
 """
 
 from __future__ import annotations

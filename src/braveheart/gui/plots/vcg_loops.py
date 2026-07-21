@@ -1,7 +1,6 @@
-"""VCG Loops figure — median-beat loop in three planes (``PORTING-GUI.md`` G5).
+"""VCG Loops figure — median-beat loop in three planes.
 
-Port of ``view_vcgloops.m``, launched by the Section-7 **VCG Loops** button. A 2×3
-report over the **median** VCG:
+The **VCG Loops** button's report: a 2×3 report over the **median** VCG:
 
 - **Top row** = the QRS/T loop (``median_vcg[Q:Tend]``) projected into the three
   anatomical planes — **Frontal** (X vs Y), **Transverse** (X vs Z) and **Left
@@ -11,19 +10,18 @@ report over the **median** VCG:
 - **Bottom row** = the Median **X / Y / Z** traces (sample-index x-axis) with Q/S/Tend
   markers; the Z panel carries a ``QRSon``/``QRSoff``/``Toff`` legend.
 
-Pure view logic — every sample is read from already-golden ``state.median_vcg`` /
-``state.medianbeat``; the only computed values, the three CW/CCW rotation labels, come
-from the already-ported, golden-tested :func:`~braveheart.math.loop_rotation_dir`
-(called with the exact plane bases from ``view_vcgloops.m``). The right-click
-Save-.png / Pop-Out contract is inherited from :class:`MplCanvas`; the MATLAB "Toggle
-Color" button becomes a checkable right-click action (§4.1 chart-contract latitude).
+Pure view logic — every sample is read from ``state.median_vcg`` / ``state.medianbeat``;
+the only computed values, the three CW/CCW rotation labels, come from the golden-tested
+:func:`~braveheart.math.loop_rotation_dir`. The right-click Save-.png / Pop-Out contract
+is inherited from :class:`MplCanvas`; the "Toggle Color" button becomes a checkable
+right-click action.
 
 A *direct* ``MplCanvas`` subclass (like :class:`SummaryCanvas`) — a report figure, no
-ECG-paper grid. **Deviations (§4.1, cosmetic/UX only — data unchanged):** the three
-planes render as **2D** projections (not MATLAB's 3D ``plot3``+``view``); the green S
-marker sits on the *true* S sample (MATLAB's top-row ``X(fp.S-fp.Q)`` is one sample
-early — its own bottom row uses the correct ``fp.S``); and the Left-Sagittal loop line
-is sliced ``Q:Tend`` like the other two panels (MATLAB draws its line full-length).
+ECG-paper grid. **Deviations (cosmetic/UX only — data unchanged):** the three planes
+render as **2D** projections (not MATLAB's 3D ``plot3``+``view``); the green S marker
+sits on the *true* S sample (MATLAB's top-row ``X(fp.S-fp.Q)`` is one sample early — its
+own bottom row uses the correct ``fp.S``); and the Left-Sagittal loop line is sliced
+``Q:Tend`` like the other two panels (MATLAB draws its line full-length).
 """
 
 from __future__ import annotations
@@ -48,24 +46,24 @@ if TYPE_CHECKING:
     from braveheart.core.vcg import VCG
     from braveheart.gui.theme import Palette
 
-# Theme-invariant marker colors hardcoded in view_vcgloops.m.
+# Theme-invariant marker colors, hardcoded.
 _START = (0.0, 0.0, 0.0)  # black — loop start / Q
 _S_GREEN = (0.0, 0.702, 0.0)  # green — S ([0 0.702 0])
 _END_RED = (1.0, 0.0, 0.0)  # red — loop end / Tend
 
-# Line widths (view_vcgloops.m): loop 1.75, median trace 1.75, zero-ref 1.0.
+# Line widths: loop 1.75, median trace 1.75, zero-ref 1.0.
 _LOOP_LW = 1.75
 _TRACE_LW = 1.75
 _ZERO_LW = 1.0
-# Marker areas: fiducial dots 60, progression dots 40 (colordotsize).
+# Marker areas: fiducial dots 60, progression dots 40.
 _MARKER_SIZE = 60
 _COLORDOT_SIZE = 40
 
-# loop_rotation_dir threshold (view_vcgloops.m passes 0.1 for every plane).
+# loop_rotation_dir threshold (0.1 for every plane).
 _ROT_THRESHOLD = 0.1
 
-# Per-plane rotation-direction bases, verbatim from view_vcgloops.m:26-32 —
-# (title, normal, horizontal, vertical). Plane-specific; NOT the vcg_morphology bases.
+# Per-plane rotation-direction bases — (title, normal, horizontal, vertical).
+# Plane-specific; NOT the vcg_morphology bases.
 _ROT_BASES: tuple[tuple[str, list[int], list[int], list[int]], ...] = (
     ("Frontal", [0, 0, -1], [1, 0, 0], [0, -1, 0]),
     ("Transverse", [0, -1, 0], [1, 0, 0], [0, 0, -1]),
@@ -74,7 +72,7 @@ _ROT_BASES: tuple[tuple[str, list[int], list[int], list[int]], ...] = (
 
 # Per-plane 2D projection: (axis-label pair, which loop coords map to screen x/y,
 # invert-x, invert-y). Frontal XY (Y reversed), Transverse XZ (Z reversed), Left
-# Sagittal ZY (Y reversed) — the fixed-camera views of view_vcgloops.m as 2D axes.
+# Sagittal ZY (Y reversed) — the fixed-camera views as 2D axes.
 # Left-Sagittal keeps its Z axis un-inverted (mirrored left-right vs the raw camera
 # projection) so the loop reads anatomically the right way round.
 _PROJECTIONS: tuple[tuple[str, str, str, str, bool, bool], ...] = (
@@ -92,7 +90,7 @@ _TRACES: tuple[tuple[str, str], ...] = (
 
 
 class VcgLoopsCanvas(MplCanvas):
-    """The VCG Loops report (``view_vcgloops.m``). Blank until Calculate has run."""
+    """The VCG Loops report. Blank until Calculate has run."""
 
     _WINDOW_SIZE = (1300, 800)
 
@@ -170,7 +168,7 @@ class VcgLoopsCanvas(MplCanvas):
 
         self._draw_loops(palette, median_vcg, q, s, tend)
         self._draw_traces(palette, median_vcg, q, s, tend)
-        # sgtitle('Median VCG Loops - <file>'); suptitle updates in place on refresh.
+        # suptitle updates in place on refresh.
         name = Path(state.filename).name if state.filename else ""
         self._figure.suptitle(
             f"Median VCG Loops — {name}", color=palette.vert_lines, fontweight="bold"
@@ -260,7 +258,7 @@ class VcgLoopsCanvas(MplCanvas):
             ax.set_ylabel("mV", fontweight="bold", color=fg)
             ax.set_xlabel("Samples", fontweight="bold", color=fg)
             self._style_axis(ax, fg)
-            if lead == "Z":  # legend on the Z panel (view_vcgloops.m:234)
+            if lead == "Z":  # legend on the Z panel
                 ax.legend(
                     [h_q, h_s, h_t], ["QRSon", "QRSoff", "Toff"],
                     loc="upper right", labelcolor=fg,

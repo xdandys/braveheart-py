@@ -1,13 +1,12 @@
-"""View-model bundles for the H1 diagnostic popups (Qt-free).
+"""View-model bundles for the diagnostic popups (Qt-free).
 
 Each dataclass holds the *already-computed* arrays a diagnostic popup renders. The
-:class:`~braveheart.gui.controller.Controller` builds these by calling the golden
-library (``noise_test``, ``baseline_wander_trend``, ``VCG.peaks``,
-``VCG.remove_pacer_spikes``, ``findpeakswavelet``, ``find_outliers``, ``VCG.from_ecg``,
-``xyz_beat_stats``, ``com_or_rpeak`` + ``pvc_stats``) and the canvases in
-:mod:`braveheart.gui.plots` read them — so this module sits between the two and imports
-neither, keeping the "no computation in ``gui/``" boundary clean (nothing here
-transforms signal data; it only carries results).
+:class:`~braveheart.gui.controller.Controller` builds these by calling the library
+(``noise_test``, ``baseline_wander_trend``, ``VCG.peaks``, ``VCG.remove_pacer_spikes``,
+``findpeakswavelet``, ``find_outliers``, ``VCG.from_ecg``, ``xyz_beat_stats``,
+``com_or_rpeak`` + ``pvc_stats``) and the canvases in :mod:`braveheart.gui.plots` read
+them — so this module sits between the two and imports neither. Nothing here transforms
+signal data; it only carries results.
 
 The Quality dashboard needs no bundle: it reads ``state.quality`` + ``state.aps``
 directly (a pure snapshot of the already-computed :class:`Quality` object).
@@ -30,7 +29,7 @@ NOISE_LEAD_ORDER: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class NoiseDiagnostics:
-    """Inputs for the Noise Reduction popup (``noise_reduction_figure.m``).
+    """Inputs for the Noise Reduction popup.
 
     ``raw`` / ``filtered`` / ``wander`` are name-keyed lead dicts; ``wander`` is
     ``None`` when the baseline-wander (highpass) filter is off, so the overlay draws
@@ -52,7 +51,7 @@ class NoiseDiagnostics:
 
 @dataclass(frozen=True)
 class ThresholdDiagnostics:
-    """Inputs for the Threshold tuner popup (``threshold_figure_gui.m``).
+    """Inputs for the Threshold tuner popup.
 
     All fiducial indices are 0-based samples. ``vm`` is the raw VM; ``vm_filt`` is
     the wavelet-filtered VM (``findpeakswavelet``'s reconstruction) normalised to the
@@ -77,7 +76,7 @@ class ThresholdDiagnostics:
 
 @dataclass(frozen=True)
 class OffsetDiagnostics:
-    """Inputs for the Offsets popup (``median_offset_measure_GUI.m``).
+    """Inputs for the Offsets popup.
 
     Raw (uncorrected) vs. baseline-corrected traces, per lead. ``raw_12l`` /
     ``corr_12l`` are the 12 ECG leads keyed by name (ECG12 order); ``raw_vcg`` /
@@ -96,10 +95,10 @@ class OffsetDiagnostics:
 
 @dataclass(frozen=True)
 class XyzStatsDiagnostics:
-    """Inputs for the X/Y/Z Stats popup (``xyz_stats.m``), for one lead.
+    """Inputs for the X/Y/Z Stats popup, for one lead.
 
     ``svg`` / ``sai`` / ``qrs_dur`` / ``qt_int`` are per-beat arrays (the four small
-    panels): SVG/SAI come from the golden :func:`~braveheart.metrics.xyz_beat_stats`,
+    panels): SVG/SAI come from :func:`~braveheart.metrics.xyz_beat_stats`,
     the durations are ``sample_time`` × fiducial differences (ms). The overlay panel
     reads ``median_trace`` (the median-beat lead), ``beat_traces`` (the constituent
     beats, one row each), the median fiducials ``q`` / ``s`` / ``tend`` (0-based
@@ -137,7 +136,7 @@ class PvcLeadStats:
 
 @dataclass(frozen=True)
 class PvcDiagnostics:
-    """Inputs for the PVC Data popup (``pvc_data_visualization.m``).
+    """Inputs for the PVC Data popup.
 
     One :class:`PvcLeadStats` per X/Y/Z lead plus the ``final`` ≥2-of-3-lead consensus
     marker. ``corr_thresh`` / ``rmse_thresh`` are the ``aps.pvcthresh`` /
@@ -154,9 +153,8 @@ class PvcDiagnostics:
 
 @dataclass(frozen=True)
 class PacingDetectionDiagnostics:
-    """Inputs for the Pacemaker Spike Detection (Z-cutoff) popup — the ``debug`` figure
-    of ``pacer_interpolation_button_Callback`` (shown whenever CWT spike removal is on,
-    independent of interpolation).
+    """Inputs for the Pacemaker Spike Detection (Z-cutoff) popup (shown whenever CWT
+    spike removal is on, independent of interpolation).
 
     Name-keyed lead dicts (ECG12 fieldname order): ``ecg`` is the raw signal (black,
     right axis) and ``z`` the |mod-Z| trace (red, left axis). ``starts`` / ``ends`` are
@@ -177,7 +175,7 @@ class PacingDetectionDiagnostics:
 
 @dataclass(frozen=True)
 class PacingInterpDiagnostics:
-    """Inputs for the Pacing Spike Interpolation popup (``pacer_interpolation_button``).
+    """Inputs for the Pacing Spike Interpolation popup.
 
     Name-keyed lead dicts (ECG12 fieldname order): ``prespike`` is the original signal
     (red), ``postspike`` the cosh-interpolated signal (black), and ``pacer_spikes`` the
@@ -195,7 +193,7 @@ class PacingInterpDiagnostics:
 
 @dataclass(frozen=True)
 class OutlierDiagnostics:
-    """Inputs for the Outlier popup (``outlier_figure.m``).
+    """Inputs for the Outlier popup.
 
     ``outlier_matrix`` is the ``6 x N`` ``find_outliers`` result (rows QR, RS, JT, RT,
     QT, Area). The interval arrays are per-beat sample counts (``QRS-Q`` etc.) and

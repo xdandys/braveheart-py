@@ -2,8 +2,7 @@
 
 Window chrome (backgrounds, text, buttons, inputs) is themed natively by a
 :class:`~PySide6.QtGui.QPalette` swap on the ``QApplication`` under the Fusion
-style, so we do **not** port MATLAB's per-widget recolor loop
-(``darkmode.m``/``check_darkmode.m``).
+style, so we do **not** port MATLAB's per-widget recolor loop.
 
 What Qt's palette *cannot* reach is the content drawn inside matplotlib /
 pyqtgraph canvases (trace colors, fiducial lines, PVC/outlier markers, VCG-loop
@@ -11,8 +10,8 @@ colors). Those are load-bearing signifiers that must map 1:1 onto the MATLAB
 screenshots, so exactly those RGB values are ported into :class:`Palette`, keyed
 by theme; plot widgets query the active ``Palette`` rather than hardcoding colors.
 
-MATLAB-parity: the RGB values below are transcribed from ``check_darkmode.m:33-54``
-plus the colors MATLAB hardcodes at plot sites (R-peak stars, selected-beat star,
+MATLAB-parity: the RGB values below are transcribed from MATLAB's dark-mode colors
+plus the colors it hardcodes at plot sites (R-peak stars, selected-beat star,
 quality panels, VCG-loop / plane / eigen-axis colors). Values are RGB floats in
 0..1 (matplotlib / pyqtgraph convention).
 """
@@ -50,38 +49,38 @@ class Palette:
     those come from the Qt :func:`qt_palette`, not from here.
     """
 
-    # -- signal traces & axes (check_darkmode.m) -------------------------------
+    # -- signal traces & axes --------------------------------------------------
     xyz_ecg: RGB  # X/Y/Z lead traces (blue in light, yellow in dark)
     vm_ecg: RGB  # vector-magnitude trace (red)
     vert_lines: RGB  # Qon vertical fiducial line / general vertical lines
     blue_text: RGB  # Qoff fiducial line & "blue text" accents
     fig_bg: RGB  # plot/figure background (bgfigcolor)
-    # -- PVC / outlier scatter markers (check_darkmode.m) ----------------------
+    # -- PVC / outlier scatter markers -----------------------------------------
     pvc_marker: RGB
     outlier_marker: RGB
-    # -- hardcoded-at-plot-site signifiers (theme-invariant in MATLAB) ---------
+    # -- hardcoded-at-plot-site signifiers (theme-invariant) -------------------
     rpeak_marker: RGB  # magenta '*' R-peak stars
     selected_beat: RGB  # green '*' selected-beat star
     rpeak_line: RGB  # green dashed R-peak line
-    # Selected-Beat Viewer fiducial lines (braveheart_gui.m ~1081-1105). Qon reuses
-    # `vert_lines`, Qoff reuses `blue_text`; only these two are new: green R + red Toff.
+    # Selected-Beat Viewer fiducial lines. Qon reuses `vert_lines`, Qoff reuses
+    # `blue_text`; only these two are new: green R + red Toff.
     fiducial_rpk: RGB  # green Rpeak fiducial line ([0 0.7 0])
     fiducial_toff: RGB  # red Toff fiducial line ('r')
     quality_good: RGB  # green quality panel
     quality_bad: RGB  # red quality panel
     loop_qrs: RGB  # blue QRS loop (main VCG view)
     loop_t: RGB  # red T loop
-    # The two dots the VCG loop always draws (plot_vcg_gui.m:81-82). MATLAB gives them
-    # opposite face/edge colors, so each is the other's inverse: QRS-End is a yellow dot
-    # with a black rim, Origin a black dot with a yellow rim.
+    # The two dots the VCG loop always draws, given opposite face/edge colors so each
+    # is the other's inverse: QRS-End is a yellow dot with a black rim, Origin a black
+    # dot with a yellow rim.
     loop_qrs_end: RGB  # yellow face of the QRS-End dot (its edge = loop_origin)
     loop_origin: RGB  # black face of the origin dot (its edge = loop_qrs_end)
-    # VCG-loop overlay signifiers (plot_vcg_gui.m). Theme-invariant, like the loops.
+    # VCG-loop overlay signifiers. Theme-invariant, like the loops.
     loop_prop_start: RGB  # green fill of the Propagation start-QRS dots
     loop_vector_svg: RGB  # green Peak/Area SVG vectors ([0 0.7 0], not metric_svg)
-    # Full VCG figure (full_vcg_button_Callback): a plain MATLAB figure, so its
-    # scatter3+line take the default axes ColorOrder — scatter uses row 1 and advances
-    # the index, so the line lands on row 2. Theme-invariant (plain default figure).
+    # Full VCG figure: a plain MATLAB figure, so its scatter3+line take the default
+    # axes ColorOrder — scatter uses row 1 and advances the index, so the line lands
+    # on row 2. Theme-invariant (plain default figure).
     full_vcg_marker: RGB  # blue filled scatter dots (ColorOrder row 1)
     full_vcg_line: RGB  # orange connecting line (ColorOrder row 2)
     loop_main: RGB  # black primary loop (morphology figure)
@@ -92,9 +91,9 @@ class Palette:
     eigen_v2: RGB  # green basis vector
     eigen_v3: RGB  # blue basis vector
     annotation: RGB  # magenta NNet/annotation brackets
-    # -- center-panel metric-label text colors (braveheart_gui.fig ForegroundColor).
-    # QRS-blue reuses `blue_text` (the only color darkmode.m lightens); these three are
-    # theme-invariant, matching darkmode.m leaving non-blue colored text unchanged.
+    # -- center-panel metric-label text colors. QRS-blue reuses `blue_text` (the only
+    # color dark mode lightens); these three are theme-invariant (non-blue colored text
+    # is left unchanged).
     metric_t: RGB  # red — T-loop metric & T-speed labels
     metric_qrst: RGB  # orange — combined QRS-T dihedral angle
     metric_tmd: RGB  # green — T-Wave-SVD labels (TMD / TWR)
@@ -109,7 +108,7 @@ _SHARED = dict(
     rpeak_line=(0.0, 0.7, 0.0),  # [0 0.7 0]
     fiducial_rpk=(0.0, 0.7, 0.0),  # [0 0.7 0] green R fiducial (Selected-Beat Viewer)
     fiducial_toff=(1.0, 0.0, 0.0),  # 'r' red Toff fiducial
-    quality_good=(0.3922, 0.8314, 0.0745),  # update_gui_quality.m
+    quality_good=(0.3922, 0.8314, 0.0745),  # green quality panel
     quality_bad=(1.0, 0.0, 0.0),
     loop_qrs=(0.0, 0.0, 1.0),
     loop_t=(1.0, 0.0, 0.0),
@@ -129,13 +128,13 @@ _SHARED = dict(
     eigen_v2=(0.0, 1.0, 0.0),
     eigen_v3=(0.0, 0.0, 1.0),
     annotation=(1.0, 0.0, 1.0),  # 'm'
-    # MATLAB-parity: braveheart_gui.fig static ForegroundColor on the metric labels.
+    # MATLAB-parity: static ForegroundColor on the metric labels.
     metric_t=(1.0, 0.0, 0.0),  # red
     metric_qrst=(1.0, 0.4118, 0.1608),  # orange
     metric_tmd=(0.0, 0.6, 0.0),  # green
-    # MATLAB-parity: tab2 (VCG Calculations) ForegroundColor triplets — the dark
-    # green (uipanel25 SVG vector) and magenta (uipanel18 SAI QRST/vm) differ from
-    # the tab5 greens/oranges above, so they get their own fields.
+    # MATLAB-parity: VCG-Calculations ForegroundColor triplets — the dark green (SVG
+    # vector) and magenta (SAI QRST/vm) differ from the greens/oranges above, so they
+    # get their own fields.
     metric_svg=(0.0, 0.549, 0.0),  # dark green
     metric_sai=(1.0, 0.0, 1.0),  # magenta
 )

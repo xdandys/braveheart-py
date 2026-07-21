@@ -1,12 +1,11 @@
-"""Baseline correction (MATLAB parity for ``baseline_shift_hfs.m`` /
-``baseline_voltage.m``).
+"""Baseline correction (MATLAB parity).
 
 ``baseline_shift_hfs`` estimates a per-lead DC shift from the low-slope regions
 of the signal (where a Savitzky-Golay first derivative is small) and subtracts
 it. ``baseline_voltage`` measures the residual VM voltage just after the T wave
 for quality metrics.
 
-Both are pure-array here; the Stage-5 ``ECG12`` / ``VCG`` classes wrap them.
+Both are pure-array here; the ``ECG12`` / ``VCG`` classes wrap them.
 """
 
 from __future__ import annotations
@@ -62,7 +61,7 @@ def baseline_shift_hfs(
 
 
 def baseline_voltage(vm: npt.ArrayLike, hz: float, tend: int) -> float:
-    """Median VM voltage in the 30 ms after T-end (``baseline_voltage.m``).
+    """Median VM voltage in the 30 ms after T-end.
 
     ``tend`` is the 0-based index of the T-wave-end sample. The window is the
     ``round(30*hz/1000)`` samples immediately after it, clamped to the signal end.

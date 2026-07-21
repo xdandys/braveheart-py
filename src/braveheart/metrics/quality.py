@@ -1,4 +1,4 @@
-"""``Quality`` -- ECG/annotation quality flags (``original/Quality.m``).
+"""``Quality`` -- ECG/annotation quality flags.
 
 Flags median-beat annotations that are suspicious or unlikely to be correct. Of
 the 18 properties, the first 12 plus ``missing_lead``/``nnet_flag``/``nnet_nan``/
@@ -8,7 +8,7 @@ the 18 properties, the first 12 plus ``missing_lead``/``nnet_flag``/``nnet_nan``
 
 All 18 fields are stored as ``float`` so :meth:`values` is a uniform array (the
 golden ``obj2struct`` likewise casts every property to double). Flag polarity and
-the flag-vs-value split follow ``Quality.m`` exactly.
+the flag-vs-value split follow MATLAB exactly.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def _flag(val: float | None, lo: float, hi: float) -> float:
 
 @dataclass(frozen=True)
 class Quality:
-    """The 18 quality flags/values of a median beat (fields in ``Quality.m`` order)."""
+    """The 18 quality flags/values of a median beat (fields in MATLAB order)."""
 
     qt: float
     qrs: float
@@ -79,7 +79,7 @@ class Quality:
         aps: object,  # noqa: ARG003 - Annoparams; maxBPM/pkthresh are vestigial
         qps: Qualparams,
     ) -> Quality:
-        """Assess quality (``Quality`` constructor).
+        """Assess quality.
 
         ``med_vcg`` is the median VCG, ``ecg_raw`` the unfiltered 12-lead ECG,
         ``beats`` the post-removal rhythm, ``medianbeat`` the single median beat's
@@ -87,7 +87,7 @@ class Quality:
         :meth:`zero` object with the NNet/prob flags set (mirrors the early-out).
         """
         # Assert Quality has exactly 5 more fields than Qualparams (the flags
-        # with no range). Kept from Quality.m:188.
+        # with no range).
         assert len(qps.labels()) == len(cls.labels()) - len(QUALITY_ONLY_FIELDS)
 
         sum_se = medianbeat.sum_se  # float or None (empty)
@@ -126,7 +126,7 @@ class Quality:
         # empty; MATLAB max([]) returns [] (undefined), so map the empty slice to
         # NaN. Downstream the NaN forces prob_value = NaN and flags t_mag as bad,
         # and the file still gets a row (only VCG-morph later NaNs) -- matching
-        # MATLAB rather than aborting batch_calc.
+        # MATLAB rather than aborting the batch.
         seg = vm[int(s0) + 1 : int(tend0) + 1]
         t_mag = float(np.max(seg)) if seg.size else float("nan")
 
@@ -157,8 +157,8 @@ class Quality:
         ):
             prob_value = float("nan")
         else:
-            # MATLAB-parity: logistic coefficients from Quality.m:162-166; do not
-            # change without re-running the golden.
+            # MATLAB-parity: logistic coefficients; do not change without
+            # re-running the golden.
             p = (
                 -22.56276
                 + (18.21152 * corr_min)
@@ -199,7 +199,7 @@ class Quality:
         vals["nnet_nan"] = nnet_nan
         vals["sum_se"] = float("nan") if _isblank(sum_se) else float(sum_se)  # type: ignore[arg-type]
 
-        # If sum_se was not computed, don't flag nnet_se (Quality.m:210-212).
+        # If sum_se was not computed, don't flag nnet_se.
         if _isblank(sum_se):
             vals["nnet_se"] = 0.0
 
@@ -207,12 +207,12 @@ class Quality:
 
     @staticmethod
     def zero() -> Quality:
-        """A Quality with every field 0 (``Quality.zero``)."""
+        """A Quality with every field 0."""
         return Quality(**dict.fromkeys(Quality.labels(), 0.0))
 
     @staticmethod
     def labels() -> list[str]:
-        """The 18 field names in order (``Quality`` properties)."""
+        """The 18 field names in order."""
         return [f.name for f in fields(Quality)]
 
     def values(self) -> npt.NDArray[np.float64]:
@@ -220,12 +220,12 @@ class Quality:
         return np.array([getattr(self, name) for name in self.labels()], dtype=float)
 
     def vector(self) -> npt.NDArray[np.float64]:
-        """The 16-element flag vector (``Quality.vector``).
+        """The 16-element flag vector.
 
         Order differs from property order: ``missing_lead`` is placed after
         ``corr``, and ``prob_value``/``sum_se`` are excluded.
         """
-        # MATLAB-parity: this order is Quality.m:237-238, NOT property order.
+        # MATLAB-parity: this order is NOT property order.
         order = [
             "qt", "qrs", "tpqt", "t_mag", "hr", "num_beats", "pct_beats_removed",
             "corr", "baseline", "missing_lead", "hf_noise", "lf_noise", "prob",
@@ -234,5 +234,5 @@ class Quality:
         return np.array([getattr(self, name) for name in order], dtype=float)
 
     def counter(self) -> float:
-        """Total number of triggered flags (``Quality.counter``)."""
+        """Total number of triggered flags."""
         return float(np.sum(self.vector()))

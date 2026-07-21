@@ -1,14 +1,13 @@
-"""Section 6.1 — the **Vectorcardiogram** page (``tab1`` of the center stack).
+"""The **Vectorcardiogram** page (``tab1`` of the center stack).
 
-The 3D VCG loop (:class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView`, E1) with its
+The 3D VCG loop (:class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView`) with its
 surrounding option boxes — Visualization Options (overlay checkboxes + Full VCG), the
 Move-Camera rotate pad, Animation, Views — plus a ``Display`` box (Show-body toggle over
-a bold Refresh). The overlay checkboxes other than Square Axes land in E2; the Animate
-button opens the H4 Animated-VCG window. The Show-body toggle drives the loop's
-orientation-avatar inset (H4b).
+a bold Refresh). The Animate button opens the Animated-VCG window. The Show-body toggle
+drives the loop's orientation-avatar inset.
 
-Dropped because native mouse / right-click replaces them (``PORTING-GUI.md`` §3): the
-``Orbit Camera`` toolbar toggle and the per-canvas ``Save``/``Pop Out`` buttons.
+Dropped because native mouse / right-click replaces them: the ``Orbit Camera`` toolbar
+toggle and the per-canvas ``Save``/``Pop Out`` buttons.
 """
 
 from __future__ import annotations
@@ -47,7 +46,7 @@ from braveheart.gui.plots.vcg_scene import (
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: Visualization-Options overlay checkboxes (braveheart_gui.fig uipanel29), row order.
+#: Visualization-Options overlay checkboxes, row order.
 VIS_OPTIONS = [
     "Propagation",
     "Speed",
@@ -57,11 +56,11 @@ VIS_OPTIONS = [
     "Legend",
 ]
 
-#: On by default in braveheart_gui.fig (Value=1); Propagation + Speed default off.
+#: On by default; Propagation + Speed default off.
 _VIS_OPTIONS_CHECKED = {"Vectors", "Axes at Origin", "Square Axes", "Legend"}
 
-#: Move-Camera rotate-pad glyphs (uipanel95). Column-major: L/R, roll ccw/cw, up/down —
-#: the 3-column x 2-row pad MATLAB draws.
+#: Move-Camera rotate-pad glyphs. Column-major: L/R, roll ccw/cw, up/down — a
+#: 3-column x 2-row pad.
 _ROTATE_PAD = (
     ("←", "→"),  # left / right
     ("↶", "↷"),  # roll counter-clockwise / clockwise
@@ -69,10 +68,9 @@ _ROTATE_PAD = (
 )
 
 #: How each pad button moves the camera: (Δazimuth, Δelevation, Δroll), in degrees.
-#: **Deviation (PORTING-GUI.md §4.1).** In MATLAB these six call `camorbit`/`camroll`
-#: on `handles.face_axis` — the body-orientation *inset*, not the VCG loop
-#: (braveheart_gui.m:4801-4840). Here they orbit the loop instead; the H4b inset is
-#: camera-slaved to the loop, so the pad drives *both* for free (E1's foreseen outcome).
+#: **Deviation:** originally these six rotated the body-orientation *inset*, not the VCG
+#: loop. Here they orbit the loop instead; the inset is camera-slaved to the loop, so
+#: the pad drives *both* for free.
 _ROTATE_ACTIONS = {
     "←": (-ORBIT_STEP, 0.0, 0.0),
     "→": (+ORBIT_STEP, 0.0, 0.0),
@@ -84,7 +82,7 @@ _ROTATE_ACTIONS = {
 
 
 class VectorcardiogramPage(QWidget):
-    """Center page 6.1: 3D VCG loop + view/overlay controls."""
+    """3D VCG loop + view/overlay controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -118,7 +116,7 @@ class VectorcardiogramPage(QWidget):
     def _connect(self) -> None:
         self.vis_checks["Square Axes"].toggled.connect(self.loop_view.set_square_axes)
 
-        # The five E2 overlay toggles. Sync each once so the .fig defaults
+        # The five overlay toggles. Sync each once so the defaults
         # (_VIS_OPTIONS_CHECKED) are the single source of truth for the view's flags.
         overlay_setters = {
             "Propagation": self.loop_view.set_propagation,
@@ -131,9 +129,8 @@ class VectorcardiogramPage(QWidget):
             self.vis_checks[label].toggled.connect(setter)
             setter(self.vis_checks[label].isChecked())
 
-        # MATLAB re-applies view(23,-45) on every redraw, so its Refresh already doubled
-        # as "reset view". Here the camera survives a redraw (§4.1), leaving Refresh the
-        # only way back to the default pose — so it keeps that job explicitly.
+        # The camera survives a redraw, so Refresh is the only way back to the default
+        # pose — it keeps that job explicitly.
         self.refresh_button.clicked.connect(self._refresh_loop)
 
         for button, view in (
@@ -153,7 +150,7 @@ class VectorcardiogramPage(QWidget):
 
         self.full_vcg_button.clicked.connect(self._open_full_vcg)
         self.animate_button.clicked.connect(self._open_animation)
-        # Show body (H4b) toggles the loop's orientation avatar (MATLAB face_flag).
+        # Show body toggles the loop's orientation avatar.
         self.show_body_button.toggled.connect(self.loop_view.set_show_body)
         self.controller.state_changed.connect(self._sync_enabled)
         self._sync_enabled()
@@ -177,7 +174,7 @@ class VectorcardiogramPage(QWidget):
         self._full_vcg_window.show()
 
     def _open_animation(self) -> None:
-        """The Animate button: the median loop animated in its own window (H4)."""
+        """The Animate button: the median loop animated in its own window."""
         step_text = self.step_edit.text().strip()
         step = int(step_text) if step_text.isdigit() and int(step_text) > 0 else 1
         self._anim_window = AnimatedVcgWindow(
@@ -208,7 +205,7 @@ class VectorcardiogramPage(QWidget):
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(2)
 
-        #: {label: checkbox} for the overlay toggles (wired in E2).
+        #: {label: checkbox} for the overlay toggles.
         self.vis_checks: dict[str, QCheckBox] = {}
         for i, label in enumerate(VIS_OPTIONS):
             check = QCheckBox(label)
@@ -229,7 +226,7 @@ class VectorcardiogramPage(QWidget):
         layout.setSpacing(2)
         self.frontal_button = QPushButton("Frontal")
         self.transverse_button = QPushButton("Transverse")
-        # "L Sagital" is the .fig's verbatim (misspelled) caption — kept as-is.
+        # "L Sagital" is the verbatim (misspelled) caption — kept as-is.
         self.sagital_button = QPushButton("L Sagital")
         for b in (self.frontal_button, self.transverse_button, self.sagital_button):
             layout.addWidget(b)
@@ -243,7 +240,7 @@ class VectorcardiogramPage(QWidget):
         grid.setContentsMargins(6, 2, 6, 4)
         grid.setHorizontalSpacing(2)
         grid.setVerticalSpacing(2)
-        #: rotate-pad buttons keyed by glyph (wired in E1).
+        #: rotate-pad buttons keyed by glyph.
         self.rotate_buttons: dict[str, QPushButton] = {}
         for col, (top_glyph, bottom_glyph) in enumerate(_ROTATE_PAD):
             for row, glyph in ((0, top_glyph), (1, bottom_glyph)):
@@ -275,9 +272,8 @@ class VectorcardiogramPage(QWidget):
     def _build_actions(self) -> QGroupBox:
         """The Show-body toggle stacked above a bold Refresh, in a ``Display`` box.
 
-        Show body toggles the 3D body-orientation inset (the ``face_axis``, H4b) — a
-        checkable button, off by default to match the original's ``face_flag = 0``.
-        Refresh redraws the loop (E1). The box is bottom-aligned in the row (see
+        Show body toggles the 3D body-orientation inset — a checkable button, off by
+        default. Refresh redraws the loop. The box is bottom-aligned in the row (see
         ``__init__``) so it sits flush with the taller boxes.
         """
         box = QGroupBox("Display")

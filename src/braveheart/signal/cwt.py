@@ -2,8 +2,8 @@
 
 Replicates MATLAB's ``[coefs, freqs] = cwt(sig, hz)`` with its default analytic
 Generalized Morse Wavelet (gamma=3, beta=20, 10 voices/octave, 'reflection'
-boundary) as used by ``original/find_and_interpolate_pacing_spikes_12L.m:74``.
-Only numpy/scipy are used. MATLAB's analytic Morse wavelet has a closed form in
+boundary) as used by the pacing-spike detector. Only numpy/scipy are used.
+MATLAB's analytic Morse wavelet has a closed form in
 the frequency domain, so the whole CWT is reproduced exactly via FFT-domain
 filtering (validated to ~2.6e-16 on the complex coefficients and freqs).
 
@@ -140,10 +140,6 @@ def high_freq_coeff_magnitude(
     pacer_maxscale: int,
     freqs: npt.ArrayLike | None = None,
 ) -> npt.NDArray[np.float64]:
-    """Spike-detection feature: ``sum(abs(coefs[:pacer_maxscale]), axis=0)``.
-
-    Mirrors ``high_freq_coeffs = sum(abs(coefficients(1:maxrow, :)), 1);`` in
-    ``find_and_interpolate_pacing_spikes_12L.m``.
-    """
+    """Spike-detection feature: ``sum(abs(coefs[:pacer_maxscale]), axis=0)``."""
     coefs, _ = cwt_morse(sig, hz, freqs=freqs)
     return np.sum(np.abs(coefs[:pacer_maxscale, :]), axis=0)

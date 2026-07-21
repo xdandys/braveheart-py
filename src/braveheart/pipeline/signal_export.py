@@ -1,19 +1,16 @@
-"""Signal / waveform / bundle writers for the GUI export buttons (H2).
+"""Signal / waveform / bundle writers for the GUI export buttons.
 
-These serialize *already-golden* arrays to disk for three MATLAB GUI controls:
+These serialize *already-golden* arrays to disk for three GUI controls:
 
-- ``export_xyz_waveform_button_Callback`` -> :func:`export_xyz_beats`
-  (Section-2 "Export xyz-beats": full-length VCG ``[X Y Z VM]``).
-- ``export_medianbeat_waveform_button_Callback`` -> :func:`export_medians`
-  (Section-4 "Export xyz-medians": 12-lead + XYZVM medians).
-- ``export_mat_data_button_Callback`` -> :func:`export_data_bundle`
-  (Data-Export "Export Signals (.mat)": the big ``data`` struct).
+- :func:`export_xyz_beats` -- "Export xyz-beats": full-length VCG ``[X Y Z VM]``.
+- :func:`export_medians` -- "Export xyz-medians": 12-lead + XYZVM medians.
+- :func:`export_data_bundle` -- "Export Signals (.mat)": the big ``data`` struct.
 
 Pure IO -- no computation -- so they live in the library and the GUI merely calls
-them (PORTING-GUI.md §3). The ``.mat`` files have **no** byte-oracle (scipy's MAT
-container differs from MATLAB's); tests are structural (savemat->loadmat fields +
-arrays). The waveform CSVs mirror MATLAB ``csvwrite`` (bare numeric matrix, no
-header), rendered at ``%.15g`` like the results CSV.
+them. The ``.mat`` files have **no** byte-oracle (scipy's MAT container differs from
+MATLAB's); tests are structural (savemat->loadmat fields + arrays). The waveform
+CSVs mirror MATLAB ``csvwrite`` (bare numeric matrix, no header), rendered at
+``%.15g`` like the results CSV.
 """
 
 from __future__ import annotations
@@ -47,9 +44,9 @@ def export_xyz_beats(vcg: VCG, path: str | Path) -> tuple[Path, Path]:
     """Write ``<path>.mat`` + ``<path>.csv`` -- full-length VCG ``[X Y Z VM]``.
 
     The ``.mat`` and ``.csv`` share ``path``'s base name, differing only by
-    extension (the user names the file via a Save dialog). Mirrors
-    ``braveheart_gui.m:3206`` (``xyz_beats = [vcg.X vcg.Y vcg.Z vcg.VM]`` off the
-    filtered VCG). Returns ``(mat_path, csv_path)``.
+    extension (the user names the file via a Save dialog). The matrix is
+    ``[vcg.X vcg.Y vcg.Z vcg.VM]`` off the filtered VCG. Returns
+    ``(mat_path, csv_path)``.
     """
     base = Path(path)
     matrix = np.column_stack([vcg.X, vcg.Y, vcg.Z, vcg.VM])
@@ -65,7 +62,7 @@ def export_medians(
 ) -> tuple[Path, Path]:
     """Write ``<path>.mat`` + ``<path>.csv`` -- 12-lead + XYZVM median beats.
 
-    Mirrors ``braveheart_gui.m:3178``. The ``.csv`` is a 16-column bare matrix
+    The ``.csv`` is a 16-column bare matrix
     ``[I II III avR avF avL V1..V6 X Y Z VM]`` (no header, no fiducials); the
     ``.mat`` is a struct ``medians`` with lowercase ``vm/x/y/z``, the 12 named
     leads, and the median-beat fiducial samples ``Q/S/Tend``. The two files share
@@ -133,12 +130,11 @@ def export_data_bundle(
 ) -> Path:
     """Write the consolidated signals + results bundle to ``path`` (one ``.mat``).
 
-    Mirrors ``export_mat_data_button_Callback`` (``braveheart_gui.m:4470-4570``): one
-    struct ``data`` bundling raw/filtered ECG+VCG, the median beats + constituent
-    stacks, every metric object, and a ``misc`` sub-struct of scalar metadata. The
-    signals come straight off the retained (post-removal) :class:`BatchOutput`;
-    ``beats`` is passed separately so it carries the GUI's current flags/edits (=
-    MATLAB ``handles.beats``). Structural fidelity only -- no MATLAB byte-parity.
+    One struct ``data`` bundling raw/filtered ECG+VCG, the median beats +
+    constituent stacks, every metric object, and a ``misc`` sub-struct of scalar
+    metadata. The signals come straight off the retained (post-removal)
+    :class:`BatchOutput`; ``beats`` is passed separately so it carries the GUI's
+    current flags/edits. Structural fidelity only -- no MATLAB byte-parity.
     """
     out = Path(path)
     data = {

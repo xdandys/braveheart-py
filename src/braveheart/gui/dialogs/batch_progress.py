@@ -1,5 +1,4 @@
-"""Batch progress + summary dialog (H5) — the port's replacement for the MATLAB
-``waitbar`` + completion ``msgbox`` (``braveheart_batch.m``).
+"""Batch progress + summary dialog.
 
 Owns a :class:`~braveheart.gui.batch_runner.BatchWorker` on a :class:`QThread`,
 showing a progress bar + current-file label while the run proceeds and, on

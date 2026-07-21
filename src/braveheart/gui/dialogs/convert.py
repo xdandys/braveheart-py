@@ -1,10 +1,9 @@
-"""Convert-ECG flow (H5) — ``convert_format_button_Callback`` (``braveheart_gui.m``).
+"""Convert-ECG flow.
 
-MATLAB first asks *This File* vs *Directory of Files* (a ``questdlg``), then writes
-unformatted ``.txt`` — the only output format the tool supports. The port keeps that
-two-branch flow; the single-file branch uses a native Save dialog (safer than
-MATLAB's silent overwrite, consistent with the H2 export dialogs), and the directory
-branch converts every matching file in a chosen folder behind a wait cursor.
+First asks *This File* vs *Directory of Files*, then writes unformatted ``.txt`` — the
+only output format the tool supports. The single-file branch uses a native Save dialog;
+the directory branch converts every matching file in a chosen folder behind a wait
+cursor.
 
 Exposed as ``run_convert(window)`` so :class:`MainWindow` wires it in one line; it
 reaches the controller (the only library caller) and the window's file-format /

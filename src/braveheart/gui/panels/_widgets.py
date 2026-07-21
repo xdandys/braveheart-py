@@ -36,13 +36,12 @@ from braveheart.gui.theme import (
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-#: The four traces stacked top-to-bottom (display_leads.m), shared by the rhythm
-#: (Section 2) and median (Section 4) panels.
+#: The four traces stacked top-to-bottom, shared by the rhythm and median panels.
 LEAD_ROWS = ("X", "Y", "Z", "VM")
 
-#: Primary-action button heights. The MATLAB reference draws these distinctly
-#: taller than the flat secondary buttons; the global padding alone doesn't
-#: reproduce that, so the buttons opt in via setMinimumHeight.
+#: Primary-action button heights, drawn distinctly taller than the flat secondary
+#: buttons; the global padding alone doesn't reproduce that, so the buttons opt in
+#: via setMinimumHeight.
 PRIMARY_BUTTON_HEIGHT = 32  # Calculate/Reset/Import
 LOAD_BUTTON_HEIGHT = 34  # Load/Reload
 BATCH_BUTTON_HEIGHT = 40  # Batch (tallest; spans two rows in the reference)
@@ -147,8 +146,7 @@ def titled_combo(
 ) -> tuple[QWidget, QComboBox]:
     """A small caption above a single dropdown (no surrounding frame).
 
-    Matches the MATLAB reference, where these dropdowns are a bare label directly
-    above a flat ``popupmenu``, not a bordered ``uipanel``. Returns the container
+    A bare label directly above a flat combo, not a bordered box. Returns the container
     and the combo so callers can wire the combo without a dynamic attribute.
     """
     box = QWidget()
@@ -166,7 +164,7 @@ def titled_combo(
 
 
 def numeric_edit(value: str, width: int = 40) -> QLineEdit:
-    """A short editable field showing a default numeric ``value`` (inert in A2)."""
+    """A short editable field showing a default numeric ``value``."""
     edit = QLineEdit(value)
     edit.setMaximumWidth(width)
     edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -308,8 +306,7 @@ def recolor_labels(pairs: Iterable[tuple[QLabel, str]], theme: Theme) -> None:
 def plot_placeholder(min_height: int = LEAD_PLOT_MIN_HEIGHT) -> QFrame:
     """An empty, sunken, base-colored frame standing in for a plot canvas.
 
-    Stages B1/D1 replace these with the real themed canvas; keeping the plot
-    region a swappable child means the surrounding controls never move.
+    Keeping the plot region a swappable child means the surrounding controls never move.
     """
     frame = QFrame()
     frame.setObjectName("plotPlaceholder")

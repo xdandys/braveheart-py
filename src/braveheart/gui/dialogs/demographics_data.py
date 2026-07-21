@@ -1,10 +1,8 @@
-"""Demographics "View Data" table (``PORTING-GUI.md`` H3).
+"""Demographics "View Data" table.
 
-Port of ``braveheart_gui.m:5736-5756`` (``read_xml_metadata_button``): MATLAB pulls
-the file's XML metadata and shows it transposed in a small ``uitable`` titled "ECG
-Data Summary". The port renders the parsed :class:`~braveheart.io.EcgDemographics`
-(the subset the loaders model — age / sex / race) as a read-only two-column
-name/value :class:`QTableWidget`.
+Shows a file's XML metadata in a small table titled "ECG Data Summary": renders the
+parsed :class:`~braveheart.io.EcgDemographics` (the subset the loaders model — age /
+sex / race) as a read-only two-column name/value :class:`QTableWidget`.
 
 Pure view logic — a snapshot of ``state.file_demographics`` taken at construction; it
 does not subscribe to any signal. A data table is not a plot, so it carries no
@@ -28,7 +26,7 @@ from PySide6.QtWidgets import (
 
 from braveheart.io import EcgDemographics
 
-#: Nicer row captions than the raw dataclass field names (MATLAB's M-struct labels).
+#: Nicer row captions than the raw dataclass field names.
 _CAPTIONS = {
     "filename": "Filename",
     "patient_id": "Patient ID",

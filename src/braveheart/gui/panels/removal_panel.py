@@ -1,14 +1,13 @@
-"""Section 9 — PVC / Outlier removal.
+"""PVC / Outlier removal.
 
 The "Outlier Removal" box (Remove Outliers / Outlier Data buttons, the z-score
 Cutoff, and the Auto checkbox) and the "PVC Removal/Extraction" box (X-Corr % + RMSE
 thresholds, the Remove-Native / Remove-PVCs radio pair, PVC Data / Remove PVCs
-buttons, and its Auto checkbox). Removal is wired in F4.
+buttons, and its Auto checkbox).
 
-MATLAB stacks these two ``uipanel``s inside the far-right "Annotated Beats" column
-with no Section-9 heading of their own, so this panel is an untitled container of the
-two titled boxes — a sibling of
-:class:`~braveheart.gui.panels.beat_editor.BeatEditor`.
+These two boxes stack inside the far-right "Annotated Beats" column with no heading of
+their own, so this panel is an untitled container of the two titled boxes — a sibling
+of :class:`~braveheart.gui.panels.beat_editor.BeatEditor`.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ if TYPE_CHECKING:
 
 
 class RemovalPanel(QWidget):
-    """Section 9: outlier + PVC removal controls."""
+    """Outlier + PVC removal controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -49,10 +48,10 @@ class RemovalPanel(QWidget):
         layout.addWidget(self._build_outlier_box())
         layout.addWidget(self._build_pvc_box())
 
-        # Outlier diagnostic popup (H1): Outlier Data opens the 6-row interval/area
-        # outlier figure, gated on Calculate (it needs the flagged beat set). The
-        # launched window is retained so Qt does not garbage-collect it. PVC Data
-        # (H1) opens the cross-correlation PvcDataCanvas figure on the same path.
+        # Outlier diagnostic popup: Outlier Data opens the 6-row interval/area outlier
+        # figure, gated on Calculate (it needs the flagged beat set). The launched
+        # window is retained so Qt does not garbage-collect it. PVC Data opens the
+        # cross-correlation PvcDataCanvas figure on the same path.
         self._figure_windows: list[QWidget] = []
         self.outlier_data_button.clicked.connect(self._open_outlier)
         self.pvc_data_button.clicked.connect(self._open_pvc_data)
@@ -87,8 +86,7 @@ class RemovalPanel(QWidget):
         row = QHBoxLayout(box)
         row.setContentsMargins(6, 2, 6, 4)
         row.setSpacing(6)
-        # Two-line labels in MATLAB (HTML <center>...<br/>...); a newline renders
-        # the same two lines in a Qt button.
+        # Two-line labels; a newline renders the two lines in a Qt button.
         self.remove_outliers_button = set_bold(QPushButton("Remove\nOutliers"))
         self.outlier_data_button = QPushButton("Outlier\nData")
         row.addWidget(self.remove_outliers_button)
@@ -132,9 +130,7 @@ class RemovalPanel(QWidget):
             thresh.addLayout(row)
         layout.addLayout(thresh)
 
-        # Radio pair. NOTE the MATLAB tag names invert their labels (keeppvc_button
-        # shows "Remove Native", keepnative_button shows "Remove PVCs"); we keep the
-        # label strings and let the group enforce exclusivity. Default = "Remove PVCs".
+        # Radio pair; the group enforces exclusivity. Default = "Remove PVCs".
         radios = QHBoxLayout()
         radios.setSpacing(12)
         self.remove_native_radio = QRadioButton("Remove Native")
@@ -149,7 +145,7 @@ class RemovalPanel(QWidget):
         layout.addLayout(radios)
 
         # Action row. "Remove PVCs" also appears here as the action button (distinct
-        # from the same-labelled radio above — both are faithful to MATLAB).
+        # from the same-labelled radio above).
         actions = QHBoxLayout()
         actions.setSpacing(4)
         self.pvc_data_button = QPushButton("PVC Data")

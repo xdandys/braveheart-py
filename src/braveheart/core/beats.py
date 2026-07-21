@@ -1,24 +1,24 @@
-"""``Beats`` — the beat-annotation container (``original/Beats.m``).
+"""``Beats`` — the beat-annotation container.
 
 A ``Beats`` instance is an annotation of a :class:`~braveheart.core.vcg.VCG`:
 parallel arrays of the fiducial sample indices (``Q``, ``QRS`` = R-peak, ``S``,
 ``T`` = T-peak, ``Tend``) plus the per-beat ``outlier``/``pvc`` flags and the
 removed-beat bookkeeping. Nothing about the VCG signal itself is stored.
 
-Construction dispatches (:meth:`annotate`) to the Stage-4 annotators — the
-heuristic :func:`~braveheart.annotate.automf_annotate` for the multi-beat rhythm
-(and ``median_reanno_method='Std'``), or :func:`~braveheart.annotate.nnet` (V2)
-for a single median beat. The selection/edit methods wrap the other Stage-4
-pure functions: :meth:`medianloc` (:func:`~braveheart.annotate.com_or_rpeak` +
+Construction dispatches (:meth:`annotate`) to the annotators — the heuristic
+:func:`~braveheart.annotate.automf_annotate` for the multi-beat rhythm (and
+``median_reanno_method='Std'``), or :func:`~braveheart.annotate.nnet` (V2) for a
+single median beat. The selection/edit methods wrap the other pure functions:
+:meth:`medianloc` (:func:`~braveheart.annotate.com_or_rpeak` +
 :func:`~braveheart.annotate.medianloc`), :meth:`find_pvcs`
 (:func:`~braveheart.annotate.pvc_stats`, 2-of-3-lead vote), :meth:`find_outliers`
 (:func:`~braveheart.annotate.find_outliers`, ``row(Q) | row(RT)``).
 
 Index convention: all fiducials are stored **0-based** (consistent with the
-Stage-4 ``annotate`` layer). :func:`~braveheart.annotate.nnet` returns 1-based
-fiducials, so :meth:`annotate` subtracts 1 on ingest. The MATLAB goldens are
-1-based; tests bridge with ``+1``. Value semantics: every edit returns a new
-``Beats``. ``septum`` and the V1 net are intentionally not ported.
+``annotate`` layer). :func:`~braveheart.annotate.nnet` returns 1-based fiducials,
+so :meth:`annotate` subtracts 1 on ingest. The MATLAB goldens are 1-based; tests
+bridge with ``+1``. Value semantics: every edit returns a new ``Beats``.
+``septum`` and the V1 net are intentionally not ported.
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def _farr(x: npt.ArrayLike | None) -> npt.NDArray[np.float64]:
 
 @dataclass(frozen=True)
 class Beats:
-    """Beat annotations of a VCG (``Beats.m``); fiducials stored 0-based."""
+    """Beat annotations of a VCG; fiducials stored 0-based."""
 
     Q: npt.NDArray[np.float64] = field(default_factory=_empty_float)
     QRS: npt.NDArray[np.float64] = field(default_factory=_empty_float)

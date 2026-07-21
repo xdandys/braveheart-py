@@ -1,13 +1,11 @@
-"""PVC Data diagnostic popup (``PORTING-GUI.md`` H1).
+"""PVC Data diagnostic popup.
 
-Port of ``pvc_data_visualization.m``, launched by the Section-9 **PVC Data** button. A
-13-row stack: for each of the X/Y/Z leads, three rows — the reference beat's normalized
-cross-correlation and normalized-RMSE values as text grids (each beat's value bolded red
-when it crosses the PVC threshold) and a PVC-marker bar — then a final ≥2-of-3-lead
-consensus marker bar.
+Launched by the **PVC Data** button. A 13-row stack: for each of the X/Y/Z leads,
+three rows — the reference beat's normalized cross-correlation and normalized-RMSE
+values as text grids (each beat's value bolded red when it crosses the PVC threshold)
+and a PVC-marker bar — then a final ≥2-of-3-lead consensus marker bar.
 
-Pure view logic — the per-lead reference rows and markers come from the golden
-``com_or_rpeak`` + ``pvc_stats`` via the controller's
+Pure view logic — the per-lead reference rows and markers come from the controller's
 :meth:`~braveheart.gui.controller.Controller.pvc_diagnostics`; the canvas only lays them
 out. The right-click Save-.png / Pop-Out contract is inherited from :class:`MplCanvas`.
 """
@@ -32,7 +30,7 @@ _FLAG_FONT = 10  # flagged (bold-red) values print a little larger so they stand
 
 
 class PvcDataCanvas(MplCanvas):
-    """PVC cross-correlation / RMSE / marker board (``pvc_data_visualization.m``)."""
+    """PVC cross-correlation / RMSE / marker board."""
 
     _FIG_INCHES = (9.0, 10.0)
     _WINDOW_SIZE = (900, 1000)

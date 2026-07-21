@@ -1,9 +1,8 @@
 """2D overlays floated over the 3D VCG loop: the legend and the Speed colorbar.
 
-pyqtgraph GL has neither a legend nor a colorbar, and MATLAB draws both
-(``build_legend``, ``plot_speed_colored``'s ``colorbar``). These are plain ``QWidget``s
-**parented to the GL view** — a child of a ``QOpenGLWidget`` composites over its
-framebuffer, whereas a sibling would hide behind the native GL surface. No
+pyqtgraph GL has neither a legend nor a colorbar, and MATLAB draws both. These are plain
+``QWidget``s **parented to the GL view** — a child of a ``QOpenGLWidget`` composites
+over its framebuffer, whereas a sibling would hide behind the native GL surface. No
 ``pyqtgraph.opengl`` import here, so the module stays importable/testable offscreen; the
 renderer only *creates* them when a real GL view exists.
 
@@ -140,7 +139,7 @@ class LegendOverlay(QFrame):
 
 
 class ColorbarOverlay(QWidget):
-    """A vertical jet colorbar for the Speed overlay (``colorbar`` eastoutside)."""
+    """A vertical jet colorbar for the Speed overlay."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)

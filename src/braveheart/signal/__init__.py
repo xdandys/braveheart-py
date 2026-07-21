@@ -1,10 +1,9 @@
-"""Signal-processing primitives (Stage 2 compat layer; Stage 3 builds on it).
+"""Signal-processing primitives.
 
-MATLAB-compat wavelet/filter/peak primitives ported from the feasibility study:
-MODWT/iMODWT, MODWT wavelet denoising (``wden``), median filter, baseline-wander
-removal, the ``findpeaks`` option-set replica, the wavelet R-peak detector,
-polyphase ``resample`` and the analytic Morse-wavelet CWT. All golden-tested
-against the MATLAB original.
+MATLAB-compat wavelet/filter/peak primitives: MODWT/iMODWT, MODWT wavelet
+denoising (``wden``), median filter, baseline-wander removal, the ``findpeaks``
+option-set replica, the wavelet R-peak detector, polyphase ``resample`` and the
+analytic Morse-wavelet CWT. All golden-tested against the MATLAB original.
 """
 
 from __future__ import annotations

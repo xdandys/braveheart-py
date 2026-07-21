@@ -1,7 +1,6 @@
 """MATLAB-compatible ``quantile`` / ``prctile`` / ``median(...,'omitnan')``.
 
-Replicates the Statistics-Toolbox quantile family used throughout BraveHeart
-(e.g. ``original/Beat_Stats.m``, ``original/baseline_voltage.m``).
+Replicates the Statistics-Toolbox quantile family used throughout BraveHeart.
 
 MATLAB algorithm: sort the non-NaN data, assign each order statistic the
 **Hazen** plotting position ``pk = (k - 0.5) / n`` (``numpy`` ``method='hazen'``,

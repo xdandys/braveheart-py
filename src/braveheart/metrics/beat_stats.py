@@ -1,9 +1,8 @@
 """``BeatStats`` + ``HRVCalc`` -- beat-interval and HRV statistics.
 
-Ports ``original/Beat_Stats.m`` and ``original/HRV_Calc.m``. Unlike the other
-``metrics/`` containers (one scalar per field), several fields here are
-**variable-length vectors** (``RR``, ``RR_n``, ``RR_pct``, ``RR_sd`` …), so
-:meth:`values` cannot be a flat array and golden comparison is per-field.
+Unlike the other ``metrics/`` containers (one scalar per field), several fields
+here are **variable-length vectors** (``RR``, ``RR_n``, ``RR_pct``, ``RR_sd`` …),
+so :meth:`values` cannot be a flat array and golden comparison is per-field.
 
 MATLAB empty (``[]``) vs NaN is preserved: HRV fields that MATLAB leaves ``[]``
 (the ``<= 1`` RR-interval case) become empty arrays -- or ``None`` for the scalar
@@ -41,8 +40,8 @@ def _std1(x: npt.NDArray[np.float64]) -> float:
     """MATLAB ``std(x)`` (sample std, ``ddof=1``).
 
     MATLAB-parity: ``std`` of a single observation is ``0`` (not ``0/0`` -> NaN);
-    ``std([])`` is NaN. Matches ``std(RR_n)`` in ``HRV_Calc.m`` when only one
-    normal-to-normal interval survives (e.g. a 3-beat record -> SDNN = 0).
+    ``std([])`` is NaN. Occurs when only one normal-to-normal interval survives
+    (e.g. a 3-beat record -> SDNN = 0).
     """
     if x.size == 0:
         return float("nan")
@@ -53,7 +52,7 @@ def _std1(x: npt.NDArray[np.float64]) -> float:
 
 @dataclass(frozen=True)
 class HRVCalc:
-    """Basic HRV indices from a :class:`Beats` rhythm (``HRV_Calc.m`` order)."""
+    """Basic HRV indices from a :class:`Beats` rhythm (MATLAB field order)."""
 
     RR_n: npt.NDArray[np.float64]
     RR: npt.NDArray[np.float64]
@@ -68,7 +67,7 @@ class HRVCalc:
 
     @classmethod
     def from_beats(cls, beats: Beats, sample_time: float) -> HRVCalc:
-        """Compute HRV indices (``HRV_Calc`` constructor).
+        """Compute HRV indices.
 
         Rebuilds the full beat list from ``QRS`` plus the four ``QRS_rem_*``
         removal lists, marks removed beats, and derives RR (all beats) and RR_n
@@ -124,7 +123,7 @@ class HRVCalc:
                 _rms(np.diff(rr_n)) if rr_n.size > 1 else float("nan")
             )
         else:
-            # <= 1 RR interval: MATLAB HRV_Calc leaves these []; render as the
+            # <= 1 RR interval: MATLAB leaves these []; render as the
             # empty cell (None -> "") rather than "NaN". Distinct from a real NaN
             # in the > 1 branch above (RR_n collapsed -> std([]) = NaN).
             rr_pct = empty
@@ -141,13 +140,13 @@ class HRVCalc:
 
     @staticmethod
     def labels() -> list[str]:
-        """The 10 HRV field names in order (``HRV_Calc`` properties)."""
+        """The 10 HRV field names in order."""
         return [f.name for f in fields(HRVCalc)]
 
 
 @dataclass(frozen=True)
 class BeatStats:
-    """QRS/JT/QT interval stats + embedded HRV (``Beat_Stats.m`` property order)."""
+    """QRS/JT/QT interval stats + embedded HRV (MATLAB property order)."""
 
     qrs_median: float
     qrs_min: float
@@ -174,7 +173,7 @@ class BeatStats:
 
     @classmethod
     def from_beats(cls, beats: Beats, sample_time: float) -> BeatStats:
-        """Compute interval stats + HRV (``Beat_Stats`` constructor).
+        """Compute interval stats + HRV.
 
         ``qrs = sample_time*(S-Q)``, ``jt = sample_time*(Tend-S)``, ``qt =
         sample_time*(Tend-Q)`` over all beats; each gets median (NaN-omitting),
@@ -204,11 +203,11 @@ class BeatStats:
 
     @staticmethod
     def labels() -> list[str]:
-        """The 22 field names in order (``Beat_Stats`` properties)."""
+        """The 22 field names in order."""
         return [f.name for f in fields(BeatStats)]
 
     def cells(self) -> list[str]:
-        """CSV cells (``Beat_Stats.cells``): every field ``mat2str(x')``-stripped.
+        """CSV cells: every field ``mat2str(x')``-stripped.
 
         Scalar interval stats render as bare numbers; the variable-length RR/HRV
         vectors render space-joined (e.g. ``"936 936 938"``).

@@ -1,10 +1,10 @@
-"""Section 6.2 — the **VCG Calculations** page (``tab2`` of the center stack).
+"""The **VCG Calculations** page (``tab2`` of the center stack).
 
 The grouped GEH/VCG measurement grid (11 sub-panels, 51 readouts) plus the Data
-Export block. Values fill ``self.readouts``, keyed by the MATLAB ``.fig`` ``*_txt``
-tags. The per-family label colors are ``braveheart_gui.fig`` ForegroundColor
-(QRS=blue, T=red, SVG=green, SAI QRST/vm=magenta, 3D-QRST angles=orange, rest=black),
-recolored per theme by the inherited :meth:`~._readout_page.ReadoutPage.retheme`.
+Export block. Values fill ``self.readouts``, keyed by the ``*_txt`` tags. The
+per-family label colors (QRS=blue, T=red, SVG=green, SAI QRST/vm=magenta, 3D-QRST
+angles=orange, rest=black) are recolored per theme by the inherited
+:meth:`~._readout_page.ReadoutPage.retheme`.
 """
 
 from __future__ import annotations
@@ -28,11 +28,11 @@ if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
     from braveheart.gui.panels._widgets import Cell
 
-#: Hidden green "Success!" indicator color (theme-invariant); H2 shows it on export.
+#: Hidden green "Success!" indicator color (theme-invariant); shown on export.
 _SUCCESS_GREEN = "color: rgb(0,179,0);"
 
-#: The Basic Parameters box (uipanel15) — 8 black values tiled 2 cols x 4 rows,
-#: row-major (HR|QT, QRS|QTc-Baz, JT|QTc-Fr, Tpeak|Tpeak/QT). ``(tag, caption)``.
+#: The Basic Parameters box — 8 black values tiled 2 cols x 4 rows, row-major
+#: (HR|QT, QRS|QTc-Baz, JT|QTc-Fr, Tpeak|Tpeak/QT). ``(tag, caption)``.
 BASIC_PARAMS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     (("hr_txt", "HR (bpm):"), ("qt_txt", "QT (ms):")),
     (("qrs_txt", "QRS (ms):"), ("qtc_b_txt", "QTc (Baz):")),
@@ -40,9 +40,9 @@ BASIC_PARAMS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     (("tpeak_txt", "Tpeak:"), ("tpeak_qt_txt", "Tpeak/QT:")),
 ]
 
-#: The three Peak|Area vector boxes (uipanel23/24/25), each a uniform color over three
-#: rows (Mag/Az/El). Each is
-#: ``(title, color_field, [((peak_tag, peak_cap), (area_tag, area_cap)), ...])``.
+#: The three Peak|Area vector boxes, each a uniform color over three rows (Mag/Az/El).
+#: Each is ``(title, color_field, [((peak_tag, peak_cap), (area_tag, area_cap)),
+#: ...])``.
 #: Titles double the ``&`` (``&&``) so QGroupBox renders a literal ampersand instead of
 #: swallowing it as a mnemonic accelerator.
 VECTOR_BOXES: list[tuple[str, str, list[tuple[tuple[str, str], tuple[str, str]]]]] = [
@@ -78,8 +78,8 @@ VECTOR_BOXES: list[tuple[str, str, list[tuple[tuple[str, str], tuple[str, str]]]
     ),
 ]
 
-#: The single-column measurement boxes (uipanel36/18/19/21/123/89/87). Each row is
-#: ``(tag, caption, color_field)`` — ``color_field`` ``None`` = default black.
+#: The single-column measurement boxes. Each row is ``(tag, caption, color_field)`` —
+#: ``color_field`` ``None`` = default black.
 COLUMN_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
     (
         "SVG Components (mV·ms)",
@@ -118,9 +118,10 @@ COLUMN_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
             ("svg_qrs_angle_area_txt", "Area SVG-Area QRS Ang:", None),
             ("svg_t_angle_area_txt", "Area SVG-Area T Ang:", None),
             ("svg_svg_angle_txt", "Area SVG-Area SVG Ang:", None),
-            # The .fig captions this "Area SVG-Area QRS Ang:", a verbatim duplicate of
-            # svg_qrs_angle_area's caption above. The field is the angle between the
-            # *area* SVG vector and the *peak* QRS vector (geh.py:219) — fixed per §4.1.
+            # The original captions this "Area SVG-Area QRS Ang:", a verbatim duplicate
+            # of the svg_qrs_angle_area caption above. The field is actually the angle
+            # between the *area* SVG vector and the *peak* QRS vector — caption fixed
+            # here.
             ("svg_area_qrs_peak_angle_txt", "Area SVG-Peak QRS Ang:", None),
         ],
     ),
@@ -150,7 +151,7 @@ COLUMN_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
 
 
 class VcgCalcPage(ReadoutPage):
-    """Center page 6.2: the GEH/VCG measurement grid + Data Export."""
+    """The GEH/VCG measurement grid + Data Export."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(controller, parent)
@@ -235,8 +236,7 @@ class VcgCalcPage(ReadoutPage):
     # -- Data Export -----------------------------------------------------------
 
     def _build_export(self) -> QGroupBox:
-        # Each Export button opens a native Save dialog (H2 §4 UX improvement over
-        # MATLAB's fixed Dir/File/Select fields) — so the panel is just the Note
+        # Each Export button opens a native Save dialog, so the panel is just the Note
         # field + the two buttons + the "Success!" indicator.
         box = QGroupBox("Data Export")
         outer = QVBoxLayout(box)
@@ -255,7 +255,7 @@ class VcgCalcPage(ReadoutPage):
         buttons.setSpacing(4)
         self.export_button = set_bold(QPushButton("Export Data…"))
         self.export_mat_button = set_bold(QPushButton("Export Signals…"))
-        #: Hidden green "Success!" indicator; H2 shows it after a successful export.
+        #: Hidden green "Success!" indicator; shown after a successful export.
         self.success_label = set_bold(tiny(QLabel("Success!")))
         self.success_label.setStyleSheet(_SUCCESS_GREEN)
         self.success_label.setVisible(False)

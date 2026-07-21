@@ -9,8 +9,8 @@ Subclasses build their axes once in ``_build`` and repaint data in ``refresh``;
 both a ``state_changed`` (new data) and a ``theme_changed`` (recolor) trigger a
 ``refresh``. The chart-interaction contract's matplotlib half (right-click Save
 as .png / Pop Out via :class:`~braveheart.gui.plots.chart_menu.ChartMenuMixin`)
-lives here now — E3 brought it forward, mirroring how E1 shipped the GL half, so
-every 2D canvas (speed graph, median beats, lead panel) carries it uniformly.
+lives here, so every 2D canvas (speed graph, median beats, lead panel) carries it
+uniformly.
 
 Import order matters: PySide6 is imported before matplotlib so the Agg-Qt backend
 binds the already-loaded Qt (see ``tests/gui/conftest.py`` ``QT_API`` guard).
@@ -160,7 +160,7 @@ class MplCanvas(ChartMenuMixin, FigureCanvasQTAgg):
 class _MplWindow(QWidget):
     """A standalone window hosting a 2D canvas (same right-click menu, bigger surface).
 
-    Used both by ``MplCanvas.pop_out`` and by the Section-7 figure launchers (G1),
+    Used both by ``MplCanvas.pop_out`` and by the Section-7 figure launchers,
     which is why the size + title come from the canvas rather than being hard-coded.
 
     Above the canvas sits matplotlib's native :class:`NavigationToolbar2QT` (Home /

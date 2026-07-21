@@ -1,11 +1,11 @@
-"""``VCGMorphology`` -- VCG-loop morphology metrics (``original/VCG_Morphology.m``).
+"""``VCGMorphology`` -- VCG-loop morphology metrics.
 
 The 42 ``vcg_morph`` metrics of a median beat: loop planarity/SVD, Total Cosine
 R-to-T (TCRT), T-wave morphology dispersion/residuum (TMD/TWR), and QRS-loop
-rotation direction. :meth:`VCGMorphology.from_beats` mirrors the MATLAB
-constructor; :meth:`VCGMorphology.labels` gives the exact golden field order.
+rotation direction. :meth:`VCGMorphology.labels` gives the exact golden field
+order.
 
-Ported helpers:
+Helpers:
 
 - :func:`plane_svd` -- best-fit-plane SVD of a VCG loop. Loop area/perimeter use
   **shapely** (``make_valid``) in place of MATLAB ``polyshape`` (self-intersection
@@ -13,10 +13,10 @@ Ported helpers:
 - :func:`svd_twave` -- TMD + TWR over the median 8-lead ECG T window.
 - :func:`svd_8lead` / :func:`tcrt_width_est` / :func:`tcrt` -- Total Cosine R-to-T.
 
-Follows the established seam discipline: ``Beats`` fiducials are 0-based; the
-dense index bookkeeping of ``tcrt``/``svd_8lead``/``tcrt_width_est`` is kept in
-MATLAB's 1-based convention internally (converted at the boundary) so the
-load-bearing off-by-one in ``tcrt`` stays visibly faithful.
+``Beats`` fiducials are 0-based; the dense index bookkeeping of
+``tcrt``/``svd_8lead``/``tcrt_width_est`` is kept in MATLAB's 1-based convention
+internally (converted at the boundary) so the load-bearing off-by-one in ``tcrt``
+stays visibly faithful.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ _LOOP_DIR_FIELDS = frozenset(
 
 
 class PlaneSVDResult(NamedTuple):
-    """Outputs of :func:`plane_svd` (subset of ``plane_svd.m`` used downstream)."""
+    """Outputs of :func:`plane_svd` (subset used downstream)."""
 
     normal: npt.NDArray[np.float64]  # N = V[:,2], best-fit-plane normal
     A: float
@@ -65,7 +65,7 @@ class PlaneSVDResult(NamedTuple):
 
 
 def plane_svd(x: npt.ArrayLike, y: npt.ArrayLike, z: npt.ArrayLike) -> PlaneSVDResult:
-    """Fit a VCG loop to a plane by SVD (``original/plane_svd.m``).
+    """Fit a VCG loop to a plane by SVD.
 
     Returns the plane normal, planarity residual (``S3^2``), RMSE of the
     projection, per-singular-value variance %, the singular values, the 3x3 basis
@@ -162,7 +162,7 @@ def _polyshape_area_perimeter(
 def svd_twave(
     leads8: npt.NDArray[np.float64], s_idx: int, tend_idx: int
 ) -> tuple[float, float, float]:
-    """T-wave morphology dispersion (TMD) + residuum (TWR) (``original/svd_twave.m``).
+    """T-wave morphology dispersion (TMD) + residuum (TWR).
 
     ``leads8`` is the median ECG as an ``N x 8`` array with columns in
     :data:`_LEADS8` order. ``s_idx``/``tend_idx`` are **0-based** window bounds
@@ -205,7 +205,7 @@ def tcrt_width_est(
     qoff: int,
     threshold: float,
 ) -> tuple[int, int, int, int, int]:
-    """QRS-peak edges at ``threshold``x peak within the QRS (``tcrt_width_est.m``).
+    """QRS-peak edges at ``threshold``x peak within the QRS.
 
     All indices are **1-based** (MATLAB convention, kept internal to the TCRT
     helpers). Returns ``(width, qrwidth, rswidth, start_qrs, end_qrs)``; only
@@ -238,7 +238,7 @@ def svd_8lead(
     int,
     int,
 ]:
-    """Project the 8-lead ECG into its SVD basis (``original/svd_8lead.m``).
+    """Project the 8-lead ECG into its SVD basis.
 
     ``leads8`` is ``N x 8`` (columns :data:`_LEADS8`). ``qon``/``qoff`` are
     **1-based** QRS bounds. Returns ``(s1, s2, s3, E3, timeRs, timeRe)`` -- the
@@ -271,13 +271,13 @@ def tcrt(
     hz: float,
     cutpt: float = 0.7,
 ) -> tuple[float, float]:
-    """Total Cosine R-to-T + its angle (``original/tcrt.m``; Acar et al. 1999).
+    """Total Cosine R-to-T + its angle (Acar et al. 1999).
 
     ``leads8`` is the median ECG ``N x 8`` (columns :data:`_LEADS8`). ``q``/``s`` and
     ``tend`` are **0-based** fiducials (QRS onset, QRS offset, T offset =
     ``fidpts(1/3/4)``).
     ``cutpt`` (fraction of E3 max defining the QRS-peak window) is the hardcoded
-    ``0.7`` from ``VCG_Morphology.m``. Returns ``(TCRT, TCRT_angle_deg)``.
+    ``0.7``. Returns ``(TCRT, TCRT_angle_deg)``.
     """
     qon, qoff, toff = q + 1, s + 1, tend + 1  # 1-based (MATLAB internal convention)
 
@@ -356,11 +356,11 @@ class VCGMorphology:
 
     @classmethod
     def from_beats(cls, ecg: ECG12, vcg: VCG, beats: Beats) -> VCGMorphology:
-        """Compute all 42 metrics (``VCG_Morphology`` constructor).
+        """Compute all 42 metrics.
 
         ``ecg``/``vcg`` are the median 12-lead ECG and median VCG; ``beats`` a
         single-beat :class:`Beats` (0-based fiducials). If any fiducial is NaN,
-        returns :meth:`allnan` (mirrors the ``allnan()`` error fallback).
+        returns :meth:`allnan`.
         """
         if np.isnan(beats.beatmatrix()).any():
             return cls.allnan()
@@ -374,7 +374,7 @@ class VCGMorphology:
 
         leads8 = np.column_stack([getattr(ecg, name) for name in _LEADS8])
 
-        # TCRT (cutpt 0.7 hardcoded in VCG_Morphology.m, not from Annoparams)
+        # TCRT (cutpt 0.7 hardcoded, not from Annoparams)
         tcrt_val, tcrt_angle = tcrt(leads8, q, s, tend, ecg.hz)
 
         # Loop morphology: T loop = X/Y/Z[S:Tend], QRS loop = X/Y/Z[Q:S] (inclusive)
@@ -449,21 +449,21 @@ class VCGMorphology:
 
     @classmethod
     def allnan(cls) -> VCGMorphology:
-        """A VCGMorphology with every metric NaN (``VCG_Morphology.allnan``).
+        """A VCGMorphology with every metric NaN.
 
-        Mirrors MATLAB ``allnan()``: every property (including the loop-normal
-        vectors and the string direction fields) is set to NaN as the error
-        fallback, so the container stays type-uniform for the batch NaN check.
+        Every property (including the loop-normal vectors and the string direction
+        fields) is set to NaN as the error fallback, so the container stays
+        type-uniform for the batch NaN check.
         """
         return cls(**dict.fromkeys(cls.labels(), float("nan")))  # type: ignore[arg-type]
 
     @staticmethod
     def labels() -> list[str]:
-        """The 42 metric field names in order (``VCG_Morphology.labels``)."""
+        """The 42 metric field names in order."""
         return [f.name for f in fields(VCGMorphology)]
 
     def cells(self) -> list[str]:
-        """CSV cells (``VCG_Morphology.cells``).
+        """CSV cells.
 
         The 4 loop-direction fields (:data:`_LOOP_DIR_FIELDS`) pass through as
         text; every numeric field is ``mat2str(x')``-stripped (so even scalars

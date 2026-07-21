@@ -1,8 +1,7 @@
-"""R-peak detection and QRS-width estimation (MATLAB parity for
-``findpeaksecg.m`` / ``qrs_width_est.m``).
+"""R-peak detection and QRS-width estimation (MATLAB parity).
 
-All sample indices are **0-based** (Pythonic); the MATLAB goldens are 1-based, so
-tests bridge with ``+1``. Index differences (widths) are base-independent.
+All sample indices are **0-based** (Pythonic); the MATLAB originals are 1-based.
+Index differences (widths) are base-independent.
 """
 
 from __future__ import annotations

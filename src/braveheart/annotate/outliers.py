@@ -1,22 +1,17 @@
 """Outlier-beat detection and PVC detection.
 
-Port of ``original/find_outliers.m`` and ``original/pvc_stats.m`` (plus the trivial
-``original/minQRSTwindow.m``). Both operate on a plain multi-beat fiducial stack +
-a single lead, so they land in the pure-array Stage-4 layer with no ``Beats``-class
-dependency: the names ``beatsig``/``norm_corr_matrix``/``rmse_matrix`` inside
-``pvc_stats.m`` are local variables, not class methods.
+Both operate on a plain multi-beat fiducial stack + a single lead, with no
+``Beats``-class dependency.
 
 Index convention: 0-based sample indices in and out (goldens 1-based; tests bridge
-with ``+1``). The ``Beats``-class glue is Stage 5: ``Beats.find_outliers`` reduces
-the 6-row matrix to ``row(RT) | row(QR)``; ``Beats.find_pvcs`` runs
-:func:`pvc_stats` once per X/Y/Z lead and flags a beat only when >=2 of 3 leads
-agree.
+with ``+1``). The ``Beats``-class glue: ``Beats.find_outliers`` reduces the 6-row
+matrix to ``row(RT) | row(QR)``; ``Beats.find_pvcs`` runs :func:`pvc_stats` once
+per X/Y/Z lead and flags a beat only when >=2 of 3 leads agree.
 
-Validated against ``func_goldens_stage4c.mat`` (example1 Kors VCG, 500 Hz,
-8 clean sinus beats). Note: because example1 is clean sinus, :func:`pvc_stats`
-takes the majority "all-normal" path — the bigeminy QRS/QT width-tiebreak branch
-and :func:`find_outliers`' NaN-fiducial column path are **not** exercised by the
-golden (kept faithful and flagged ``# MATLAB-parity``).
+Note: on clean sinus input :func:`pvc_stats` takes the majority "all-normal" path —
+the bigeminy QRS/QT width-tiebreak branch and :func:`find_outliers`' NaN-fiducial
+column path are not exercised by the golden (kept faithful and flagged
+``# MATLAB-parity``).
 """
 
 from __future__ import annotations
@@ -61,7 +56,7 @@ class PvcStats:
 def min_qrst_window(
     q: npt.ArrayLike, r: npt.ArrayLike, s: npt.ArrayLike, t: npt.ArrayLike
 ) -> tuple[npt.NDArray[np.int_], npt.NDArray[np.int_]]:
-    """Narrowest common R-aligned window across all beats (``minQRSTwindow.m``).
+    """Narrowest common R-aligned window across all beats.
 
     ``startb = r - min(R-Q)``, ``endb = r + min(T-R)`` (0-based, one entry per
     beat). Used by :func:`pvc_stats` to cut equal-length beat windows for
@@ -72,7 +67,7 @@ def min_qrst_window(
     r_arr = np.asarray(r).astype(int).ravel()
     s_arr = np.asarray(s).astype(int).ravel()
     t_arr = np.asarray(t).astype(int).ravel()
-    del s_arr  # RS extent unused (matches minQRSTwindow.m: mRS computed, not returned)
+    del s_arr  # RS extent computed but unused, matching the original
 
     m_qr = int(np.min(r_arr - q_arr))
     m_rt = int(np.min(t_arr - r_arr))
@@ -82,7 +77,7 @@ def min_qrst_window(
 def find_outliers(
     beats: npt.ArrayLike, lead: npt.ArrayLike, cutpt: float
 ) -> tuple[npt.NDArray[np.int_], list[str]]:
-    """Flag outlier beats by modified Z score of interval/area (``find_outliers.m``).
+    """Flag outlier beats by modified Z score of interval/area.
 
     ``beats`` is an ``N x 4`` matrix ``[Q QRS S Tend]`` (0-based); ``lead`` is a
     single lead signal; ``cutpt`` the modified-Z cutoff (Annoparams
@@ -92,8 +87,7 @@ def find_outliers(
     Any beat with a NaN fiducial has its whole column set to 1.
 
     The MATLAB ``hz`` argument is dropped: it is only forwarded to ``mod_z_score``,
-    which ignores it. (The commented-out ``prctile``/``iqr``/``isoutlier`` block in
-    ``find_outliers.m`` is dead code — the live path is modified-Z only.)
+    which ignores it. The live path is modified-Z only.
     """
     beats_arr = np.asarray(beats, dtype=float)
     if beats_arr.ndim == 1:
@@ -140,7 +134,7 @@ def pvc_stats(
     beatmatrix: npt.ArrayLike,
     ecg_lead: npt.ArrayLike,
 ) -> PvcStats:
-    """Detect PVC beats on one lead by pairwise correlation + RMSE (``pvc_stats.m``).
+    """Detect PVC beats on one lead by pairwise correlation + RMSE.
 
     ``beatmatrix`` is ``N x 4`` ``[Q R S Tend]`` (0-based); ``ecg_lead`` one lead
     (X, Y, or Z). Each beat is cut to the narrowest common R-aligned window
@@ -151,7 +145,8 @@ def pvc_stats(
     whichever template has the narrower QRS (then QT). ``keep_pvc`` selects whether
     ``delete_index`` targets the PVCs (0) or the native beats (1).
 
-    See :class:`PvcStats`. The Beats-level >=2-of-3-lead vote is Stage 5.
+    See :class:`PvcStats`. The Beats-level >=2-of-3-lead vote lives in
+    :mod:`braveheart.core.beats`.
     """
     bm = np.asarray(beatmatrix, dtype=float)
     if bm.ndim == 1:

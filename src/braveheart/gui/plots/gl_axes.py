@@ -6,16 +6,14 @@ has all four, so this rebuilds them out of GL primitives:
 * three **gridded back-walls** — and, as in MATLAB, *which* three of the box's six faces
   are drawn flips as you orbit, so the grid is always behind the loop rather than in
   front of it (:func:`far_faces`);
-* **rulers crossing at the origin**, carrying the numeric **tick labels in mV** —
-  this is
-  MATLAB's *Axes at Origin*, which the ``.fig`` ships checked, so it is what the default
-  render looks like (E2 wires the checkbox that moves the rulers back to the box edge);
+* **rulers crossing at the origin** (*Axes at Origin*, the default), carrying the
+  numeric **tick labels in mV** — a checkbox can move the rulers back to the box edge;
 * bold **X / Y / Z** names at the positive end of each ruler.
 
 Ticks come from matplotlib's ``MaxNLocator`` — the same "nice numbers" engine every 2D
 canvas already uses, rather than a hand-rolled one.
 
-Kept loop-agnostic on purpose: **E4's morphology plane reuses it.** Imports
+Kept loop-agnostic on purpose: the morphology plane reuses it. Imports
 ``pyqtgraph.opengl``, so import it lazily, behind ``gl_support.gl_available()``.
 """
 
@@ -51,7 +49,7 @@ _RULER_ALPHA = 0.9
 #: Line widths, in px: the origin rulers a touch heavier than the faint grid.
 _GRID_WIDTH = 1.0
 _RULER_WIDTH = 1.6
-#: Tick label / axis name point sizes (MATLAB uses bold 14 for the names).
+#: Tick label / axis name point sizes.
 _TICK_FONT_PT = 9
 _NAME_FONT_PT = 12
 #: Tick labels are nudged off their ruler by this fraction of the axis extent.
@@ -174,9 +172,9 @@ class GLAxesBox:
         self._hi = np.zeros(3)
         self._ticks: tuple[npt.NDArray[np.float64], ...] = (np.zeros(0),) * 3
         self._empty = True
-        # Axes-at-Origin: True = rulers cross at (0,0,0) (.fig default, E1's render);
-        # False = rulers at the box edges (E2's checkbox off). Tick text + color cached
-        # so a mode toggle can re-run without new data.
+        # Axes-at-Origin: True = rulers cross at (0,0,0) (the default); False = rulers
+        # at the box edges. Tick text + color cached so a mode toggle can re-run without
+        # new data.
         self._origin_axes = True
         self._tick_mv: tuple[npt.NDArray[np.float64], ...] = (np.zeros(0),) * 3
         self._color: RGB = (0.0, 0.0, 0.0)

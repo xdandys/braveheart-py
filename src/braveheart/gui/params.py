@@ -1,18 +1,15 @@
-"""``Annoparams`` ↔ widgets marshalling — the port of MATLAB's
-``pull_guiparams.m`` / ``push_guiparams.m``.
+"""``Annoparams`` ↔ widgets marshalling.
 
-Two pure view-layer functions (no computation; see ``PORTING-GUI.md`` §3):
+Two pure view-layer functions:
 
 - :func:`to_annoparams` reads the Section-1/3/9 parameter widgets into an
-  :class:`~braveheart.core.Annoparams` (= ``pull_guiparams``).
-- :func:`from_annoparams` pushes an ``Annoparams`` back onto those widgets
-  (= ``push_guiparams``).
+  :class:`~braveheart.core.Annoparams`.
+- :func:`from_annoparams` pushes an ``Annoparams`` back onto those widgets.
 
 Every field that has a widget is marshalled here; fields with **no** widget
 (``MF_width``, ``pacer_mf``, ``cov_mf``, ``cov_thresh``, ``shiftq``, ``shiftt``,
 ``gpu_setting`` [GPU box dropped in the ONNX-CPU port], ``blanking_window_q/t``
-[Speed page, wired in E3]) are carried through from ``base`` unchanged — exactly as
-``pull_guiparams`` rebuilds them from a fresh ``Annoparams``.
+[Speed page]) are carried through from ``base`` unchanged.
 
 The load-bearing MATLAB encodings preserved here:
 
@@ -20,7 +17,7 @@ The load-bearing MATLAB encodings preserved here:
   (``/100`` on read, ``*100`` on write).
 - ``wavelet_level_highpass`` — the port's combo shows the **actual** level value
   (6–14), not MATLAB's ``index+5`` encoding; the library sees identical semantics
-  (a deliberate view-layer simplification, §4).
+  (a deliberate view-layer simplification).
 - ``median_reanno_method`` — NNetV2/Std only ("NNet"/V1 is not ported).
 - ``baseline_flag`` / ``origin_flag`` — the dropdown *display* strings are not the
   stored enum values; the maps below translate both ways.
@@ -42,7 +39,7 @@ if TYPE_CHECKING:
     from braveheart.gui.panels.removal_panel import RemovalPanel
     from braveheart.gui.panels.utilities_page import UtilitiesPage
 
-# -- dropdown display <-> Annoparams enum value (MATLAB zero_ref_list / vcg_origin_list)
+# -- dropdown display <-> Annoparams enum value
 _ZERO_REF_TO_FLAG = dict(
     zip(ZERO_REF, ["Tend", "Qon", "Avg", "zero_baseline"], strict=True)
 )
@@ -83,7 +80,7 @@ def to_annoparams(
     *,
     base: Annoparams | None = None,
 ) -> Annoparams:
-    """Read the parameter widgets into an ``Annoparams`` (= ``pull_guiparams``).
+    """Read the parameter widgets into an ``Annoparams``.
 
     Starts from a **copy** of ``base`` (default: a fresh ``Annoparams()``) so the
     non-widget fields are carried through unchanged, then overrides every
@@ -146,7 +143,7 @@ def from_annoparams(
     annot: AnnotationPanel,
     removal: RemovalPanel,
 ) -> None:
-    """Push an ``Annoparams`` onto the parameter widgets (= ``push_guiparams``)."""
+    """Push an ``Annoparams`` onto the parameter widgets."""
     # -- Section 1 -------------------------------------------------------------
     load.transform_combo.setCurrentText(aps.transform_matrix_str)
     load.wavelet_lp_check.setChecked(bool(aps.lowpass))
@@ -197,12 +194,11 @@ def from_annoparams(
 def pull_module_flags(util_page: UtilitiesPage) -> ModuleFlags:
     """Read the Utilities-page module checkboxes into a :class:`ModuleFlags`.
 
-    Ports the ``flags`` struct the MATLAB GUI builds on every Calculate
-    (``braveheart_gui.m:866-877``): the three "ECG/VCG Processing Options"
-    checkboxes decide which of ``geh`` / ``lead_morph`` / ``vcg_morph`` are actually
-    computed vs. filled with NaN by ``module_output``. Unlike the parameter widgets
-    above these are **not** part of ``Annoparams`` — they are a separate config
-    object, so this lives beside (not inside) :func:`to_annoparams`.
+    The three "ECG/VCG Processing Options" checkboxes decide which of ``geh`` /
+    ``lead_morph`` / ``vcg_morph`` are actually computed vs. filled with NaN by
+    ``module_output``. Unlike the parameter widgets above these are **not** part of
+    ``Annoparams`` — they are a separate config object, so this lives beside (not
+    inside) :func:`to_annoparams`.
     """
     return ModuleFlags(
         vcg_calc_flag=util_page.geh_option_check.isChecked(),

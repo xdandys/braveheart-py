@@ -1,16 +1,14 @@
-"""Per-beat SVG / SAI statistics for the X/Y/Z Stats figure (``xyz_stats.m``).
+"""Per-beat SVG / SAI statistics for the X/Y/Z Stats figure.
 
 The X/Y/Z Stats diagnostic popup plots, for one lead, the Spatial Ventricular
 Gradient (SVG) and Sum Absolute Integral (SAI) of *every* beat. Those per-beat
 vectors are not produced anywhere else in the pipeline — :class:`VCGCalc` carries
-only the *median-beat* SVG/SAI — so this leaf ports ``xyz_stats.m``'s two per-beat
-loops (``original/xyz_stats.m:52-76``) as a headless, golden-tested function the GUI
-controller merely calls (the "no computation in ``gui/``" rule, ``PORTING-GUI.md`` §3).
+only the *median-beat* SVG/SAI — so this leaf computes those two per-beat loops as
+a headless, golden-tested function the GUI controller merely calls (the "no
+computation in ``gui/``" rule).
 
-The building blocks are already golden: SAI is :func:`~braveheart.math.vectors.saiqrst`
-per beat; SVG is ``sample_time * trapz`` of each lead over ``[Q, Tend]``. This function
-is the faithful composition, pinned against MATLAB R2026a by
-``tests/metrics/test_xyz_stats.py``.
+The building blocks: SAI is :func:`~braveheart.math.vectors.saiqrst` per beat; SVG
+is ``sample_time * trapz`` of each lead over ``[Q, Tend]``.
 """
 
 from __future__ import annotations
@@ -31,7 +29,7 @@ class XyzBeatStats(NamedTuple):
 
     ``svg_*`` are ``sample_time * trapz(lead[Q:Tend])`` (mV·ms); ``sai_*`` are
     :func:`saiqrst` over the same window (mV·ms). Beats with a NaN ``Tend`` (or
-    ``Q``) are ``nan`` throughout, matching ``xyz_stats.m``.
+    ``Q``) are ``nan`` throughout, matching MATLAB.
     """
 
     svg_x: npt.NDArray[np.float64]
@@ -46,7 +44,7 @@ class XyzBeatStats(NamedTuple):
 def xyz_beat_stats(
     vcg: VCG, beats: Beats, sample_time: float, baseline_flag: str
 ) -> XyzBeatStats:
-    """Per-beat SVG (X/Y/Z) and SAI (X/Y/Z/VM) over every beat (``xyz_stats.m``).
+    """Per-beat SVG (X/Y/Z) and SAI (X/Y/Z/VM) over every beat.
 
     ``vcg`` supplies the full-length X/Y/Z/VM leads; ``beats`` supplies the 0-based
     fiducials — each beat is integrated over ``[Q, Tend]`` inclusive (MATLAB's

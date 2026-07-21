@@ -1,4 +1,4 @@
-"""Leaf math utilities: geometry, vectors, transforms, derivatives (Stage 2).
+"""Leaf math utilities: geometry, vectors, transforms, derivatives.
 
 Layer-0 numerical bedrock — MATLAB-compat primitives (derivatives, spline,
 quantile, SVD, Savitzky-Golay, rounding) and the pure leaf math (geometry,

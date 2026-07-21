@@ -1,10 +1,9 @@
 """Command-line entry point for braveheart.
 
-Two analysis subcommands (Stage 8b) on top of ``--version``:
+Two analysis subcommands on top of ``--version``:
 
 - ``braveheart batch <folder> --format <fmt>`` -- process every ECG of one format
-  in a folder, writing the ``processed_ecgs`` / ``check_ecg_list`` / ``errors`` CSVs
-  (ports ``braveheart_batch.m``).
+  in a folder, writing the ``processed_ecgs`` / ``check_ecg_list`` / ``errors`` CSVs.
 - ``braveheart analyze <file> --format <fmt>`` -- process a single ECG and write /
   print its one-row metrics table.
 

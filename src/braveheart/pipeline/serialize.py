@@ -1,7 +1,7 @@
-"""CSV writers for the batch output files (``braveheart_batch.m`` output half).
+"""CSV writers for the batch output files.
 
-Three files, all stdlib ``csv`` (the Stage-7 "no pandas" decision; ``.xlsx`` is
-deferred -- :func:`~braveheart.pipeline.batch.run_batch` rejects it):
+Three files, all stdlib ``csv`` (the "no pandas" decision; ``.xlsx`` is deferred --
+:func:`~braveheart.pipeline.batch.run_batch` rejects it):
 
 - ``processed_ecgs_<ts>.csv`` -- the header row + one data row per ECG.
 - ``check_ecg_list_<ts>.csv`` -- flagged ECGs (``quality.counter() >= 1``): a
@@ -23,8 +23,7 @@ from typing import Any
 
 import numpy.typing as npt
 
-# check_ecg_list header (``braveheart_batch.m:500-503``): filename + 16 flag columns
-# in Quality.vector() order.
+# check_ecg_list header: filename + 16 flag columns in Quality.vector() order.
 CHECK_ECG_HEADER = [
     "filename", "qt_error", "qrs_error", "tpeakqt_error", "tmag_error",
     "HR_error", "num_beats_error", "num_removed_beats_error",
@@ -63,10 +62,10 @@ def append_processed(
 ) -> None:
     """Append data ``rows`` to an existing processed CSV (or create it with header).
 
-    The GUI's "Export Data" button (= ``export_button_Callback``): a new file gets
-    ``header`` then the rows; an existing file gets the rows appended **without** a
-    second header row. MATLAB does a read-rewrite (``writecell`` can't append); the
-    stdlib ``csv`` writer appends directly for an identical result.
+    The GUI's "Export Data" button: a new file gets ``header`` then the rows; an
+    existing file gets the rows appended **without** a second header row. MATLAB does
+    a read-rewrite (``writecell`` can't append); the stdlib ``csv`` writer appends
+    directly for an identical result.
     """
     if not Path(path).exists():
         write_processed(path, header, rows)

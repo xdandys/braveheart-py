@@ -1,6 +1,6 @@
 """Baseline-wander removal (MATLAB parity).
 
-Ports ``original/wander_remove.m``::
+The MATLAB algorithm::
 
     max_lvl = wmaxlev(length(signal), wavelet_name_lf);
     [A,D]   = wavedec(signal, max_lvl, wavelet_name_lf);
@@ -42,15 +42,15 @@ def wander_remove(
     """Return ``(signal_nowander, approx_signal, max_lvl)``.
 
     ``n`` is the reconstruction (approximation) level used as the baseline
-    estimate. Following ``wander_remove.m``, ``n == 0`` selects the level
-    automatically from the heart-rate frequency so all content below the HR
-    frequency is removed: ``n = ceil(log2((freq/2)/(hr/60)))``. The auto path
-    requires ``freq`` and ``hr`` (used by ``ecgfilter`` LF pass with
-    ``wavelet_level_lf == 0`` and by ``noise_test``'s LF branch, ``hr = 30``).
+    estimate. ``n == 0`` selects the level automatically from the heart-rate
+    frequency so all content below the HR frequency is removed:
+    ``n = ceil(log2((freq/2)/(hr/60)))``. The auto path requires ``freq`` and
+    ``hr`` (used by ``ecgfilter`` LF pass with ``wavelet_level_lf == 0`` and by
+    ``noise_test``'s LF branch, ``hr = 30``).
 
-    The third return value is ``max_lvl`` (the ``wmaxlev`` decomposition depth),
-    matching the Stage-2 golden — not MATLAB's ``lvl = n``. Callers that need the
-    chosen reconstruction level (e.g. ``ecgfilter``) compute it themselves.
+    The third return value is ``max_lvl`` (the ``wmaxlev`` decomposition depth) —
+    not MATLAB's ``lvl = n``. Callers that need the chosen reconstruction level
+    (e.g. ``ecgfilter``) compute it themselves.
     """
     # MATLAB-parity: do not change without re-running the golden
     sig = np.asarray(signal, dtype=float).ravel()
@@ -87,11 +87,10 @@ def baseline_wander_trend(
 ) -> dict[str, npt.NDArray[np.float64]]:
     """Per-lead baseline-wander trend for the Noise Reduction figure.
 
-    Ports the blue-dashed trend loop of ``noise_reduction_figure.m:109-163``: for
-    each raw lead, ``middlethird(wander_remove(mirror(lead), wavelet_name, level,
-    freq=hz, hr=hr)[approx])`` — i.e. mirror the lead to tame wavelet edge effects,
-    keep the level-``level`` *approximation* (the low-frequency baseline estimate,
-    ``wander_remove``'s 2nd return), then trim back to the central third.
+    For each raw lead, ``middlethird(wander_remove(mirror(lead), wavelet_name,
+    level, freq=hz, hr=hr)[approx])`` — i.e. mirror the lead to tame wavelet edge
+    effects, keep the level-``level`` *approximation* (the low-frequency baseline
+    estimate, ``wander_remove``'s 2nd return), then trim back to the central third.
 
     The figure drives this from ``aps.wavelet_name_highpass`` /
     ``aps.wavelet_level_highpass`` (the baseline-wander pass params; see the naming

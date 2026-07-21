@@ -1,4 +1,4 @@
-"""Generic CSV loader (``original/load_generic_csv.m`` + ``read_generic_csv_params.m``).
+"""Generic CSV loader.
 
 A configurable plain-numeric CSV: the formatting (sampling frequency, units-per-mV,
 row/column orientation, header offsets, lead order) is read from the vendored
@@ -28,7 +28,7 @@ _PRECORDIAL = ("V1", "V2", "V3", "V4", "V5", "V6")
 
 
 class GenericCsvParams:
-    """Parsed ``generic_csv_params.csv`` (``read_generic_csv_params.m``)."""
+    """Parsed ``generic_csv_params.csv``."""
 
     def __init__(
         self,
@@ -50,9 +50,8 @@ class GenericCsvParams:
 def read_generic_csv_params() -> GenericCsvParams:
     """Read the vendored ``generic_csv_params.csv`` into a :class:`GenericCsvParams`.
 
-    A key→value lookup (row order irrelevant), mirroring the MATLAB ``ismember``
-    row search. Resolved through :func:`braveheart.data.preset_path` so it works
-    from an installed wheel.
+    A key→value lookup (row order irrelevant). Resolved through
+    :func:`braveheart.data.preset_path` so it works from an installed wheel.
     """
     path = data.preset_path(_PARAMS_CSV)
     kv: dict[str, str] = {}
@@ -90,7 +89,7 @@ def load_generic_csv(filename: str | Path) -> ECG12:
             f"generic CSV orientation must be 'rows' or 'cols', got {p.orientation!r}"
         )
 
-    m = m / p.unitspermv  # to mV (load_generic_csv.m:43 divides)
+    m = m / p.unitspermv  # to mV
 
     # The i-th column is the i-th named lead (uppercased, whitespace-split).
     names = p.lead_order.upper().split()

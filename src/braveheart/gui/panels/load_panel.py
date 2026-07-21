@@ -1,12 +1,11 @@
-"""Section 1 — "Initialize/Load ECG" (the top load bar + filtering controls).
+""" "Initialize/Load ECG" (the top load bar + filtering controls).
 
 Every control with its correct label, dropdown contents, and default
-value/checked-state. Wiring lands in Phase B (Load/Reload/format → signal) and
-Phase C (the ``Annoparams`` round-trip; see :mod:`braveheart.gui.params`).
+value/checked-state. The ``Annoparams`` round-trip lives in
+:mod:`braveheart.gui.params`.
 
-The dropdown option lists below are transcribed from the MATLAB ``braveheart_gui.fig``
-and the ``push_guiparams.m`` enum tables; ``params.py`` (C1) reuses these constants
-for the widget↔``Annoparams`` marshalling rather than redefining them.
+The dropdown option lists below are reused by ``params.py`` for the widget↔
+``Annoparams`` marshalling rather than redefined there.
 """
 
 from __future__ import annotations
@@ -59,27 +58,27 @@ if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
     from braveheart.gui.state import AppState
 
-# -- dropdown option lists (MATLAB parity; see module docstring) ----------------
-#: sym4-sym10 then db4-db10 (push_guiparams.m case order).
+# -- dropdown option lists (see module docstring) -------------------------------
+#: sym4-sym10 then db4-db10.
 WAVELETS = [
     "sym4", "sym5", "sym6", "sym7", "sym8", "sym9", "sym10",
     "db4", "db5", "db6", "db7", "db8", "db9", "db10",
 ]  # fmt: skip
-#: Low-pass decomposition levels (wavelet_level_selection).
+#: Low-pass decomposition levels.
 LP_LEVELS = ["1", "2", "3", "4", "5"]
-#: High-pass levels — MATLAB stores these as widget-index+5, shown 6..14.
+#: High-pass levels — stored as widget-index+5, shown 6..14.
 HP_LEVELS = ["6", "7", "8", "9", "10", "11", "12", "13", "14"]
 
 # -- pacing indicator (view-layer chrome; NOT a theme Palette entry, which holds
-# RGB floats for matplotlib/pyqtgraph content only). The MATLAB yellow/grey are
-# fixed, theme-invariant signifiers. Glyph = U+2301 "electric arc" lightning.
+# RGB floats for matplotlib/pyqtgraph content only). The yellow/grey are fixed,
+# theme-invariant signifiers. Glyph = U+2301 "electric arc" lightning.
 _PACING_GLYPH = "⌁"
 _PACING_YELLOW = "#FFFF00"
 _PACING_GREY = "#aaaaaa"
 
 
 class LoadPanel(QGroupBox):
-    """Section 1: the load bar + filtering/pacing controls."""
+    """The load bar + filtering/pacing controls."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Initialize/Load ECG", parent)
@@ -114,7 +113,7 @@ class LoadPanel(QGroupBox):
         root.addLayout(left, stretch=1)
         root.addLayout(right)
 
-        # -- wiring (B1) -------------------------------------------------------
+        # -- wiring ------------------------------------------------------------
         # Format display name -> loader key + extension, for the picker + load call.
         self._formats = {f.display_name: f for f in resources.ecg_formats()}
         self.load_button.clicked.connect(self._on_load_clicked)
@@ -123,27 +122,25 @@ class LoadPanel(QGroupBox):
         self.next_button.clicked.connect(self._on_next_clicked)
         self.path_edit.returnPressed.connect(self._on_reload_clicked)
         self.controller.state_changed.connect(self._refresh_signal_info)
-        # Section-1 filtering/transform widgets are read by params.to_annoparams via
-        # the controller's provider (C1); no per-widget wiring is needed here.
+        # Filtering/transform widgets are read by params.to_annoparams via the
+        # controller's provider; no per-widget wiring is needed here.
 
-        # Pacing-method mutual exclusion (= MATLAB spike_removal_old / cwt_pacing /
-        # interpolate callbacks): the legacy Width Filter and the CWT method group
-        # (CWT Spike Filter + Interpolate) are mutually exclusive.
+        # Pacing-method mutual exclusion: the legacy Width Filter and the CWT method
+        # group (CWT Spike Filter + Interpolate) are mutually exclusive.
         self.width_filter_check.toggled.connect(self._on_width_filter_toggled)
         self.cwt_spike_check.toggled.connect(self._on_cwt_toggled)
         self.interpolate_check.toggled.connect(self._on_interpolate_toggled)
 
-        # Wavelet enable-coupling (C2, = MATLAB wavelet_filter_box_Callback /
-        # wavelet_filter_box_lf_Callback): each checkbox gates its own type+level
-        # dropdowns. Connect then sync the initial state.
+        # Wavelet enable-coupling: each checkbox gates its own type+level dropdowns.
+        # Connect then sync the initial state.
         self.wavelet_lp_check.toggled.connect(self.refresh_filter_enable)
         self.wavelet_hp_check.toggled.connect(self.refresh_filter_enable)
         self.refresh_filter_enable()
 
-        # Diagnostic popups (H1): Filtering opens the Noise Reduction overlay + noise
-        # bars, Threshold opens the R-peak threshold tuner. Each launched window is
-        # retained so Qt does not garbage-collect it; both gate on a loaded signal.
-        # (Offsets maps to a different, non-H1 figure and stays inert.)
+        # Diagnostic popups: Filtering opens the Noise Reduction overlay + noise bars,
+        # Threshold opens the R-peak threshold tuner, Offsets the raw-vs-corrected
+        # figures, Show the pacing-spike figures. Each launched window is retained so Qt
+        # does not garbage-collect it; all gate on a loaded signal.
         self._figure_windows: list[QWidget] = []
         self.offsets_button.clicked.connect(self._open_offsets)
         self.filtering_button.clicked.connect(self._open_noise_reduction)
@@ -153,7 +150,7 @@ class LoadPanel(QGroupBox):
         self.controller.file_loaded.connect(self._update_diag_enabled)
         self._update_diag_enabled()
 
-    # -- Load (B1) -------------------------------------------------------------
+    # -- Load ------------------------------------------------------------------
 
     def _current_fmt_key(self) -> str:
         """Loader key for the currently-selected ECG format dropdown entry."""
@@ -168,7 +165,7 @@ class LoadPanel(QGroupBox):
     # guard needed.
 
     def _on_width_filter_toggled(self, checked: bool) -> None:  # noqa: FBT001
-        """Legacy Width Filter excludes the CWT group (= spike_removal_old callback)."""
+        """Legacy Width Filter excludes the CWT group."""
         if checked:
             self.cwt_spike_check.setChecked(False)
             self.interpolate_check.setChecked(False)
@@ -183,21 +180,19 @@ class LoadPanel(QGroupBox):
     def _on_interpolate_toggled(self, checked: bool) -> None:  # noqa: FBT001
         """Interpolate is in the CWT group, so it also excludes Width.
 
-        MATLAB leaves this callback empty; unchecking Width here is the requested UX
-        fix (§4) so Interpolate is mutually exclusive with Width too.
+        Unchecking Width here is a UX fix so Interpolate is mutually exclusive with
+        Width too.
         """
         if checked:
             self.width_filter_check.setChecked(False)
 
-    # -- wavelet enable-coupling (C2) ------------------------------------------
+    # -- wavelet enable-coupling -----------------------------------------------
 
     def refresh_filter_enable(self) -> None:
         """Grey each wavelet type+level dropdown when its checkbox is unchecked.
 
-        Ports ``wavelet_filter_box_Callback`` (low-pass) /
-        ``wavelet_filter_box_lf_Callback`` (high-pass). Public so Reset can re-sync
-        after ``params.from_annoparams`` (= ``push_guiparams`` duplicating the enable
-        logic). Takes no arguments — Qt drops the ``toggled(bool)`` payload.
+        Public so Reset can re-sync after ``params.from_annoparams``. Takes no
+        arguments — Qt drops the ``toggled(bool)`` payload.
         """
         lp = self.wavelet_lp_check.isChecked()
         self.wavelet_lp_combo.setEnabled(lp)
@@ -224,7 +219,7 @@ class LoadPanel(QGroupBox):
         )
 
     def _on_reload_clicked(self) -> None:
-        """Reprocess the path in the (editable) path box — MATLAB Reload."""
+        """Reprocess the path in the (editable) path box (Reload)."""
         path = self.path_edit.text().strip()
         if not path:
             return
@@ -257,7 +252,7 @@ class LoadPanel(QGroupBox):
                 self, "Load failed", f"Could not load the file:\n{exc}"
             )
 
-    # -- diagnostic popups (H1) ------------------------------------------------
+    # -- diagnostic popups -----------------------------------------------------
 
     def _open_offsets(self) -> None:
         """Open the Offsets (raw-vs-corrected) 12-lead grid + the VM detail figure."""
@@ -274,13 +269,12 @@ class LoadPanel(QGroupBox):
         self._retain(open_figure_window(ThresholdCanvas(self.controller)))
 
     def _open_pacing_interp(self) -> None:
-        """Open the pacing-spike figures (``pacer_interpolation_button_Callback``).
+        """Open the pacing-spike figures.
 
-        MATLAB shows two figures: the **Z-cutoff detection** figure whenever CWT spike
-        removal is on (its outer gate), and the **interpolation overlay** only when
-        interpolation is on and pacing was found. Mirror both: gate the detection figure
-        on CWT removal (a hint if it is off), then open the overlay too when its gate is
-        also met.
+        Two figures: the **Z-cutoff detection** figure whenever CWT spike removal is on
+        (its outer gate), and the **interpolation overlay** only when interpolation is
+        on and pacing was found. Gate the detection figure on CWT removal (a hint if it
+        is off), then open the overlay too when its gate is also met.
         """
         if self.controller.pacing_detection_diagnostics() is None:
             QMessageBox.information(
@@ -333,9 +327,8 @@ class LoadPanel(QGroupBox):
     def _refresh_pacing(self, state: AppState) -> None:
         """Render the 3-state yellow-lightning pacing indicator + lead count.
 
-        Ports MATLAB's ``reload_Callback`` indicator: yellow bold bolt when at least
-        ``pacer_spike_num`` leads are paced, a faint grey bolt when some (but below
-        threshold), otherwise blank. Trivial view logic — the ``sum`` and threshold
+        Yellow bold bolt when at least ``pacer_spike_num`` leads are paced, a faint grey
+        bolt when some (but below threshold), otherwise blank. The ``sum`` and threshold
         both come straight off already-computed ``AppState`` fields.
         """
         ispaced = state.lead_ispaced
@@ -389,7 +382,7 @@ class LoadPanel(QGroupBox):
         self.batch_button.setMinimumHeight(BATCH_BUTTON_HEIGHT)
         controls.addWidget(self.batch_button)
 
-        # Batch-output checkboxes, 2x2 as in the reference.
+        # Batch-output checkboxes, 2x2.
         checks = QGridLayout()
         checks.setHorizontalSpacing(4)
         checks.setVerticalSpacing(2)
@@ -573,7 +566,7 @@ class LoadPanel(QGroupBox):
         grid.setVerticalSpacing(2)
 
         # Row 0: CWT checkbox + (right) the paced-count and the yellow lightning
-        # "is-paced" indicator (both inert until B2) — no dedicated blank row.
+        # "is-paced" indicator — no dedicated blank row.
         self.cwt_spike_check = QCheckBox("CWT Spike Filter")
         self.paced_count_label = QLabel("0")
         self.pacing_indicator = QLabel("")
@@ -597,8 +590,8 @@ class LoadPanel(QGroupBox):
         grid.addLayout(interp_row, 1, 0)
 
         # Row 2: the Scale/Z-Cut/Z-Pk/#Leads value grid and the Width-Filter box sit
-        # side by side (reference) so the block is only four rows tall — stacking them
-        # would make Pacing the tallest element and force Section 1 taller.
+        # side by side so the block is only four rows tall — stacking them would make
+        # Pacing the tallest element and force the panel taller.
         twocol = QHBoxLayout()
         twocol.setSpacing(8)
 
@@ -628,8 +621,8 @@ class LoadPanel(QGroupBox):
         inner_grid.setHorizontalSpacing(4)
         inner_grid.setVerticalSpacing(2)
         self.width_filter_check = QCheckBox("Width Filter")
-        # Checked by default → Annoparams.spike_removal == 1 (the legacy width-based
-        # pacer removal batch_calc runs by default); keeps widgets == Annoparams().
+        # Checked by default → Annoparams.spike_removal == 1 (legacy width-based pacer
+        # removal); keeps widgets == Annoparams().
         self.width_filter_check.setChecked(True)
         inner_grid.addWidget(self.width_filter_check, 0, 0, 1, 2)
         self.pacing_thresh_edit = numeric_edit("20", width=34)

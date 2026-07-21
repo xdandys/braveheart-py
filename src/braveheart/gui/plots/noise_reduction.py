@@ -1,7 +1,6 @@
-"""Noise Reduction diagnostic popup (``PORTING-GUI.md`` H1).
+"""Noise Reduction diagnostic popup.
 
-Port of ``noise_reduction_figure.m``, launched by the Section-1 **Filtering** button.
-MATLAB builds two figures, ported here as two canvases opened together:
+Launched by the Section-1 **Filtering** button — two canvases opened together:
 
 * :class:`NoiseReductionCanvas` — the raw (black) vs. filtered (red) 12-lead overlay,
   leads stacked at fixed offsets, with the blue-dashed baseline-wander trend when the
@@ -22,27 +21,27 @@ from matplotlib.lines import Line2D
 
 from braveheart.gui.plots.mpl_canvas import MplCanvas
 
-# Display gain shared by raw/filtered/wander (noise_reduction_figure.m: scale=10).
+# Display gain shared by raw/filtered/wander (scale=10).
 _SCALE = 10.0
 _RED = (1.0, 0.0, 0.0)
 
 # The 12-lead overlay stacking, bottom → top: (ECG12 lead key, offset multiple of k).
-# The label is the key itself (matching MATLAB's V6…I text labels).
+# The label is the key itself.
 _STACK: tuple[tuple[str, int], ...] = (
     ("V6", 1), ("V5", 2), ("V4", 3), ("V3", 4), ("V2", 5), ("V1", 6),
     ("avF", 7), ("avL", 8), ("avR", 9), ("III", 10), ("II", 11), ("I", 12),
 )  # fmt: skip
 
-# Bar-chart lead labels, aligned to NOISE_LEAD_ORDER (MATLAB L1/L2/L3 = I/II/III).
+# Bar-chart lead labels, aligned to NOISE_LEAD_ORDER (L1/L2/L3 = I/II/III).
 _BAR_LABELS: tuple[str, ...] = (
     "L1", "L2", "L3", "avR", "avL", "avF", "V1", "V2", "V3", "V4", "V5", "V6",
 )  # fmt: skip
 
-_LABEL_COLOR = (0.0, 0.0, 0.0)  # black over the bright bars, both themes (MATLAB 'k')
+_LABEL_COLOR = (0.0, 0.0, 0.0)  # black over the bright bars, both themes
 
 
 class NoiseReductionCanvas(MplCanvas):
-    """Raw-vs-filtered 12-lead overlay (``noise_reduction_figure.m`` figure A)."""
+    """Raw-vs-filtered 12-lead overlay."""
 
     _FIG_INCHES = (13.0, 9.0)
     _WINDOW_SIZE = (1400, 950)
@@ -128,7 +127,7 @@ class NoiseReductionCanvas(MplCanvas):
 
 
 class NoiseBarsCanvas(MplCanvas):
-    """HF/LF noise pass-fail bars (``noise_reduction_figure.m`` figure B)."""
+    """HF/LF noise pass-fail bars."""
 
     _FIG_INCHES = (9.0, 4.0)
     _WINDOW_SIZE = (900, 400)

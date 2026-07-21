@@ -1,13 +1,9 @@
 """MODWT / inverse MODWT, MATLAB-compatible (single canonical implementation).
 
 Replicates MATLAB's Wavelet-Toolbox ``modwt``/``imodwt`` (Maximal Overlap
-Discrete Wavelet Transform) used by ``original/findpeakswavelet.m`` and, via
-:mod:`braveheart.signal.wden`, by ``original/ecgfilter.m``. ``pywt`` has no
-MODWT, so it is implemented directly here via the à-trous FFT pyramid
-(Percival & Walden). The three duplicate feasibility implementations
-(``compat/modwt.py``, ``compat/wden_modwt.py``, ``compat/findpeakswavelet.py``)
-are consolidated into this one; it is validated against ``modwt_M``,
-``imodwt_band234``, ``wden_out`` and the ``findpeakswavelet`` goldens.
+Discrete Wavelet Transform) used by the wavelet R-peak detector and, via
+:mod:`braveheart.signal.wden`, by the ECG filter. ``pywt`` has no MODWT, so it is
+implemented directly here via the à-trous FFT pyramid (Percival & Walden).
 
 MATLAB ``modwt`` returns ``(J+1) x N``: rows 0..J-1 are the wavelet (detail)
 coefficients for levels 1..J, row J is the final scaling coefficients.

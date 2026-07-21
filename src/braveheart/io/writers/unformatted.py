@@ -1,13 +1,13 @@
-"""Unformatted text writer (``original/ECG12.m:273-279``).
+"""Unformatted text writer.
 
 The exact inverse of :func:`braveheart.io.loaders.unformatted.load_unformatted`:
 twelve whitespace-delimited columns in canonical lead order (I, II, III, aVR, aVF,
 aVL, V1-V6), the **first row being the sampling frequency repeated in all twelve
 columns**, then the leads at gain 1, each value formatted ``%.15g``.
 
-MATLAB's ``ECG12.write`` does not account for gain differences between input and
-output formats (``ECG12.m:262``); ``unitspermv = 1``, so the values are written
-verbatim — matching the loader, which reads them back as-is (units mV).
+Gain differences between input and output formats are not accounted for
+(``unitspermv = 1``), so the values are written verbatim — matching the loader,
+which reads them back as-is (units mV).
 """
 
 from __future__ import annotations
@@ -22,10 +22,9 @@ from braveheart.core.ecg12 import LEAD_ORDER
 if TYPE_CHECKING:
     from braveheart.core.ecg12 import ECG12
 
-# %.15g matches MATLAB's fprintf format string (ECG12.m:275). It keeps 15 significant
-# digits, so a float64 round-trips to within ~1 ULB (~2e-16) — MATLAB behaves
-# identically. Not %.17g: matching the MATLAB byte format is the parity goal.
-# MATLAB-parity
+# MATLAB-parity: %.15g matches MATLAB's fprintf format string. It keeps 15
+# significant digits, so a float64 round-trips to within ~1 ULB (~2e-16). Not %.17g:
+# matching the MATLAB byte format is the parity goal.
 _FMT = "%.15g"
 
 

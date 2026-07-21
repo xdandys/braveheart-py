@@ -1,4 +1,4 @@
-"""IO loaders (first pass) + format registry (Stage 7).
+"""IO loaders + format registry.
 
 Public API: :func:`load` (dispatch a file to its loader by format id / extension),
 the :class:`FormatSpec` registry entries in :data:`REGISTRY`, and the individual

@@ -1,14 +1,14 @@
-"""``VCGCalc`` -- the GEH metric container (``original/VCG_Calc.m``).
+"""``VCGCalc`` -- the GEH metric container.
 
 Wraps :func:`~braveheart.metrics.geh.geh_calculations` on a single median beat and
 adds the loop lengths, QRST ratios, VM T-wave morphology, intervals, and the
 post-Tend baseline voltage -- the 85 GEH fields the pipeline goldens carry under
 their ``geh`` struct. :meth:`VCGCalc.labels` gives the exact golden field order.
 
-Follows the Stage-5 discipline: value semantics (frozen dataclass), and the
-0-based ``Beats`` fiducials are lifted to MATLAB's 1-based convention only where
-the arithmetic is base-sensitive (:func:`tpeak_loc`). ``VCG.crop`` and
-``Beats.qend`` are base-consistent and need no shift.
+Value semantics (frozen dataclass); the 0-based ``Beats`` fiducials are lifted to
+MATLAB's 1-based convention only where the arithmetic is base-sensitive
+(:func:`tpeak_loc`). ``VCG.crop`` and ``Beats.qend`` are base-consistent and need
+no shift.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from braveheart.signal.baseline import baseline_voltage
 def tpeak_loc(
     q: float, s: float, t: float, tend: float
 ) -> tuple[float, float, float, float]:
-    """T-wave timing metrics in samples (``original/tpeak_loc.m``).
+    """T-wave timing metrics in samples.
 
     ``q/s/t/tend`` are **1-based** median-beat fiducials. ``sample_time`` is forced
     to 1 in the source, so outputs are in samples. Returns ``(tpeak_time,
@@ -59,7 +59,7 @@ def tpeak_loc(
 class VCGCalc:
     """The 85 GEH/VCG_Calc metrics of a median beat (fields in ``labels()`` order)."""
 
-    # GEH fields (order matches VCG_Calc.m properties block, NOT the GEH signature)
+    # GEH fields (order matches the MATLAB properties block, NOT the GEH signature)
     svg_x: float
     svg_y: float
     svg_z: float
@@ -148,7 +148,7 @@ class VCGCalc:
 
     @classmethod
     def from_beat(cls, vcg: VCG, medianbeat: Beats, aps: Annoparams) -> VCGCalc:
-        """Compute all 85 metrics for a median beat (``VCG_Calc`` constructor).
+        """Compute all 85 metrics for a median beat.
 
         ``vcg`` is the uncropped median VCG; ``medianbeat`` a single-beat
         :class:`Beats` (0-based fiducials). If any fiducial is NaN, returns
@@ -213,22 +213,22 @@ class VCGCalc:
 
     @classmethod
     def allnan(cls) -> VCGCalc:
-        """A VCGCalc with every metric set to NaN (``VCG_Calc.allnan``)."""
+        """A VCGCalc with every metric set to NaN."""
         return cls(**dict.fromkeys(cls.labels(), float("nan")))
 
     @staticmethod
     def labels() -> list[str]:
-        """The 85 metric field names in order (``VCG_Calc.labels``)."""
+        """The 85 metric field names in order."""
         return [f.name for f in fields(VCGCalc)]
 
     def values(self) -> npt.NDArray[np.float64]:
-        """The 85 metrics as an array in :meth:`labels` order (``VCG_Calc.values``)."""
+        """The 85 metrics as an array in :meth:`labels` order."""
         return np.array([getattr(self, name) for name in self.labels()], dtype=float)
 
     def cells(self) -> list[float]:
-        """The 85 metrics as raw numbers for CSV export (``VCG_Calc.cells``).
+        """The 85 metrics as raw numbers for CSV export.
 
-        ``VCG_Calc`` has no vector-valued fields (``vector_names`` is empty in
-        MATLAB), so ``cells`` is just the scalar values in :meth:`labels` order.
+        This container has no vector-valued fields, so ``cells`` is just the scalar
+        values in :meth:`labels` order.
         """
         return [float(getattr(self, name)) for name in self.labels()]

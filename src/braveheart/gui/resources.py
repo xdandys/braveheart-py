@@ -86,8 +86,7 @@ def search_presets() -> list[SearchPreset]:
 def app_version() -> str:
     """The BraveHeart application version shown in the title/banner (``1.8.1``).
 
-    Note: the ``PORTING-GUI.md`` shorthand ``AnnoResult().version`` does not
-    exist; the value is the module constant that the exporter stamps into results.
+    The value is the module constant that the exporter stamps into results.
     """
     from braveheart.pipeline.annoresult import VERSION
 

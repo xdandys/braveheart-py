@@ -2,9 +2,8 @@
 
 Reusable canvases drawn *inside* the Qt widgets. Chrome comes from the Qt palette; the
 signal/marker colors come from :class:`braveheart.gui.theme.Palette` (Qt's palette can't
-reach plot content). B1 adds the base :class:`MplCanvas` and the Section-2
-:class:`LeadPanel`, D1 the :class:`MedianBeats` median panel, E1 the 3D
-:class:`VcgLoopView`.
+reach plot content). The base :class:`MplCanvas`, the Section-2 :class:`LeadPanel`, the
+:class:`MedianBeats` median panel, and the 3D :class:`VcgLoopView`.
 
 The 3D views are pyqtgraph/OpenGL, not matplotlib. Nothing exported here may import
 ``pyqtgraph.opengl`` at module scope — see the note in ``gl_support`` on why (the center

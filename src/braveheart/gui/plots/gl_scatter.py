@@ -1,9 +1,9 @@
 """``RingScatterPlotItem`` — open-circle sample markers for the VCG loop.
 
 pyqtgraph's :class:`GLScatterPlotItem` draws *filled* discs: its fragment shader fills
-the whole point sprite (``if dot(xy,xy) <= 1.0``). MATLAB's loop markers are **open**
-circles (``scatter3`` with ``MarkerFaceColor 'none'``), so this subclass swaps in a
-fragment shader that keeps only the outer annulus and discards the interior — letting
+the whole point sprite (``if dot(xy,xy) <= 1.0``). The loop's sample markers are
+**open** circles, so this subclass swaps in a fragment shader that keeps only the outer
+annulus and discards the interior — letting
 the thick loop line show through each marker's center, which a background-filled "donut"
 could not. Everything else — the vertex shader and the VBO plumbing in ``paint()`` — is
 inherited unchanged.

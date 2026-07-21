@@ -1,36 +1,26 @@
 """Heuristic beat annotator — the first-pass, pure-signal fiducial finder.
 
-Port of ``original/annoMF.m`` and its window-setup wrapper ``autoMFannotate.m``,
-plus the wave-boundary primitives ``waveStart2.m``, ``waveStartPk.m``,
-``waveEnd2.m``, ``waveEndPk.m`` and the T-end energy method ``energyoff.m``
-(Johannesen/Vicente 2016, PLOS ONE 10.1371/journal.pone.0166925). This is the
-annotator used for the full multi-beat ECG and for median re-annotation when
-``median_reanno_method='Std'``.
+Finds QRS/T fiducials from the VM signal via wave-boundary derivative primitives
+and the T-end energy method (Johannesen/Vicente 2016, PLOS ONE
+10.1371/journal.pone.0166925). This is the annotator used for the full multi-beat
+ECG and for median re-annotation when ``median_reanno_method='Std'``.
 
 All three ``Tendstr`` methods are supported. **Energy** (the default): the T-peak
 is the arg-max of the VM signal in the search window and Tend comes from
-:func:`energyoff` (built on the already-ported :func:`~braveheart.math.deriv5`).
-**Tangent** / **Baseline** (``findTGauss``→``findT``→``waveEnd`` + a nonlinear
-generalized-Gaussian fit): :func:`find_t_gauss` fits the T-wave with
-:func:`scipy.optimize.fmin` (Nelder-Mead, the ``fminsearch`` equivalent) and takes
-Tend where the inflection-point tangent crosses the fitted baseline (Tangent) or
-where the signal itself returns to that baseline (Baseline). Because the optimizer
-is not bit-identical to MATLAB ``fminsearch``, the Tangent/Baseline fiducials match
-the golden within a small window (``|Δ| ≤ 1 sample``), not exactly — see
-:func:`find_t_gauss`.
+:func:`energyoff` (built on :func:`~braveheart.math.deriv5`). **Tangent** /
+**Baseline** (a nonlinear generalized-Gaussian fit): :func:`find_t_gauss` fits the
+T-wave with :func:`scipy.optimize.fmin` (Nelder-Mead, the ``fminsearch``
+equivalent) and takes Tend where the inflection-point tangent crosses the fitted
+baseline (Tangent) or where the signal itself returns to that baseline (Baseline).
+Because the optimizer is not bit-identical to MATLAB ``fminsearch``, the
+Tangent/Baseline fiducials match the golden within a small window
+(``|Δ| ≤ 1 sample``), not exactly — see :func:`find_t_gauss`.
 
-Index convention (matching the Stage-3/Stage-4 pure-array layer): every function
-works in and returns **0-based** sample indices. The MATLAB goldens are 1-based;
-the tests bridge with ``+1``. (Contrast :mod:`braveheart.annotate.nnet`, which
-returns 1-based indices — do not copy that here.) The universal MATLAB
-reconversion ``abs = local + start - 1`` becomes, for a 0-based slice
-``sig[a:b+1]`` yielding 0-based ``loc``, simply ``abs = a + loc``.
-
-Validated against ``func_goldens_stage4.mat`` (Energy) and
-``func_goldens_stage10a.mat`` (Tangent/Baseline) — example1 Kors VM, 500 Hz: the
-end-to-end :func:`automf_annotate` fiducials (Q/QRS/S/T/Tend) and every wave
-primitive (+ :func:`energyoff` / :func:`find_t` / :func:`wave_end` /
-:func:`find_t_gauss`) reproduce the MATLAB indices **exactly** (`max|Δ| = 0`).
+Index convention: every function works in and returns **0-based** sample indices.
+The MATLAB goldens are 1-based; the tests bridge with ``+1``. (Contrast
+:mod:`braveheart.annotate.nnet`, which returns 1-based indices — do not copy that
+here.) The universal MATLAB reconversion ``abs = local + start - 1`` becomes, for a
+0-based slice ``sig[a:b+1]`` yielding 0-based ``loc``, simply ``abs = a + loc``.
 """
 
 from __future__ import annotations
@@ -103,7 +93,7 @@ def _argmin_matlab(a: npt.NDArray[np.float64]) -> int:
 def wave_start2(
     fsprime: npt.NDArray[np.float64], pk: int, startw: int, endw: int
 ) -> int | None:
-    """QRS onset via a Laguna-style derivative threshold (``waveStart2.m``).
+    """QRS onset via a Laguna-style derivative threshold.
 
     ``pk`` is the R-peak; the onset is the *last* point in ``[startw, endw]`` where
     ``|fsprime|`` drops below ``dmax/k`` for a threshold ``k`` that loosens
@@ -124,7 +114,7 @@ def wave_start2(
 def wave_start_pk(
     fs: npt.NDArray[np.float64], fspp: npt.NDArray[np.float64], startw: int, pk: int
 ) -> int | None:
-    """QRS onset via an opposite-concavity peak (``waveStartPk.m``).
+    """QRS onset via an opposite-concavity peak.
 
     Multiplies the signal by ``sign(fspp[pk])`` so a peak of the product marks a
     bend of the opposite sense (the wave foot); returns the *last* such peak, or
@@ -142,7 +132,7 @@ def wave_start_pk(
 def wave_end2(
     fsprime: npt.NDArray[np.float64], pk: int, startw: int, endw: int
 ) -> int | None:
-    """QRS offset via the (negative) derivative threshold (``waveEnd2.m``).
+    """QRS offset via the (negative) derivative threshold.
 
     Uses the largest *negative* slope (the S-wave downstroke); the offset is the
     *first* point at/after the steepest-slope location where the negated slope
@@ -160,7 +150,7 @@ def wave_end2(
 
 
 def wave_end_pk(fs: npt.NDArray[np.float64], pk: int, endw: int) -> int | None:
-    """QRS offset via the first trough after ``pk`` (``waveEndPk.m``)."""
+    """QRS offset via the first trough after ``pk``."""
     if pk > endw:
         return None
     _, pc = findpeaks(-fs[pk : endw + 1], one_based=False)
@@ -177,7 +167,7 @@ def energyoff(
     r: int,
     rr: float,
 ) -> int | None:
-    """T-wave end via the cumulative-energy method (``energyoff.m``).
+    """T-wave end via the cumulative-energy method.
 
     Builds a cumulative "energy" curve over ``[t, endw]`` (subtract on falling
     slope, add on rising), tracks its local minima, refines each to the last local
@@ -185,11 +175,11 @@ def energyoff(
     ``E + 1.5*D`` with ``D = offset / (rr - (t - r))``. Returns the 0-based Tend
     sample, or ``None`` if no candidate.
 
-    Ported working in MATLAB's 1-based window convention internally (arrays indexed
+    Uses MATLAB's 1-based window convention internally (arrays indexed
     ``arr[i-1]``); only the final result is offset back to a 0-based absolute index.
     """
-    # MATLAB-parity: window-relative 1-based bookkeeping mirrors energyoff.m; do
-    # not change without re-running the golden.
+    # MATLAB-parity: window-relative 1-based bookkeeping; do not change without
+    # re-running the golden.
     fsl = fs[t : endw + 1]  # fsl(i) == fsl[i-1]
     fspl = fsprime[t : endw + 1]
     nw = endw - t + 1
@@ -260,7 +250,7 @@ def energyoff(
 
 
 def wave_end(fsprime: npt.NDArray[np.float64], pk: int, endw: int) -> int | None:
-    """Wave end via a Laguna-style derivative threshold (standalone ``waveEnd.m``).
+    """Wave end via a Laguna-style derivative threshold.
 
     Distinct from :func:`wave_end2`/:func:`wave_end_pk` (which locate the QRS/S
     offset): this one seeds the T-end for the Tangent/Baseline path. Starting at the
@@ -289,18 +279,18 @@ def find_t(
     startw: int,
     endw: int,
 ) -> tuple[int | None, int | None]:
-    """Find the T-wave peak and a rough T-end seed (``findT.m``).
+    """Find the T-wave peak and a rough T-end seed.
 
     The T-peak is the tallest positive peak of ``fs - baseline`` in ``[startw,
     endw]`` (MATLAB ``findpeaks(..., 'SortStr', 'descend')`` → ``peaks(1)``); the
     rough T-end is :func:`wave_end` on ``fsprime``. Returns 0-based
-    ``(t_peak, t_end)``. ``fspp`` is accepted for signature fidelity but unused (in
-    ``findT.m`` it only feeds an unused concavity variable).
+    ``(t_peak, t_end)``. ``fspp`` is accepted for signature fidelity but unused (it
+    only feeds an unused concavity variable).
 
-    Returns ``(None, None)`` when no peak is found. MATLAB-parity: ``findT.m``
-    errors on ``peaks(1)`` in that case; the upstream ``try/catch`` in the caller
-    maps the failure to NaN, so we surface it as ``None`` (untested by the clean
-    golden — no change without a golden that hits it).
+    Returns ``(None, None)`` when no peak is found. MATLAB-parity: MATLAB errors on
+    ``peaks(1)`` in that case; the upstream ``try/catch`` in the caller maps the
+    failure to NaN, so we surface it as ``None`` (untested by the clean golden — no
+    change without a golden that hits it).
     """
     fsc = fs[startw : endw + 1] - baseline[startw : endw + 1]
     _, locs = findpeaks(fsc, sort_str="descend", one_based=False)
@@ -316,8 +306,7 @@ def _gauss_model(
 ) -> npt.NDArray[np.float64]:
     """Generalized (super-)Gaussian ``a * exp(-((x-T)/f3^2)^b)`` (``f = [a, b, f3]``).
 
-    The effective width is ``f3^2`` (always squared → non-negative), matching
-    ``findTGauss.m``/``waveFitGauss.m``.
+    The effective width is ``f3^2`` (always squared → non-negative).
     """
     # MATLAB-parity: MATLAB evaluates 0^(negative exponent) -> Inf -> exp(-Inf) -> 0
     # silently while fminsearch probes; numpy warns. Suppress to match (the Inf/NaN
@@ -335,7 +324,7 @@ def _wave_fit_gauss(
     peak: int,
     endw: int,
 ) -> npt.NDArray[np.float64]:
-    """Fit a generalized Gaussian to the T-wave via Nelder-Mead (``waveFitGauss.m``).
+    """Fit a generalized Gaussian to the T-wave via Nelder-Mead.
 
     Fits ``fs - baseline`` over ``[peak, endw]`` with the :func:`_gauss_model`,
     returning the parameter vector ``[a, b, f3]`` (effective width ``f3^2``).
@@ -375,8 +364,8 @@ def _baseline_tangent_intersect(
 ) -> int:
     """Where the fitted Gaussian's inflection-point tangent meets the linear baseline.
 
-    ``baselineTangentIntersect`` in ``findTGauss.m``. ``f = [a, b, f3]`` is the fit
-    (width ``f3^2``); ``m = [slope, intercept]`` is the ``polyfit`` baseline. All
+    ``f = [a, b, f3]`` is the fit (width ``f3^2``); ``m = [slope, intercept]`` is
+    the ``polyfit`` baseline. All
     coordinates are 0-based sample indices, so the returned crossing is 0-based.
     """
     a = f[0]
@@ -398,8 +387,8 @@ def _baseline_signal_intersect(
 ) -> int | None:
     """Walk forward from ``off1`` to the first signal/baseline sign flip.
 
-    ``baselineSignalIntersect`` in ``findTGauss.m`` — the Baseline method's T-end.
-    Returns 0-based, or ``None`` if the signal never crosses back (MATLAB returns
+    The Baseline method's T-end. Returns 0-based, or ``None`` if the signal never
+    crosses back (MATLAB returns
     ``[]`` → NaN).
     """
     s = np.sign(fs[off1] - baseline[off1])
@@ -418,7 +407,7 @@ def find_t_gauss(
     endw: int,
     tendstr: str,
 ) -> tuple[int | None, int | None]:
-    """T-peak + T-end via the generalized-Gaussian fit (``findTGauss.m``).
+    """T-peak + T-end via the generalized-Gaussian fit.
 
     Two-pass fit: (1) seed the T-end with :func:`find_t`/:func:`wave_end`, fit a
     linear baseline over ``[off1, endw]`` and a Gaussian over ``[T, endw]``, take a
@@ -427,8 +416,8 @@ def find_t_gauss(
     ``tendstr='tangent'`` returns that crossing; ``'baseline'`` walks forward from it
     to where the signal meets the fitted baseline (:func:`_baseline_signal_intersect`).
 
-    Returns 0-based ``(t_peak, t_end)``. Mirrors ``findTGauss.m``'s
-    ``try … catch return`` guards: if any polyfit / fit / intersect fails (or the
+    Returns 0-based ``(t_peak, t_end)``. Mirrors MATLAB's ``try … catch return``
+    guards: if any polyfit / fit / intersect fails (or the
     T-end seed is missing), returns ``(t_peak, None)`` and the caller maps ``None``
     to NaN. **Not bit-exact** vs MATLAB — see :func:`_wave_fit_gauss`.
     """
@@ -488,7 +477,7 @@ def annomf(
     width_filter: int,
     width_threshold: float,
 ) -> HeuristicAnnotation:
-    """First-pass heuristic annotation of a VM signal (``annoMF.m``).
+    """First-pass heuristic annotation of a VM signal.
 
     ``qrs``/``qrs_start``/``qrs_end`` are 0-based per-beat R-peaks and window
     guardrails; ``ststart``/``stend`` are per-beat sample offsets (from the QRS
@@ -514,7 +503,7 @@ def annomf(
     n = fs.size
     fsprime = deriv5(fs, "t")
     fspp = deriv2nd5(fs, "t")
-    baseline_est = np.zeros(n)  # findTGauss seed (annoMF.m: zeros(N,1))
+    baseline_est = np.zeros(n)  # find_t_gauss baseline seed (zeros(N,1))
 
     # median-filter QRS-width estimate; drop beats with no detected edges
     _, _, _, startmed, endmed, removed = qrs_width_est(
@@ -655,8 +644,7 @@ def automf_annotate(
     automf_thresh: float,
     freq: int,
 ) -> HeuristicAnnotation:
-    """Set QRS-complex detection windows, then delegate to :func:`annomf`
-    (``autoMFannotate.m``).
+    """Set QRS-complex detection windows, then delegate to :func:`annomf`.
 
     With ``auto_mf`` true the per-beat QRS half-widths come from
     :func:`qrs_width_est` (floored at 60 ms); ``qrs_start``/``qrs_end`` are the

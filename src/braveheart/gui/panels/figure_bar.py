@@ -1,12 +1,11 @@
-"""Section 7 — "View/Save ECGs & Figures".
+""" "View/Save ECGs & Figures".
 
 The seven figure-launch buttons (each opens a standalone figure/report window) plus
-the Gridlines dropdown that sets grid density on those figures. The figures land in
-Phases E/G.
+the Gridlines dropdown that sets grid density on those figures.
 
-**No per-figure "Save .png" buttons live here:** MATLAB's PNG-save is a checkbox
-co-located with each figure's own controls, built alongside that figure. The
-Section-7 panel is exactly these seven buttons + the ``grid_popup`` dropdown.
+**No per-figure "Save .png" buttons live here:** PNG-save is a checkbox co-located with
+each figure's own controls, built alongside that figure. This panel is exactly the
+seven buttons + the Gridlines dropdown.
 """
 
 from __future__ import annotations
@@ -31,11 +30,10 @@ from braveheart.gui.plots.vcg_loops import VcgLoopsCanvas
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: grid_popup options (braveheart_gui.fig); default index 0 ("All Grid").
+#: Gridlines dropdown options; default index 0 ("All Grid").
 GRID_OPTIONS = ["All Grid", "Maj Grid", "Min Grid", "No Grid"]
 
-#: grid_popup index -> (majorgrid, minorgrid), = the MATLAB `switch grid_options`
-#: in each view callback (All / Maj / Min / None).
+#: Gridlines index -> (majorgrid, minorgrid) (All / Maj / Min / None).
 _GRID_FLAGS: dict[int, tuple[bool, bool]] = {
     0: (True, True),
     1: (True, False),
@@ -45,11 +43,10 @@ _GRID_FLAGS: dict[int, tuple[bool, bool]] = {
 
 
 class FigureBar(QGroupBox):
-    """Section 7: figure-launch buttons + gridlines selector."""
+    """Figure-launch buttons + gridlines selector."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
-        # "&&" is the Qt mnemonic escape -> renders a single "&". Plural "ECGs"
-        # matches the MATLAB uipanel7 title string.
+        # "&&" is the Qt mnemonic escape -> renders a single "&".
         super().__init__("View/Save ECGs && Figures", parent)
         set_bold(self)
         self.controller = controller
@@ -59,8 +56,7 @@ class FigureBar(QGroupBox):
         grid.setHorizontalSpacing(2)
         grid.setVerticalSpacing(3)
 
-        # 3x3 button grid (matching the .fig placement), gridlines dropdown in the
-        # bottom-right cell where MATLAB puts grid_popup.
+        # 3x3 button grid, gridlines dropdown in the bottom-right cell.
         self.view_12lead_button = QPushButton("12L ECG")
         self.view_vcgloops_button = QPushButton("VCG Loops")
         self.normal_range_button = QPushButton("Normal Vals.")
@@ -83,21 +79,21 @@ class FigureBar(QGroupBox):
         for c in range(3):
             grid.setColumnStretch(c, 1)
 
-        # Section-7 viewers. Each opens a figure in its own window; the windows are
-        # retained here (Qt drops a widget with no reference). The ECG-paper trio (G1)
-        # goes through the grid-flag `_open`; Summary (G2), Normal Values / Polar SVG
-        # (G3), and VCG Loops (G5) follow the report-style launch path below.
+        # Each opens a figure in its own window; the windows are retained here (Qt drops
+        # a widget with no reference). The ECG-paper trio goes through the grid-flag
+        # `_open`; Summary, Normal Values / Polar SVG, and VCG Loops follow the
+        # report-style launch path below.
         self._figure_windows: list[QWidget] = []
         self.view_12lead_button.clicked.connect(lambda: self._open(TwelveLeadCanvas))
         self.view_xyz_button.clicked.connect(lambda: self._open(XyzEcgCanvas))
         self.view_median_button.clicked.connect(lambda: self._open(MedianEcgCanvas))
-        # Summary (G2) is a plain MplCanvas report — no grid flags, so it goes through
-        # its own launch path rather than the grid-flag `_open`.
+        # Summary is a plain MplCanvas report — no grid flags, so it goes through its
+        # own launch path rather than the grid-flag `_open`.
         self.summary_button.clicked.connect(
             lambda: self._retain(open_figure_window(SummaryCanvas(self.controller)))
         )
-        # Normal Values (G3) + Polar SVG (G3): report-style canvases, no grid flags, so
-        # they follow the Summary launch path. Both gated on Calculate (need GEH).
+        # Normal Values + Polar SVG: report-style canvases, no grid flags, so they
+        # follow the Summary launch path. Both gated on Calculate (need GEH).
         self.normal_range_button.clicked.connect(
             lambda: self._retain(
                 open_figure_window(NormalRangesCanvas(self.controller))
@@ -106,23 +102,23 @@ class FigureBar(QGroupBox):
         self.polar_button.clicked.connect(
             lambda: self._retain(open_figure_window(PolarSvgCanvas(self.controller)))
         )
-        # VCG Loops (G5): 2×3 median-loop report, same report-style launch path. Gated
-        # on Calculate (needs median_vcg / medianbeat).
+        # VCG Loops: 2×3 median-loop report, same report-style launch path. Gated on
+        # Calculate (needs median_vcg / medianbeat).
         self.view_vcgloops_button.clicked.connect(
             lambda: self._retain(open_figure_window(VcgLoopsCanvas(self.controller)))
         )
 
-        # State gate (PORTING-GUI.md §5): 12L/XYZ need a loaded signal, Med. Beats a
-        # Calculate. Both file_loaded and state_changed can flip those, so watch each.
+        # State gate: 12L/XYZ need a loaded signal, Med. Beats a Calculate. Both
+        # file_loaded and state_changed can flip those, so watch each.
         controller.state_changed.connect(self._update_enabled)
         controller.file_loaded.connect(self._update_enabled)
         self._update_enabled()
 
     def _open(self, canvas_cls: type[EcgPaperCanvas]) -> None:
-        """Launch one Section-7 viewer, snapshotting the current Gridlines setting.
+        """Launch one viewer, snapshotting the current Gridlines setting.
 
-        MATLAB reads ``grid_popup`` inside the launch callback, so changing the dropdown
-        afterwards does not touch an already-open window — the flags are captured here.
+        The Gridlines flags are captured here at launch, so changing the dropdown
+        afterwards does not touch an already-open window.
         """
         major, minor = _GRID_FLAGS[self.grid_combo.currentIndex()]
         self._retain(open_figure_window(canvas_cls(self.controller, major, minor)))

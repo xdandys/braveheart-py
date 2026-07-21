@@ -1,4 +1,4 @@
-"""``Qualparams`` -- quality-assessment cutoffs (``original/Qualparams.m``).
+"""``Qualparams`` -- quality-assessment cutoffs.
 
 Stores, for each of 13 quality metrics, a ``(min, max)`` range. A measured value
 is flagged by :class:`~braveheart.metrics.quality.Quality` when it falls
@@ -23,7 +23,7 @@ from braveheart.data import preset_path
 
 _INF = float("inf")
 
-# The 5 Quality-only flags that have no Qualparams range (Quality.m:33-38, :188).
+# The 5 Quality-only flags that have no Qualparams range.
 # Kept here so Quality's "magic 5" assert reads against a named constant.
 QUALITY_ONLY_FIELDS: tuple[str, ...] = (
     "missing_lead",
@@ -36,13 +36,13 @@ QUALITY_ONLY_FIELDS: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class Qualparams:
-    """13 ``(min, max)`` quality cutoffs (fields in ``Qualparams.m`` order).
+    """13 ``(min, max)`` quality cutoffs (fields in MATLAB order).
 
-    Defaults are the MATLAB in-code defaults (``Qualparams.m:52-64``), NOT the
-    shipped ``Qualparams.csv`` (see the module docstring re ``qt``).
+    Defaults are the MATLAB in-code defaults, NOT the shipped ``Qualparams.csv``
+    (see the module docstring re ``qt``).
     """
 
-    # MATLAB-parity: defaults match Qualparams.m in-code values; qt=(250,700)
+    # MATLAB-parity: defaults match the MATLAB in-code values; qt=(250,700)
     # here vs (200,700) in the shipped CSV. Do not change without re-running the
     # golden (Quality flags are computed against Qualparams() defaults).
     qrs: tuple[float, float] = (60.0, 200.0)
@@ -64,8 +64,8 @@ class Qualparams:
         """Load cutoffs from a CSV (``Qualparams.csv``); name-matched, order-free.
 
         Only the first three columns (``name, low, high``) are used. A blank low
-        becomes ``-inf`` and a blank high ``+inf`` (``Qualparams.m:110-114``);
-        ``Inf``/``-Inf`` strings parse directly. Unknown rows and missing
+        becomes ``-inf`` and a blank high ``+inf``; ``Inf``/``-Inf`` strings parse
+        directly. Unknown rows and missing
         parameters keep their default.
         """
         if path is None:
@@ -90,7 +90,7 @@ class Qualparams:
         return cls(**values)
 
     def check(self) -> None:
-        """Assert every parameter is a numeric ``(min, max)`` pair (``check``)."""
+        """Assert every parameter is a numeric ``(min, max)`` pair."""
         for name in self.labels():
             pair = getattr(self, name)
             if len(pair) != 2:
@@ -98,9 +98,9 @@ class Qualparams:
 
     @staticmethod
     def labels() -> list[str]:
-        """The 13 parameter names in order (``Qualparams.labels``)."""
+        """The 13 parameter names in order."""
         return [f.name for f in fields(Qualparams)]
 
     def values(self) -> list[tuple[float, float]]:
-        """The 13 ``(min, max)`` pairs in :meth:`labels` order (``Qualparams``)."""
+        """The 13 ``(min, max)`` pairs in :meth:`labels` order."""
         return [getattr(self, name) for name in self.labels()]

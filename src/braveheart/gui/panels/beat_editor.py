@@ -1,12 +1,11 @@
-"""Section 8 — "Annotated Beats" + "Selected Beat Viewer".
+""" "Annotated Beats" + "Selected Beat Viewer".
 
 The densest region of the app: the annotated-beat list (``Qon Rpk Qoff Toff``
 columns + ``#``/``**`` flags), the zoomed Selected-Beat viewer, and the
 Beat-Selection / Shift-Fiducial-Points / Add-Remove control sub-boxes. The Shift
-buttons carry their fiducial's color (bold), as in ``braveheart_gui.fig`` — no
-separate legend. Selection lands in F1, edits in F2, shifts in F3.
+buttons carry their fiducial's color (bold) in place of a separate legend.
 
-The runtime title becomes ``Annotated Beats (N)`` once beats exist (``calc_plot.m``).
+The runtime title becomes ``Annotated Beats (N)`` once beats exist.
 """
 
 from __future__ import annotations
@@ -46,10 +45,9 @@ if TYPE_CHECKING:
     from braveheart.core import Beats
     from braveheart.gui.controller import Controller
 
-#: Shift-button text color = its fiducial's color, keyed by palette field
-#: (braveheart_gui.fig: bold + colored Qon/Rpk/Qoff/Toff shift + -1/+1 buttons —
-#: MATLAB's substitute for a legend). Qon/Qoff are theme-variant, so re-applied on
-#: theme change; Rpk green / Toff red are shared.
+#: Shift-button text color = its fiducial's color, keyed by palette field (bold +
+#: colored Qon/Rpk/Qoff/Toff shift + -1/+1 buttons stand in for a legend). Qon/Qoff are
+#: theme-variant, so re-applied on theme change; Rpk green / Toff red are shared.
 _FIDUCIAL_COLOR = {
     "qon": "vert_lines",
     "rpk": "fiducial_rpk",
@@ -58,31 +56,29 @@ _FIDUCIAL_COLOR = {
 }
 
 #: Shift-button column key → internal fiducial name passed to the controller. The
-#: Qoff→"S" / Toff→"Tend" mapping is load-bearing (shift_annotations_GUI.m cases).
+#: Qoff→"S" / Toff→"Tend" mapping is load-bearing.
 _SHIFT_PT = {"qon": "Q", "rpk": "R", "qoff": "S", "toff": "Tend"}
 
 #: Individual-mode ±1 nudge → the Beat-Selection textbox column it bumps (0-based
-#: [Qon Rpk Qoff Toff]), the F2 textbox the user then commits via Update.
+#: [Qon Rpk Qoff Toff]), the textbox the user then commits via Update.
 _TEXTBOX_IDX = {"qon": 0, "rpk": 1, "qoff": 2, "toff": 3}
 
-#: The beat-list column header (text171 in the .fig). Monospace so the sample columns
-#: line up with it. Single-space gaps keep the far-right column narrow (the fixed
-#: 1648 px window budget); the data rows are formatted to match via _COLUMN_WIDTHS.
+#: The beat-list column header. Monospace so the sample columns line up with it.
+#: Single-space gaps keep the far-right column narrow (the fixed 1648 px window
+#: budget); the data rows are formatted to match via _COLUMN_WIDTHS.
 _LIST_HEADER = "  Qon   Rpk   Qoff  Toff   Flag"
 
 #: Right-aligned field widths for the four fiducial columns, chosen so each column's
-#: last digit lands under the last letter of its header above. MATLAB lets `num2str`
-#: pick the widths per beat set (beats_to_listbox.m) and has no header to line up with;
-#: fixed widths are the §4 cosmetic improvement that the header commits us to.
+#: last digit lands under the last letter of its header above.
 _COLUMN_WIDTHS = (5, 6, 7, 6)
 #: Gap between the Toff column and the Flag column (aligns with the header's "Flag").
 _FLAG_GAP = "   "
 
-#: Beat-list flag markers (graph_outliers_pvcs.m appends '  **' then '  #'). NB the
-#: PVC mask is inverted when `aps.keep_pvc` is set (Beats.find_pvcs), and MATLAB does
-#: not compensate — so `#` reads as "flagged for the Remove button", not "is a PVC".
-#: A beat that is both gets `** #` — one space tighter than MATLAB's two, so that even
-#: the widest row stays inside the header's width and the list needs no h-scrollbar.
+#: Beat-list flag markers ('  **' for an outlier, '  #' for a PVC). NB the PVC mask is
+#: inverted when `aps.keep_pvc` is set (Beats.find_pvcs), and this is not compensated —
+#: so `#` reads as "flagged for the Remove button", not "is a PVC". A beat that is both
+#: gets `** #`, kept one space tight so even the widest row stays inside the header's
+#: width and the list needs no h-scrollbar.
 _OUTLIER_MARK = "**"
 _PVC_MARK = "#"
 _MARK_GAP = " "
@@ -99,17 +95,17 @@ def _mono_font() -> QFont:
 
 
 def _sample(value: float) -> str:
-    """One fiducial as MATLAB displays it: 1-based, or ``NaN`` when absent.
+    """One fiducial displayed 1-based, or ``NaN`` when absent.
 
-    ``Beats`` stores fiducials 0-based (``beats.py``); MATLAB's listbox — and this
-    port's own ``.anno``/CSV export, which lifts the same fields by +1 — show them
-    1-based. The +1 lives here, in the view layer, and nowhere else.
+    ``Beats`` stores fiducials 0-based; the listbox — and the ``.anno``/CSV export,
+    which lifts the same fields by +1 — show them 1-based. The +1 lives here, in the
+    view layer, and nowhere else.
     """
     return "NaN" if math.isnan(value) else str(int(value) + 1)
 
 
 def _beat_rows(beats: Beats) -> list[str]:
-    """The listbox rows for ``beats`` (= ``beats_to_listbox.m`` + the flag suffixes).
+    """The listbox rows for ``beats``, plus the flag suffixes.
 
     Columns are ``[Qon, Rpk, Qoff, Toff]`` = ``Beats.beatmatrix()``; the flag column
     carries ``**`` for an outlier and ``#`` for a PVC (both, when a beat is both).
@@ -137,7 +133,7 @@ def _beat_rows(beats: Beats) -> list[str]:
 
 
 class BeatEditor(QGroupBox):
-    """Section 8: annotated-beat list + selected-beat editor."""
+    """Annotated-beat list + selected-beat editor."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Annotated Beats", parent)
@@ -156,32 +152,31 @@ class BeatEditor(QGroupBox):
         self.retheme()
 
         # Refill the list on every Calculate / removal, and empty it whenever the
-        # results clear (Load/Reload = clear_beat_listbox_GUI.m).
+        # results clear (Load/Reload).
         controller.state_changed.connect(self.refresh_beats)
 
-        # F1 selection (= activebeats_list_Callback read path). The list drives the
-        # controller; the controller's selection_changed drives the textbox + list sync.
+        # Selection: the list drives the controller; the controller's selection_changed
+        # drives the textbox + list sync.
         self.beat_list.currentRowChanged.connect(controller.select_beat)
         self.prev_button.clicked.connect(lambda: self._step(-1))
         self.next_button.clicked.connect(lambda: self._step(1))
         controller.selection_changed.connect(self._on_selection_changed)
 
-        # F2 beat editing (= remove/add/update_selectbeat button callbacks). Each
-        # mutates the beat set through the controller, which recomputes and re-emits
-        # state_changed — refresh_beats then re-fills list/textbox/selection (F1 path).
+        # Beat editing: each mutates the beat set through the controller, which
+        # recomputes and re-emits state_changed — refresh_beats then re-fills
+        # list/textbox/selection.
         self.remove_beat_button.clicked.connect(controller.delete_beat)
         self.add_beat_button.clicked.connect(self._on_add_beat)
         self.update_beat_button.clicked.connect(self._on_update_beat)
 
-        # F5 draggable fiducials: a drag-release in the viewer writes its sample into
-        # the matching Beat-Selection textbox column (like the ±1 nudge), which Update
-        # then commits — the same drag→textbox→Update decoupling as the nudge.
+        # Draggable fiducials: a drag-release in the viewer writes its sample into the
+        # matching Beat-Selection textbox column (like the ±1 nudge), which Update then
+        # commits — the same drag→textbox→Update decoupling as the nudge.
         self.selected_beat_plot.fiducial_dragged.connect(self._on_fiducial_dragged)
 
-        # F3 shift fiducials (= the *_shift_button / *_plus/minus_button callbacks +
-        # shift_median_checkbox). The big buttons always call the controller (which
-        # branches on `median`); each ±1 nudge either shifts the median or — in
-        # individual mode — bumps the F2 Beat-Selection textbox (committed by Update).
+        # Shift fiducials: the big buttons always call the controller (which branches on
+        # `median`); each ±1 nudge either shifts the median or — in individual mode —
+        # bumps the Beat-Selection textbox (committed by Update).
         for key, pt in _SHIFT_PT.items():
             getattr(self, f"{key}_shift_button").clicked.connect(
                 partial(self._on_shift, pt)
@@ -206,7 +201,7 @@ class BeatEditor(QGroupBox):
         self.beat_list_header.setFont(_mono_font())
         set_bold(self.beat_list_header)
         tiny(self.beat_list_header)  # shrink after the mono font reset the point size
-        self.beat_list = QListWidget()  # populated in D2
+        self.beat_list = QListWidget()
         self.beat_list.setFont(_mono_font())
         self.beat_list.setMinimumHeight(120)
         # Qt gives item views a fixed ~256 px preferred width regardless of content,
@@ -223,16 +218,15 @@ class BeatEditor(QGroupBox):
     def refresh_beats(self) -> None:
         """Sync the beat list + panel title to the current state.
 
-        Ports ``calc_plot.m:25-31`` (fill the listbox, retitle the panel
-        ``Annotated Beats (N)``) and, on cleared results, ``clear_beat_listbox_GUI.m``
-        (empty list, empty Beat-Selection box, bare title).
+        Fills the listbox and retitles the panel ``Annotated Beats (N)``; on cleared
+        results, empties the list, the Beat-Selection box, and the title.
 
         The refill happens with ``beat_list`` signals blocked so ``clear()`` doesn't
         fire a spurious ``currentRowChanged(-1)``; afterwards a single ``setCurrentRow``
         re-selects the surviving beat (clamped) and drives the controller's selection
-        path. MATLAB defaults the listbox to beat 1 after Calculate, so an absent or
-        invalid selection lands on row 0. The textbox is refilled unconditionally at the
-        end, so it stays correct when the index is unchanged but the beats moved.
+        path. The listbox defaults to beat 1 after Calculate, so an absent or invalid
+        selection lands on row 0. The textbox is refilled unconditionally at the end, so
+        it stays correct when the index is unchanged but the beats moved.
         """
         beats = self.controller.state.beats
         self.beat_list.blockSignals(True)
@@ -254,7 +248,7 @@ class BeatEditor(QGroupBox):
         self.beat_list.setCurrentRow(target)
         self._fill_selection_textbox()
 
-    # -- selection (F1 = activebeats_list_Callback read path) ------------------
+    # -- selection -------------------------------------------------------------
 
     def _step(self, delta: int) -> None:
         """Prev/Next: nudge the active beat by ``delta`` (the controller clamps)."""
@@ -282,15 +276,15 @@ class BeatEditor(QGroupBox):
         row = beats.beatmatrix()[sel]
         self.beat_selection_edit.setText(" ".join(_sample(value) for value in row))
 
-    # -- beat editing (F2 = add/update button callbacks) -----------------------
+    # -- beat editing ----------------------------------------------------------
 
     def _parse_selection_textbox(self) -> np.ndarray | None:
         """The textbox as a 0-based ``[Q QRS S Tend]`` array, or ``None`` if malformed.
 
         The box shows 1-based samples (the ``_sample`` +1 convention); the −1 back to
         0-based ``Beats`` coordinates lives here, in the view, and nowhere else.
-        Malformed input (not four numbers, = MATLAB's ``str2num`` returning ``[]``)
-        warns and returns ``None`` so the caller aborts. ``NaN`` is an accepted Tend.
+        Malformed input (not four numbers) warns and returns ``None`` so the caller
+        aborts. ``NaN`` is an accepted Tend.
         """
         tokens = self.beat_selection_edit.text().split()
         try:
@@ -307,24 +301,24 @@ class BeatEditor(QGroupBox):
         return values - 1.0  # 1-based display -> 0-based Beats
 
     def _on_add_beat(self) -> None:
-        """Add a beat from the textbox (= ``add_newbeat_button_Callback``)."""
+        """Add a beat from the textbox."""
         newbeat = self._parse_selection_textbox()
         if newbeat is not None:
             self.controller.add_beat(newbeat)
 
     def _on_update_beat(self) -> None:
-        """Replace the selected beat from the textbox (= update_selectbeat_button)."""
+        """Replace the selected beat from the textbox."""
         newbeat = self._parse_selection_textbox()
         if newbeat is not None:
             self.controller.update_beat(newbeat)
 
-    # -- shift fiducials (F3 = *_shift_button / *_plus/minus_button callbacks) --
+    # -- shift fiducials -------------------------------------------------------
 
     def _shift_amount(self) -> int | None:
         """The Shift-amount textbox as a signed integer, or ``None`` if empty/malformed.
 
-        MATLAB reads it with ``str2num`` (any number); shifts are whole samples, so the
-        value is rounded to an int. A blank or non-numeric box aborts the shift.
+        Shifts are whole samples, so the value is rounded to an int. A blank or
+        non-numeric box aborts the shift.
         """
         text = self.shift_edit.text().strip()
         try:
@@ -342,11 +336,11 @@ class BeatEditor(QGroupBox):
         )
 
     def _on_nudge(self, key: str, pt: str, delta: int) -> None:
-        """±1 nudge: shift the median in median mode; else bump the textbox (F2).
+        """±1 nudge: shift the median in median mode; else bump the textbox.
 
         In individual mode the nudge is deliberately view-only — it edits the
-        Beat-Selection textbox that the F2 Update button commits (the drag→textbox→
-        Update decoupling F5 also relies on), never the beat set directly.
+        Beat-Selection textbox that the Update button commits (the drag→textbox→Update
+        decoupling the drag write-back also relies on), never the beat set directly.
         """
         if self.shift_median_check.isChecked():
             self.controller.shift_fiducial(pt, delta, median=True)
@@ -358,7 +352,7 @@ class BeatEditor(QGroupBox):
 
         The box shows 1-based samples, so the clamp floor is 1 and the ceiling is the
         signal length (``len(VM)``). A no-op if the box is not four valid numbers.
-        Shared by the ±1 nudge (F3) and the drag write-back (F5).
+        Shared by the ±1 nudge and the drag write-back.
         """
         tokens = self.beat_selection_edit.text().split()
         try:
@@ -375,8 +369,7 @@ class BeatEditor(QGroupBox):
     def _nudge_textbox(self, key: str, delta: int) -> None:
         """Bump one Beat-Selection textbox column by ``delta``, clamped to ``[1, len]``.
 
-        Ports the individual-mode branch of ``qon_plus_button_Callback`` et al. A no-op
-        if the box is not four valid numbers.
+        A no-op if the box is not four valid numbers.
         """
         tokens = self.beat_selection_edit.text().split()
         try:
@@ -389,16 +382,16 @@ class BeatEditor(QGroupBox):
         self._set_textbox_column(idx, values[idx] + delta)
 
     def _on_fiducial_dragged(self, key: str, sample: int) -> None:
-        """Write a dragged fiducial (F5) into its textbox column (= ``update_drag_*``).
+        """Write a dragged fiducial into its textbox column.
 
         ``sample`` is the viewer's snapped 0-based position; the box is 1-based, so the
         +1 view convention (``_sample``) applies here. The drag stages the value only —
-        the F2 Update button commits + recomputes (``draggable.m`` decoupling).
+        the Update button commits + recomputes.
         """
         self._set_textbox_column(_TEXTBOX_IDX[key], sample + 1)
 
     def _on_median_toggled(self, checked: bool) -> None:  # noqa: FBT001
-        """Disable the R-peak shift controls in median mode (= shift_median_checkbox).
+        """Disable the R-peak shift controls in median mode.
 
         R-peak cannot be shifted on the median beat, so its named + ±1 buttons are
         greyed while Median is checked and re-enabled for individual editing.
@@ -427,7 +420,7 @@ class BeatEditor(QGroupBox):
         layout = QVBoxLayout(box)
         layout.setContentsMargins(4, 2, 4, 3)
         layout.setSpacing(4)
-        self.beat_selection_edit = QLineEdit()  # shows [Qon Rpk Qoff Toff] in F1
+        self.beat_selection_edit = QLineEdit()  # shows [Qon Rpk Qoff Toff]
         layout.addWidget(self.beat_selection_edit)
         row = QHBoxLayout()
         row.setSpacing(4)

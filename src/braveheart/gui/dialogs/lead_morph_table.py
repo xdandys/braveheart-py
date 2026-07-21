@@ -1,15 +1,14 @@
-"""Lead Morphology values table (``PORTING-GUI.md`` G4).
+"""Lead Morphology values table.
 
-Port of ``lead_morph_uitable.m``: a 16-lead × 14-metric table of the
-:class:`~braveheart.metrics.lead_morphology.LeadMorphology` values. MATLAB renders it
-as a ``uitable``; the port uses a native read-only ``QTableWidget`` (selectable /
-copyable) in its own window — a data table is not a plot, so it carries no Save-.png /
-Pop-Out chart contract.
+A 16-lead × 14-metric table of the
+:class:`~braveheart.metrics.lead_morphology.LeadMorphology` values, in a native
+read-only ``QTableWidget`` (selectable / copyable) in its own window — a data table is
+not a plot, so it carries no Save-.png / Pop-Out chart contract.
 
 Pure view logic — every cell is read from ``state.lead_morph`` (with the VCG-row
-area/SVG cells sourced from ``state.geh``, exactly as ``lead_morph_uitable.m:120-134``
-does, since :class:`LeadMorphology` holds no VCG areas). Rendered once at construction
-(a snapshot); it does not subscribe to ``state_changed``.
+area/SVG cells sourced from ``state.geh``, since :class:`LeadMorphology` holds no VCG
+areas). Rendered once at construction (a snapshot); it does not subscribe to
+``state_changed``.
 """
 
 from __future__ import annotations
@@ -34,16 +33,15 @@ from PySide6.QtWidgets import (
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: Row order — the augmented leads run avR, avL, avF here (lead_morph_uitable.m:47),
-#: which differs from the figure's avF, avL, avR order. L1/L2/L3 are the field
-#: prefixes for I/II/III.
+#: Row order — the augmented leads run avR, avL, avF here, which differs from the
+#: figure's avF, avL, avR order. L1/L2/L3 are the field prefixes for I/II/III.
 _ROWS: tuple[str, ...] = (
     "L1", "L2", "L3", "avR", "avL", "avF",
     "V1", "V2", "V3", "V4", "V5", "V6",
     "X", "Y", "Z", "VM",
 )  # fmt: skip
 
-#: (column header, LeadMorphology field suffix) in table order (uitable.m:50).
+#: (column header, LeadMorphology field suffix) in table order.
 _COLUMNS: tuple[tuple[str, str], ...] = (
     ("r_wave (mV)", "r_wave"),
     ("r_wave_loc (ms)", "r_wave_loc"),
@@ -61,12 +59,11 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("jpt60 (mV)", "jpt60"),
 )
 
-#: The three time columns render at 1 decimal; every other numeric cell at 3
-#: (lead_morph_uitable.m:88-106).
+#: The three time columns render at 1 decimal; every other numeric cell at 3.
 _TIME_FIELDS = frozenset({"r_wave_loc", "s_wave_loc", "t_max_loc"})
 
-#: VCG rows → (QRS-area, T-area, QRST-area) cells pulled from GEH (uitable.m:120-134).
-#: For X/Y/Z the QRST-area cell is the SVG component (svg_x/y/z), matching MATLAB.
+#: VCG rows → (QRS-area, T-area, QRST-area) cells pulled from GEH.
+#: For X/Y/Z the QRST-area cell is the SVG component (svg_x/y/z).
 _GEH_VCG_AREAS: dict[str, tuple[str, str, str]] = {
     "X": ("XQ_area", "XT_area", "svg_x"),
     "Y": ("YQ_area", "YT_area", "svg_y"),
@@ -207,7 +204,7 @@ def _get(obj: object, name: str) -> float:
 
 
 def _format(value: float, field: str) -> str:
-    """Match ``lead_morph_uitable.m``: NaN → ``N/A``, time cols 1 dp, else 3 dp."""
+    """NaN → ``N/A``, time cols 1 dp, else 3 dp."""
     if math.isnan(value):
         return "N/A"
     return f"{value:.1f}" if field in _TIME_FIELDS else f"{value:.3f}"

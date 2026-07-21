@@ -1,17 +1,17 @@
-"""Threshold tuner popup (``PORTING-GUI.md`` H1).
+"""Threshold tuner popup.
 
-Port of ``threshold_figure_gui.m``, launched by the Section-1 **Threshold** button. Two
-stacked panels (MATLAB draws two separate figures; consolidated here per §4): the top
-re-runs R-peak detection on the unfiltered VM, the bottom on the wavelet-filtered VM.
-Each shows the VM trace, the samples above the ``pkthresh``-percentile guide line
-(green), red/blue refractory windows ``[peak ± d]`` around every detected peak (odd/even
-alternating; overlaps blend to purple), and the peak markers. The bottom panel adds the
-grey unfiltered trace and open-circle wavelet peaks.
+Launched by the **Threshold** button. Two stacked panels (the original draws two
+separate figures; consolidated here): the top re-runs R-peak detection on the
+unfiltered VM, the bottom on the wavelet-filtered VM. Each shows the VM trace, the
+samples above the ``pkthresh``-percentile guide line (green), red/blue refractory
+windows ``[peak ± d]`` around every detected peak (odd/even alternating; overlaps blend
+to purple), and the peak markers. The bottom panel adds the grey unfiltered trace and
+open-circle wavelet peaks.
 
 Pure view logic — every peak and the filtered reconstruction come from the controller's
-:meth:`~braveheart.gui.controller.Controller.threshold_detection` (golden ``VCG.peaks``/
-``remove_pacer_spikes`` / ``findpeakswavelet``), re-read at the current pkthresh/maxBPM.
-The right-click Save-.png / Pop-Out contract is inherited from :class:`MplCanvas`.
+:meth:`~braveheart.gui.controller.Controller.threshold_detection`, re-read at the
+current pkthresh/maxBPM. The right-click Save-.png / Pop-Out contract is inherited from
+:class:`MplCanvas`.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 _GREEN = (0.0, 0.72, 0.0)
 _GREY = (0.7, 0.7, 0.7)
 # Odd/even peak windows + markers: literal red/blue so their 0.15-alpha overlap blends
-# to MATLAB's purple; the legend swatch uses that resolved overlap color.
+# to purple; the legend swatch uses that resolved overlap color.
 _RED = (1.0, 0.0, 0.0)
 _BLUE = (0.0, 0.0, 1.0)
 _OVERLAP = (0.8510, 0.7255, 0.8745)
@@ -41,7 +41,7 @@ _TITLE_FONT = 13
 
 
 class ThresholdCanvas(MplCanvas):
-    """The R-peak threshold tuner (``threshold_figure_gui.m``). Blank until loaded."""
+    """The R-peak threshold tuner. Blank until loaded."""
 
     _FIG_INCHES = (14.0, 6.0)
     _WINDOW_SIZE = (1600, 640)
@@ -105,10 +105,10 @@ class ThresholdCanvas(MplCanvas):
         vm_filt = diag.vm_filt
         ax.plot(vm_filt, linewidth=1.0, color=fg)
         self._draw_overlay(ax, vm_filt, diag.thresh_filt)
-        # Grey original VM under the filtered trace (MATLAB plots vm at lw 0.5).
+        # Grey original VM under the filtered trace (lw 0.5).
         ax.plot(diag.vm, linewidth=0.5, color=_GREY)
-        # Windows/markers around the filtered peaks; MATLAB places the filled markers at
-        # the *unfiltered* vm height (a faithful quirk), so pass vm as marker source.
+        # Windows/markers around the filtered peaks; the filled markers sit at the
+        # *unfiltered* vm height (a faithful quirk), so pass vm as marker source.
         self._draw_windows_and_peaks(ax, vm_filt, diag.locs_filt, diag.d, diag.vm)
         # Open-circle wavelet peaks on the filtered trace.
         if diag.qrs_filt_raw.size:

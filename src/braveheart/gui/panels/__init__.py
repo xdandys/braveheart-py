@@ -1,8 +1,7 @@
-"""The ten main-window Sections as composite widgets.
+"""The ten main-window sections as composite widgets.
 
-Each Section of the MATLAB GUI (see ``PORTING-GUI.md`` §5) becomes a self-contained
-``QWidget`` here, assembled by :mod:`braveheart.gui.main_window`. Inert until later
-phases wire them.
+Each becomes a self-contained ``QWidget`` here, assembled by
+:mod:`braveheart.gui.main_window`.
 """
 
 from __future__ import annotations

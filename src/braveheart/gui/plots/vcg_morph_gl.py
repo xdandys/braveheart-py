@@ -1,10 +1,10 @@
-"""``VcgMorphView`` — the Section-6.4 VCG-Morphology best-fit-plane figure (E4).
+"""``VcgMorphView`` — the VCG-Morphology best-fit-plane figure.
 
-The 3D half of the VCG Morphology page (= ``vcg_loop_fig_GUI.m``): a green translucent
-best-fit plane, the black main loop, the gray secondary loop, the red projected loop,
-and the optional RGB basis vectors. It is a thin subclass of
+The 3D half of the VCG Morphology page: a green translucent best-fit plane, the black
+main loop, the gray secondary loop, the red projected loop, and the optional RGB basis
+vectors. It is a thin subclass of
 :class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView` — the whole GL/camera/axes/
-chart-menu stack (E1/E2) is inherited; only the *scene* differs, so this overrides
+chart-menu stack is inherited; only the *scene* differs, so this overrides
 :meth:`_build_scene` (the ``_FullVcgView`` pattern) to call
 :func:`~braveheart.gui.plots.vcg_scene.build_morph_scene`.
 
@@ -30,8 +30,7 @@ class VcgMorphView(VcgLoopView):
 
     def __init__(self, controller: Controller, parent: object | None = None) -> None:
         # Set before super().__init__: its constructor calls refresh() -> _build_scene,
-        # which reads these. Defaults match braveheart_gui.fig (_MORPH_OPTIONS_CHECKED):
-        # Legend + Show Basis on, Square Axes off.
+        # which reads these. Defaults: Legend + Show Basis on, Square Axes off.
         self._loop: Literal["qrs", "t"] = "qrs"
         self._show_basis = True
         super().__init__(controller, parent)  # type: ignore[arg-type]

@@ -1,10 +1,10 @@
-"""Beat detection & annotation: heuristic + NNetV2 ONNX path (Stage 4).
+"""Beat detection & annotation: heuristic + NNetV2 ONNX path.
 
-Stage 4a ships the NNetV2 median-beat re-annotation path (the default), 4b the
-heuristic annotator, and 4c the median-beat selection (:func:`com_or_rpeak`,
-:func:`medianloc`, :func:`median_fit`) plus outlier/PVC detection
-(:func:`find_outliers`, :func:`pvc_stats`). The ``Beats``-class glue that
-orchestrates these lands in Stage 5.
+Provides the NNetV2 median-beat re-annotation path (the default), the heuristic
+annotator, the median-beat selection (:func:`com_or_rpeak`, :func:`medianloc`,
+:func:`median_fit`) and outlier/PVC detection (:func:`find_outliers`,
+:func:`pvc_stats`). The ``Beats``-class glue that orchestrates these lives in
+:mod:`braveheart.core.beats`.
 """
 
 from __future__ import annotations

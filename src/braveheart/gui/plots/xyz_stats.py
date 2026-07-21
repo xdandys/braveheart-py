@@ -1,7 +1,7 @@
-"""X/Y/Z Stats diagnostic popup (``PORTING-GUI.md`` H1).
+"""X/Y/Z Stats diagnostic popup.
 
-Port of ``xyz_stats.m``, launched by the Section-4 **X/Y/Z Stats** buttons (one figure
-per lead). A 2×4 layout: four small per-beat panels on the left — SVG (red), SAI (blue),
+The **X/Y/Z Stats** buttons' popup (one figure per lead). A 2×4 layout: four small
+per-beat panels on the left — SVG (red), SAI (blue),
 QRS duration (black), QT interval (magenta), each with a dashed median line and dotted
 25th/75th-percentile lines — and a large median-beat overlay on the right (green median,
 dotted constituent beats, dashed Qon/QRSoff/Toff fiducials, cross-correlation readout).
@@ -30,11 +30,11 @@ if TYPE_CHECKING:
 _RED = (1.0, 0.0, 0.0)
 _BLUE = (0.0, 0.0, 1.0)
 _MAGENTA = (1.0, 0.0, 1.0)
-_GREEN = (0.0, 0.8, 0.0)  # MATLAB [0 0.8 0] median-beat trace
+_GREEN = (0.0, 0.8, 0.0)  # median-beat trace
 
 
 class XyzStatsCanvas(MplCanvas):
-    """Per-beat SVG/SAI/duration panels + median overlay, one lead (``xyz_stats.m``)."""
+    """Per-beat SVG/SAI/duration panels + median overlay, one lead."""
 
     _FIG_INCHES = (16.0, 7.0)
     _WINDOW_SIZE = (1600, 720)

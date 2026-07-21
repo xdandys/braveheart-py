@@ -1,10 +1,9 @@
-"""Threaded batch runner (H5) — off-loads ``run_batch`` from the UI thread.
+"""Threaded batch runner — off-loads ``run_batch`` from the UI thread.
 
-MATLAB runs the batch on the main thread behind a modal waitbar; the port keeps the
-window responsive by moving :func:`~braveheart.pipeline.run_batch` onto a
-:class:`QThread`. This is orchestration, not computation (``gui`` → ``pipeline`` is
-allowed): the worker only calls the already-validated library and relays progress via
-Qt signals, which Qt queues onto the main thread for the progress dialog to read.
+Keeps the window responsive by moving :func:`~braveheart.pipeline.run_batch` onto a
+:class:`QThread`. This is orchestration, not computation: the worker only calls the
+already-validated library and relays progress via Qt signals, which Qt queues onto
+the main thread for the progress dialog to read.
 
 Cancellation is cooperative and *between files*: the worker sets a
 ``threading.Event`` that ``run_batch`` polls after each file. With ``workers > 1``

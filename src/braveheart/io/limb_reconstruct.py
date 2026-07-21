@@ -1,15 +1,14 @@
 """Reconstruct missing limb leads from any two present ones.
 
-Faithful port of ``original/reconstruct_limb_leads.m``: a 60-rule table (10 ways to
-derive each of the 6 limb leads from a pair of the other five) applied iteratively
-to a fixed point (at most 5 passes). Used by the generic-CSV loader, whose lead set
-may omit some limb leads.
+A 60-rule table (10 ways to derive each of the 6 limb leads from a pair of the other
+five) applied iteratively to a fixed point (at most 5 passes). Used by the generic-CSV
+loader, whose lead set may omit some limb leads.
 
-The internal lead order here is **I, II, III, aVR, aVL, aVF** (matching the MATLAB
-struct); note this differs from the ``ECG12`` canonical output order (aVR, aVF, aVL).
+The internal lead order here is **I, II, III, aVR, aVL, aVF**; note this differs from
+the ``ECG12`` canonical output order (aVR, aVF, aVL).
 
 Only the standard-pair paths (e.g. I & II present) are exercised by the test
-fixtures; the remaining alternate-pair rules are ported verbatim but untested.
+fixtures; the remaining alternate-pair rules are untested.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ Lead = npt.NDArray[np.float64] | None
 _LeadMap = dict[str, npt.NDArray[np.float64]]
 _Rule = tuple[str, tuple[str, str], Callable[[_LeadMap], npt.NDArray[np.float64]]]
 
-# MATLAB-parity: the 60 rules verbatim from reconstruct_limb_leads.m:43-115.
+# MATLAB-parity: the 60 rules verbatim from the MATLAB reconstruction table.
 # Each entry is (target, (dep_a, dep_b), f(leads) -> target). Do not change without
 # re-deriving against the MATLAB table.
 _RULES: tuple[_Rule, ...] = (

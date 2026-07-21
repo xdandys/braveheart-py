@@ -1,8 +1,8 @@
 """Geometry leaf utilities for VCG analysis (MATLAB parity).
 
-Ports the pure-geometry leaf functions from ``original/``: ``azel2xyz``,
-``xyz2azel``, ``vector``, ``dihedral``, ``center_of_mass``, ``ecg_axis`` and
-``loop_rotation_dir``. All angle inputs/outputs are in **degrees**.
+``azel2xyz``, ``xyz2azel``, ``vector``, ``dihedral``, ``center_of_mass``,
+``ecg_axis`` and ``loop_rotation_dir``. All angle inputs/outputs are in
+**degrees**.
 
 Note that ``vector`` uses an older azimuth/elevation convention (``atan``, no
 quadrant disambiguation) distinct from ``xyz2azel`` (``atan2``); the two are kept
@@ -20,7 +20,7 @@ from braveheart.math.rounding import matlab_round
 def azel2xyz(r: float, az: float, el: float) -> tuple[float, float, float]:
     """Spherical (magnitude, azimuth, elevation in degrees) -> Cartesian.
 
-    Non-standard convention: Y is the polar axis (``original/azel2xyz.m``).
+    Non-standard convention: Y is the polar axis.
     """
     az_r = np.deg2rad(az)
     el_r = np.deg2rad(el)
@@ -34,7 +34,7 @@ def xyz2azel(x: float, y: float, z: float) -> tuple[float, float, float]:
     """Cartesian -> spherical ``(r, az, el)`` in degrees (inverse of :func:`azel2xyz`).
 
     ``el`` is elevation from the -Y axis (0=down, 180=up); ``az`` is the azimuth
-    in the XZ plane (``original/xyz2azel.m``).
+    in the XZ plane.
     """
     r = np.sqrt(x**2 + y**2 + z**2)
     el = np.rad2deg(np.arccos(y / r))
@@ -45,8 +45,7 @@ def xyz2azel(x: float, y: float, z: float) -> tuple[float, float, float]:
 def vector(x: float, y: float, z: float) -> tuple[float, float, float]:
     """Older elevation/azimuth/magnitude convention ``(el, az, mag)``.
 
-    Uses ``atan`` (no quadrant info) — kept distinct from :func:`xyz2azel`
-    (``original/vector.m``).
+    Uses ``atan`` (no quadrant info) — kept distinct from :func:`xyz2azel`.
     """
     mag = np.sqrt(x**2 + y**2 + z**2)
     el = 90.0 - np.rad2deg(np.arctan(y / x))
@@ -55,7 +54,7 @@ def vector(x: float, y: float, z: float) -> tuple[float, float, float]:
 
 
 def dihedral(n1: npt.ArrayLike, n2: npt.ArrayLike) -> float:
-    """Acute angle (degrees) between two plane normals (``original/dihedral.m``)."""
+    """Acute angle (degrees) between two plane normals."""
     a = np.asarray(n1, dtype=float)
     b = np.asarray(n2, dtype=float)
     di = np.rad2deg(
@@ -68,7 +67,7 @@ def spatial_angle(v1: npt.ArrayLike, v2: npt.ArrayLike) -> float:
     """Full angle (0-180 degrees) between two 3-vectors.
 
     The numerically-robust ``rad2deg(atan2(norm(cross), dot))`` form used by the
-    GUI's spatial-angle converter (``braveheart_gui.m:5360``). Because it uses
+    GUI's spatial-angle converter. Because it uses
     ``norm(cross(...))`` (always >= 0) the result spans the full ``[0, 180]``,
     unlike :func:`dihedral`, which takes ``abs(dot)`` and returns the acute angle.
     """
@@ -81,7 +80,7 @@ def center_of_mass(signal: npt.ArrayLike) -> int:
     """1-based weighted centroid (center of voltage) of a signal, rounded.
 
     ``com = round(sum(i * signal(i)) / sum(signal))`` with 1-based weights
-    ``i = 1..N`` (``original/center_of_mass.m``). Returns a 1-based sample index.
+    ``i = 1..N``. Returns a 1-based sample index.
     """
     # MATLAB-parity: 1-based weights + round-half-away-from-zero
     sig = np.asarray(signal, dtype=float).ravel()
@@ -93,8 +92,7 @@ def center_of_mass(signal: npt.ArrayLike) -> int:
 def ecg_axis(r1: float, s1: float, rf: float, sf: float) -> float:
     """Frontal-plane QRS axis (degrees) from lead I and aVF net amplitudes.
 
-    Includes the Novosel augmented-lead correction ``2/sqrt(3)``
-    (``original/ecg_axis.m``).
+    Includes the Novosel augmented-lead correction ``2/sqrt(3)``.
     """
     rx = r1 - abs(s1)
     ry = (2.0 / np.sqrt(3.0)) * (rf - abs(sf))
@@ -110,7 +108,7 @@ def loop_rotation_dir(
     vertical: npt.ArrayLike,
     threshold: float,
 ) -> tuple[str, float]:
-    """VCG-loop rotation direction and signed area (``original/loop_rotation_dir.m``).
+    """VCG-loop rotation direction and signed area.
 
     Projects each 3-D point onto the plane perpendicular to ``normal``,
     re-expresses in the ``(horizontal, vertical)`` 2-D basis, and computes the

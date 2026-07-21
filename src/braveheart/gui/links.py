@@ -2,8 +2,8 @@
 
 The documentation PDFs live at the root of the upstream repo; the info/help buttons
 open them on GitHub (which renders a PDF in the blob view) instead of bundling them.
-Centralised here so the Utilities info buttons (H3), the annotation panel's Parameter
-Info (H7) and the header Help button (H7) all share one URL base and one launcher.
+Centralised here so the Utilities info buttons, the annotation panel's Parameter Info
+and the header Help button all share one URL base and one launcher.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ def doc_url(name: str) -> str:
 
 
 def open_url(url: str) -> None:
-    """Open ``url`` in the default browser (= MATLAB's ``open_ext_pdf`` / ``web``)."""
+    """Open ``url`` in the default browser."""
     QDesktopServices.openUrl(QUrl(url))
 
 

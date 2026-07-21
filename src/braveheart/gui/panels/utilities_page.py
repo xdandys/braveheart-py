@@ -1,16 +1,10 @@
-"""Section 6.6 — the **Utilities** page (``tab4`` of the center stack).
+"""The **Utilities** page (``tab4`` of the center stack).
 
 The heterogeneous grab-bag page — spatial-angle converter, demographics,
 parallel-batch core count, the three analysis-module flags, Safe Mode / Error
 Logging / Highlight toggles, the "other programs" action buttons, and the info/PDF
-launchers. All inert except the **Dark Mode** button, which is wired to
-:meth:`~braveheart.gui.controller.Controller.toggle_theme` (theme-toggling is
-view-layer logic per ``PORTING-GUI.md`` §3) — a working duplicate of the top-left
-toggle. The rest wire in Phase H3.
-
-**Deferred compute-escape (§3):** the angle converter's ``azel2xyz`` + spatial angle
-is non-trivial computation. It is laid out inert here; H3 must extract it into a
-``math/`` module with its own golden test before wiring ``Calculate Angle``.
+launchers. The **Dark Mode** button duplicates the top-left theme toggle
+(:meth:`~braveheart.gui.controller.Controller.toggle_theme`).
 """
 
 from __future__ import annotations
@@ -58,9 +52,8 @@ def _fmt_round(value: float, decimals: int) -> str:
 #: (``v1_*``/``v2_*`` MATLAB tags).
 ANGLE_VECTORS = [("Vector 1", "v1"), ("Vector 2", "v2")]
 
-#: The three analysis-module flags (braveheart_gui.fig uipanel127), all default checked.
-#: ``(attr, caption)``; the flags gate the Phase-D modules (``vcg_calc``/``lead_morph``/
-#: ``vcg_morph``) when Calculate runs.
+#: The three analysis-module flags, all default checked. ``(attr, caption)``; the flags
+#: gate the ``vcg_calc``/``lead_morph``/``vcg_morph`` modules when Calculate runs.
 MODULE_FLAGS = [
     ("geh_option_check", "Calculate Standard Vectors"),
     ("lead_morph_option_check", "Calculate 12-Lead ECG Morphology"),
@@ -70,7 +63,7 @@ MODULE_FLAGS = [
 #: The Information panel's web launchers — ``(attr, caption, url)``, in 3x2 grid order
 #: (Check Updates | Equations | Variables, then User Manual | Angle Info). Each opens
 #: the BRAVEHEART GitHub page in the browser (the doc PDFs live at the repo root);
-#: Check Updates opens the repo itself (= ``check_version_button``, a plain ``web``).
+#: Check Updates opens the repo itself.
 INFO_BUTTONS = [
     ("check_updates_button", "Check Updates", REPO_URL),
     ("equations_button", "Equations", doc_url("braveheart_equations.pdf")),
@@ -81,7 +74,7 @@ INFO_BUTTONS = [
 
 
 class UtilitiesPage(ReadoutPage):
-    """Center page 6.6: the Utilities grab-bag (Dark Mode button live)."""
+    """The Utilities grab-bag."""
 
     # The module-flag checkboxes are created dynamically from MODULE_FLAGS via
     # setattr; declare them so static tooling (and params.pull_module_flags) see them.
@@ -91,8 +84,8 @@ class UtilitiesPage(ReadoutPage):
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(controller, parent)
-        #: {matlab_tag: edit} — the editable inputs (angle mag/az/el, age, bmi,
-        #: sensitivity step), read by H3.
+        #: {tag: edit} — the editable inputs (angle mag/az/el, age, bmi,
+        #: sensitivity step).
         self.inputs: dict[str, QLineEdit] = {}
 
         body = QHBoxLayout(self)
@@ -196,12 +189,10 @@ class UtilitiesPage(ReadoutPage):
     def _on_calc_angle(self) -> None:
         """Convert the two az/el vectors to X/Y/Z and their spatial angle.
 
-        Port of ``braveheart_gui.m:5333-5363``: read the six magnitude/azimuth/
-        elevation edits, convert each vector with :func:`azel2xyz` (the existing,
-        golden library function), show X/Y/Z at 3 decimals and the between-vectors
-        :func:`spatial_angle` at 2 — the ``round(...,3)`` / ``round(...,2)`` MATLAB
-        applies. Rounding/formatting is view logic; the vectors themselves come from
-        the library. Non-numeric input is a no-op (= MATLAB's ``str2num`` → empty).
+        Read the six magnitude/azimuth/elevation edits, convert each vector with
+        :func:`azel2xyz`, show X/Y/Z at 3 decimals and the between-vectors
+        :func:`spatial_angle` at 2. Rounding/formatting is view logic; the vectors
+        themselves come from the library. Non-numeric input is a no-op.
         """
         coords: dict[str, tuple[float, float, float]] = {}
         for _title, prefix in ANGLE_VECTORS:
@@ -259,9 +250,9 @@ class UtilitiesPage(ReadoutPage):
         grid.setContentsMargins(6, 2, 6, 4)
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(3)
-        # Real core count via detect_num_cores() (= MATLAB's, braveheart_gui.m:189-199):
-        # the combo lists 1..N and defaults to N (all cores). H5's Batch reads it as
-        # num_par_workers. (MATLAB's GPU dropdown is a dead stub — not ported.)
+        # Real core count via detect_num_cores(): the combo lists 1..N and defaults to N
+        # (all cores). Batch reads it as num_par_workers. (The original's GPU dropdown
+        # is a dead stub — not ported.)
         n_cores = detect_num_cores()
         self.cores_avail_label = tiny(QLabel(f"# Cores Available: {n_cores}"))
         self.num_cores_combo = make_combo(
@@ -283,7 +274,7 @@ class UtilitiesPage(ReadoutPage):
         layout.setSpacing(2)
         for attr, caption in MODULE_FLAGS:
             check = QCheckBox(caption)
-            check.setChecked(True)  # all three default on (braveheart_gui.fig)
+            check.setChecked(True)  # all three default on
             setattr(self, attr, check)
             layout.addWidget(check)
         return tiny_title(set_bold(box))
@@ -296,8 +287,7 @@ class UtilitiesPage(ReadoutPage):
         layout.setContentsMargins(6, 2, 6, 4)
         layout.setSpacing(2)
         self.safemode_check = set_bold(QCheckBox("Safe Mode"))  # default off
-        # B2: the one cross-stage reach — Safe Mode gates the load/reload path
-        # (skip computation); the rest of this page is wired in H3.
+        # Safe Mode gates the load/reload path (skip computation).
         self.safemode_check.toggled.connect(self.controller.set_safe_mode)
         note = tiny(
             QLabel(
@@ -316,7 +306,7 @@ class UtilitiesPage(ReadoutPage):
         layout.setContentsMargins(6, 2, 6, 4)
         layout.setSpacing(2)
         self.errorlog_check = set_bold(QCheckBox("Error Logging"))  # default off
-        # H3: a failed load/Calculate writes a timestamped log when this is on.
+        # A failed load/Calculate writes a timestamped log when this is on.
         self.errorlog_check.toggled.connect(self.controller.set_error_logging)
         note = tiny(
             QLabel("Logs information on errors to braveheart_error_log_<date_time>.txt")
@@ -334,7 +324,7 @@ class UtilitiesPage(ReadoutPage):
         self.highlight_check = set_bold(
             QCheckBox("Highlight select out of range values")
         )
-        self.highlight_check.setChecked(True)  # default on (braveheart_gui.fig)
+        self.highlight_check.setChecked(True)  # default on
         layout.addWidget(self.highlight_check)
         return tiny_title(set_bold(box))
 

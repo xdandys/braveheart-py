@@ -1,14 +1,14 @@
 """MATLAB Signal-Toolbox ``findpeaks`` replica for the BraveHeart option sets.
 
-Replicates the semantics of ``findpeaks`` as invoked in ``original/findpeaksecg.m``,
-``original/findT.m`` and ``original/twave_values.m``.
+Replicates the semantics of MATLAB ``findpeaks`` for the option sets BraveHeart
+uses (R-peak detection and T-wave analysis).
 
 Key MATLAB semantics reproduced:
   1. Peaks are *interior* local maxima only (endpoints never qualify). Plateaus
-     are handled by the same edge-transition logic MATLAB uses (transcribed from
-     ``findpeaks.m::findLocalMaxima``): a peak is placed where the sign of the
-     first difference over runs of unequal values goes + to -. Real ECG float
-     data has no exact ties, so plateau tie-breaking never affects the golden.
+     are handled by the same edge-transition logic MATLAB uses: a peak is placed
+     where the sign of the first difference over runs of unequal values goes
+     + to -. Real ECG float data has no exact ties, so plateau tie-breaking never
+     affects the golden.
   2. ``MinPeakDistance``: MATLAB sorts candidates by *descending height*, keeps
      the tallest, and DELETES every not-yet-kept peak within the distance of a
      kept peak. This greedy routine reproduces MATLAB's surviving set exactly
@@ -17,18 +17,16 @@ Key MATLAB semantics reproduced:
      with ``SortStr='descend'`` they are height-descending (ties -> ascending
      location).
   4. ``NPeaks`` caps the count AFTER sorting.
-  5. ``MinPeakProminence`` + width/prominence outputs (used by
-     ``twave_values.m``): the topographic prominence base and the
-     half-prominence width are ported from ``findpeaks.m`` /
-     ``+signal/+internal/+findpeaks/findExtents.m``. Prominence + the
-     ``MinPeakProminence`` filter are applied BEFORE the ``MinPeakDistance``
-     prune (MATLAB's pipeline order). Width uses the default
-     ``WidthReference='halfprom'`` (reference level = peak - prominence/2) with
-     linear interpolation of the crossing points, clamped at the prominence-base
-     saddles.
+  5. ``MinPeakProminence`` + width/prominence outputs: the topographic
+     prominence base and the half-prominence width follow MATLAB's
+     ``findExtents``. Prominence + the ``MinPeakProminence`` filter are applied
+     BEFORE the ``MinPeakDistance`` prune (MATLAB's pipeline order). Width uses
+     the default ``WidthReference='halfprom'`` (reference level =
+     peak - prominence/2) with linear interpolation of the crossing points,
+     clamped at the prominence-base saddles.
 
 MATLAB locations are 1-based; ``one_based=True`` (default) returns 1-based
-locations matching the golden vectors.
+locations.
 """
 
 from __future__ import annotations
@@ -40,7 +38,7 @@ import numpy.typing as npt
 
 
 def _find_local_maxima(y: npt.NDArray[np.float64]) -> npt.NDArray[np.intp]:
-    """0-based indices of interior local maxima (MATLAB ``findLocalMaxima``)."""
+    """0-based indices of interior local maxima."""
     # MATLAB-parity: do not change without re-running the golden
     y_temp = np.concatenate(([np.nan], y, [np.nan]))  # NaN sentinels at both ends
     n = y_temp.size
@@ -66,7 +64,7 @@ def _peak_prominence(
     npt.NDArray[np.intp],
     npt.NDArray[np.intp],
 ]:
-    """Topographic prominence base of each peak (``findExtents.m::getPeakBase``).
+    """Topographic prominence base of each peak.
 
     Returns ``(prominence, base_value, iLB, iRB)`` where ``iLB``/``iRB`` are the
     0-based indices of the left/right prominence-base valleys (used as the width
@@ -104,7 +102,7 @@ def _peak_prominence(
 
 
 def _linterp(xa: float, xb: float, ya: float, yb: float, yc: float, bc: float) -> float:
-    """Linear interpolation to the half-height crossing (``findExtents.m::linterp``)."""
+    """Linear interpolation to the half-height crossing."""
     # MATLAB-parity: do not change without re-running the golden
     return xa + (xb - xa) * (0.5 * (yc + bc) - ya) / (yb - ya)
 
@@ -116,7 +114,7 @@ def _peak_widths(
     ilb: npt.NDArray[np.intp],
     irb: npt.NDArray[np.intp],
 ) -> npt.NDArray[np.float64]:
-    """Half-prominence width of each peak (``findExtents.m::getHalfMaxBounds``).
+    """Half-prominence width of each peak.
 
     Reference level = peak - prominence/2 = ``(y[peak] + base)/2``; the left/right
     crossings are linearly interpolated and clamped at the prominence-base

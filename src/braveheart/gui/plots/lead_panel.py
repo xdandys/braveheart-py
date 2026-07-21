@@ -1,4 +1,4 @@
-"""``LeadPanel`` — the Section-2 rhythm strip (port of ``display_leads.m``).
+"""``LeadPanel`` — the Section-2 rhythm strip.
 
 One figure with four stacked, x-shared axes (X, Y, Z, VM top-to-bottom). Each axis
 draws a zero-baseline line, the full-length trace, a ±10% autoscaled y-range, and
@@ -36,24 +36,24 @@ _LEADS: tuple[tuple[str, str], ...] = (
     ("VM", "vm_ecg"),
 )
 
-#: Peak-to-peak fraction padded above and below each trace (display_leads.m).
+#: Peak-to-peak fraction padded above and below each trace.
 _Y_PAD = 0.1
 #: Trace / baseline line widths and R-peak marker size (thin, MATLAB-like).
 _TRACE_LW = 0.6
 _BASELINE_LW = 0.5
 _STAR_SIZE = 25
-#: Per-beat fiducial verticals (Qon/Qoff/Toff) shown after Calculate
-#: (show_fiducialpts_gui.m): dotted `:` (vs the median panel's dashed `--` — the
-#: "thinner" style), linewidth 1.2, in the theme foreground.
+#: Per-beat fiducial verticals (Qon/Qoff/Toff) shown after Calculate: dotted `:` (vs the
+#: median panel's dashed `--` — the "thinner" style), linewidth 1.2, in the theme
+#: foreground.
 _FIDUCIAL_LW = 1.2
 _FIDUCIAL_STYLE = ":"
-#: PVC-triangle / outlier-circle glyphs at the flagged beats' R peaks
-#: (graph_outliers_pvcs.m): hollow markers, MATLAB's area 80, its two line widths.
+#: PVC-triangle / outlier-circle glyphs at the flagged beats' R peaks: hollow markers,
+#: area 80, two line widths.
 _GLYPH_SIZE = 80
 _OUTLIER_LW = 0.8
 _PVC_LW = 0.9
-#: Green `*` over the selected beat's R-peak (activebeats_list_Callback:1125-1140),
-#: MATLAB MarkerSize 8 → a hair larger than the magenta R-peak stars it sits on.
+#: Green `*` over the selected beat's R-peak — a hair larger than the magenta R-peak
+#: stars it sits on.
 _SELECTED_STAR_SIZE = 45
 #: Tick-label font size for the amplitude / sample-number ticks.
 _TICK_FONT = 7
@@ -66,16 +66,15 @@ class LeadPanel(MplCanvas):
 
     def __init__(self, controller: Controller) -> None:
         super().__init__(controller)
-        # Replaces four LEAD_PLOT_MIN_HEIGHT=96 placeholder frames; the canvas's own
-        # minimumSizeHint is ~10px, which would let the left column collapse.
+        # Pin a height: the canvas's own minimumSizeHint is ~10px, which would let the
+        # left column collapse.
         self.setMinimumHeight(4 * 96)
-        # A pure selection change repaints the green selected-beat star (F1); MplCanvas
-        # only auto-wires state_changed/theme_changed.
+        # A pure selection change repaints the green selected-beat star; MplCanvas only
+        # auto-wires state_changed/theme_changed.
         controller.selection_changed.connect(self.refresh)
 
     def _build(self) -> None:
-        # Independent axes (not shared): each carries its own sample-number ticks,
-        # like the four separate GUIDE axes in display_leads.m.
+        # Independent axes (not shared): each carries its own sample-number ticks.
         self._axes = self._figure.subplots(len(_LEADS), 1)
         # Tight margins: left clears the y amplitudes, bottom+hspace the x-tick
         # numbers (both close in, since inward ticks free the margin — see mpl_canvas).
@@ -117,7 +116,7 @@ class LeadPanel(MplCanvas):
             ax.set_xlim(0, max(n - 1, 1))
             ax.locator_params(axis="x", nbins=_X_TICK_BINS)
             # Per-beat Qon/Qoff/Toff verticals over the trace (after Calculate); the
-            # R-peak is the magenta star, not a line (show_fiducialpts_gui.m).
+            # R-peak is the magenta star, not a line.
             if beats is not None:
                 for fiducials in (beats.Q, beats.S, beats.Tend):
                     for pos in np.asarray(fiducials, dtype=float):
@@ -153,16 +152,16 @@ class LeadPanel(MplCanvas):
         trace: npt.NDArray[np.float64],
         palette: Palette,
     ) -> None:
-        """Ring the flagged beats on one axis (= ``graph_outliers_pvcs.m``).
+        """Ring the flagged beats on one axis.
 
         A hollow circle over every outlier and a hollow triangle over every PVC, sitting
-        on the trace at that beat's R peak — over the magenta star, which MATLAB draws
-        first. Both are edge-only (``MarkerEdgeColor`` with no face).
+        on the trace at that beat's R peak — over the magenta star drawn first. Both are
+        edge-only (no face).
 
         The masks only carry flags after Calculate, and are empty on a ``Beats`` whose
         flags were never computed, so each is length-checked before it indexes ``QRS``.
-        Note the PVC mask is inverted under ``aps.keep_pvc`` and MATLAB does not
-        compensate: the triangle marks "flagged for removal", not "is a PVC".
+        Note the PVC mask is inverted under ``aps.keep_pvc`` and is not compensated for:
+        the triangle marks "flagged for removal", not "is a PVC".
         """
         n = beats.length()
         for mask, color_field, marker, linewidth in (
@@ -191,7 +190,7 @@ class LeadPanel(MplCanvas):
         selection: int | None,
         palette: Palette,
     ) -> None:
-        """Green ``*`` over the selected beat's R-peak (``activebeats_list_Callback``).
+        """Green ``*`` over the selected beat's R-peak.
 
         Sits on the trace at ``beats.QRS[selection]``, over the magenta R-peak star and
         the outlier/PVC glyphs (top of the z-stack). A no-op when nothing is selected or

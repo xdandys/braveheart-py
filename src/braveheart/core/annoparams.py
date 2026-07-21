@@ -1,4 +1,4 @@
-"""``Annoparams`` — the annotation parameter set (``original/Annoparams.m``).
+"""``Annoparams`` — the annotation parameter set.
 
 A value object holding the ~55 parameters that drive the whole annotation
 algorithm (peak detection, filtering, pacing-spike removal, median-beat
@@ -6,9 +6,8 @@ selection, outlier/PVC removal, …), plus the sample-conversion helpers that tu
 the millisecond/percentage parameters into sample counts at a given rate, and the
 ``.anno`` sidecar reader/writer.
 
-The default constructor reproduces the MATLAB ``nargin == 0`` (non-deployed) path:
-the hard-coded property defaults. :meth:`from_csv` mirrors the deployed path
-(read ``Annoparams.csv``). Field **declaration order matches the CSV**, so the
+The default constructor uses the hard-coded property defaults; :meth:`from_csv`
+reads ``Annoparams.csv``. Field **declaration order matches the CSV**, so the
 ``.anno`` round-trip and :meth:`labels`/:meth:`values` stay faithful.
 
 Index/rounding note: every ``*_samp`` helper uses MATLAB ``round`` (half away from
@@ -55,7 +54,7 @@ def _mround_int(x: float) -> int:
 
 @dataclass
 class Annoparams:
-    """Annotation parameters (``Annoparams.m``); defaults = the MATLAB defaults."""
+    """Annotation parameters; defaults = the MATLAB defaults."""
 
     maxBPM: float = 150
     pkthresh: int = 95
@@ -191,8 +190,8 @@ class Annoparams:
         """Read an ``.anno`` sidecar → ``(Annoparams, Beats | None)``.
 
         The file is N leading fiducial rows (4 numeric columns ``Q, R, S, Tend``)
-        stacked above the ``name, value`` parameter rows (``Annoparams.m``'s
-        ``nargin == 1`` path). The split is the first row whose first column is
+        stacked above the ``name, value`` parameter rows. The split is the first
+        row whose first column is
         non-numeric. Fiducial rows are stored 1-based on disk (MATLAB); the
         returned :class:`~braveheart.core.beats.Beats` is converted to 0-based.
         """
@@ -233,7 +232,7 @@ class Annoparams:
         return aps, beats
 
     def to_file(self, path: str | Path, beats: Beats | None = None) -> None:
-        """Write an ``.anno`` sidecar (``Annoparams.m``'s ``to_file``).
+        """Write an ``.anno`` sidecar.
 
         When ``beats`` is given, its ``beatmatrix`` (converted back to 1-based) is
         written as the leading fiducial rows, above the ``name, value, ' ', ' '``

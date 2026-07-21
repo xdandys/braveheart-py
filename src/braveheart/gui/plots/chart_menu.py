@@ -1,4 +1,4 @@
-"""The right-click menu every chart carries (``PORTING-GUI.md`` §3).
+"""The right-click menu every chart carries.
 
 MATLAB hangs an explicit *Save* button (and sometimes a *Pop Out* button) off individual
 figures. The port drops all of them for one uniform contract: **right-click any chart →
@@ -6,8 +6,8 @@ Save as .png / Pop Out**, plus native mouse pan/zoom/rotate. That is also why th
 page has no Save button — the menu replaces it.
 
 Mixed into a chart widget, which supplies the two backend-specific halves
-(:meth:`export_image`, :meth:`pop_out`) and a default filename. E1 brings the GL half;
-**G1 mixes this into ``MplCanvas``** so the 2D canvases join the same contract.
+(:meth:`export_image`, :meth:`pop_out`) and a default filename. Both the GL views and
+``MplCanvas`` mix it in, so the 2D and 3D charts join the same contract.
 """
 
 from __future__ import annotations

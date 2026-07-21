@@ -1,8 +1,6 @@
 """Loop-length, correlation, resampling-index and median-beat leaves (MATLAB parity).
 
-Ports ``original/curve_length.m``, ``original/norm_corr.m``,
-``original/resamp_loc.m`` and ``original/medianbeat.m``. Sample-index arguments
-are 1-based, as in MATLAB.
+Sample-index arguments are 1-based, as in MATLAB.
 """
 
 from __future__ import annotations
@@ -22,7 +20,7 @@ def curve_length(
 ) -> float:
     """Arc length of a VCG loop between 1-based samples ``beg_pt..end_pt`` (inclusive).
 
-    Sums the Euclidean distances between consecutive points (``curve_length.m``).
+    Sums the Euclidean distances between consecutive points.
     """
     xa = np.asarray(x, dtype=float).ravel()[beg_pt - 1 : end_pt]
     ya = np.asarray(y, dtype=float).ravel()[beg_pt - 1 : end_pt]
@@ -32,7 +30,7 @@ def curve_length(
 
 
 def norm_corr(a: npt.ArrayLike, b: npt.ArrayLike) -> float:
-    """Normalized cross-correlation (cosine similarity) of two beats (``norm_corr.m``).
+    """Normalized cross-correlation (cosine similarity) of two beats.
 
     Truncates the longer signal to the shorter, symmetrically strips leading/
     trailing NaNs from both, then ``sum(a*b) / sqrt(sum(a^2) * sum(b^2))``.
@@ -70,7 +68,7 @@ def norm_corr(a: npt.ArrayLike, b: npt.ArrayLike) -> float:
 
 
 def resamp_loc(fa: float, f0: float, sa: float) -> float:
-    """Map a 1-based fiducial index between sample rates (``resamp_loc.m``).
+    """Map a 1-based fiducial index between sample rates.
 
     ``fa`` = annotated rate (usually 500 Hz), ``f0`` = original rate, ``sa`` =
     1-based index in the annotated signal. Returns a 1-based index in the target
@@ -87,7 +85,7 @@ def resamp_loc(fa: float, f0: float, sa: float) -> float:
 def medianbeat(
     signal: npt.ArrayLike, startb: npt.ArrayLike, endb: npt.ArrayLike
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-    """Build the per-beat matrix and its omitnan median beat (``medianbeat.m``).
+    """Build the per-beat matrix and its omitnan median beat.
 
     ``startb``/``endb`` are 1-based start/end sample indices per beat. Beats that
     overrun the signal end are right-padded with NaN; beats starting before

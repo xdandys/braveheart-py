@@ -1,9 +1,8 @@
-"""Section 6.4 — the **VCG Morphology** page (``tab5`` of the center stack).
+"""The **VCG Morphology** page (``tab5`` of the center stack).
 
-A best-fit-plane plot placeholder plus the four readout boxes (Coplanarity, T-Wave
-SVD, VCG Angles, VCG Loop Morphology — 16 values), the View QRS/T Loop buttons, and
-the Options checkboxes (Legend, Square Axes, Show Basis). The real pyqtgraph GL plane
-+ projected loops land in Phase E4.
+A best-fit-plane plot plus the four readout boxes (Coplanarity, T-Wave SVD, VCG
+Angles, VCG Loop Morphology — 16 values), the View QRS/T Loop buttons, and the Options
+checkboxes (Legend, Square Axes, Show Basis).
 """
 
 from __future__ import annotations
@@ -29,11 +28,10 @@ from braveheart.gui.plots import VcgMorphView
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-#: The four readout boxes (braveheart_gui.fig panel_v/uipanel145/126/128). Each entry is
-#: ``(title, [(tag, caption, color_field), ...])``; tags are the handles a later phase
-#: (D3/E4) fills into ``self.readouts``. ``color_field`` is the ``Palette`` field for
-#: the QRS=blue / T=red / green-SVD / orange-angle convention
-#: (``braveheart_gui.fig`` ForegroundColor; ``None`` = default black).
+#: The four readout boxes. Each entry is ``(title, [(tag, caption, color_field),
+#: ...])``; tags are the handles filled into ``self.readouts``. ``color_field`` is the
+#: ``Palette`` field for the QRS=blue / T=red / green-SVD / orange-angle convention
+#: (``None`` = default black).
 READOUT_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
     (
         "Coplanarity",
@@ -73,15 +71,15 @@ READOUT_BOXES: list[tuple[str, list[tuple[str, str, str | None]]]] = [
     ),
 ]
 
-#: Options checkboxes (uipanel129).
+#: Options checkboxes.
 MORPH_OPTIONS = ["Legend", "Square Axes", "Show Basis"]
 
-#: Checkboxes on by default in braveheart_gui.fig (Value=1); Square Axes defaults off.
+#: Checkboxes on by default; Square Axes defaults off.
 _MORPH_OPTIONS_CHECKED = {"Legend", "Show Basis"}
 
 
 class MorphologyPage(ReadoutPage):
-    """Center page 6.4: VCG morphology plane + loop metrics."""
+    """VCG morphology plane + loop metrics."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(controller, parent)
@@ -110,9 +108,9 @@ class MorphologyPage(ReadoutPage):
     def _build_readout_box(
         self, title: str, rows: list[tuple[str, str, str | None]]
     ) -> QGroupBox:
-        # Title stays regular weight; the values carry the bold. The inert value is "0",
-        # not the .fig's "nan": MATLAB's clear_GEH_calculations_GUI blanks these to 0 on
-        # every load, so "nan" is a start-up state the live app never shows again.
+        # Title stays regular weight; the values carry the bold. The value is "0", not
+        # "nan": these are blanked to 0 on every load, so "nan" is a start-up state the
+        # live app never shows again.
         return self.grid_box(
             title,
             [[(tag, caption, "0")] for tag, caption, _ in rows],
@@ -141,7 +139,7 @@ class MorphologyPage(ReadoutPage):
         opt_layout = QVBoxLayout(options)
         opt_layout.setContentsMargins(6, 2, 6, 4)
         opt_layout.setSpacing(1)
-        #: {label: checkbox} for the plane-figure options (wired in E4).
+        #: {label: checkbox} for the plane-figure options.
         self.option_checks: dict[str, QCheckBox] = {}
         for label in MORPH_OPTIONS:
             check = QCheckBox(label)
@@ -157,10 +155,9 @@ class MorphologyPage(ReadoutPage):
     def _connect(self) -> None:
         """Hook the View buttons + Options checkboxes to the plane view.
 
-        Each option checkbox is synced once after connecting so the .fig defaults
+        Each option checkbox is synced once after connecting so the defaults
         (``_MORPH_OPTIONS_CHECKED``: Legend + Show Basis on, Square Axes off) are the
-        single source of truth for the view's flags — the E3 "set defaults, then push
-        once" idiom.
+        single source of truth for the view's flags.
         """
         self.view_qrs_loop_button.clicked.connect(
             lambda: self.plane_view.set_loop("qrs")

@@ -1,4 +1,4 @@
-"""GEH & morphology calculation modules + Quality (Stage 6)."""
+"""GEH & morphology calculation modules + Quality."""
 
 from braveheart.metrics.beat_stats import BeatStats, HRVCalc
 from braveheart.metrics.geh import GEHResult, geh_calculations

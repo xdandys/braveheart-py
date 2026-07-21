@@ -1,9 +1,7 @@
 """Hard-coded regression constants for :mod:`braveheart.metrics.normal_vals`.
 
-Transcribed verbatim from ``original/normal_ranges.m`` (extracted programmatically,
-not by hand): the covariance matrices, beta vectors, RMSEs, and quantile-regression
-coefficients defining the age/sex/BMI/HR-adjusted normal ranges. Field order matches
-``normal_ranges.m``.
+The covariance matrices, beta vectors, RMSEs, and quantile-regression coefficients
+defining the age/sex/BMI/HR-adjusted normal ranges. Field order matches MATLAB.
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 """MODWT-based wavelet denoising — MATLAB ``wden(...,'modwtsqtwolog','s','mln',...)``.
 
-Replicates ``original/ecgfilter.m:82`` (BraveHeart high-frequency wavelet
-filter)::
+Replicates BraveHeart's high-frequency wavelet filter::
 
     L1 = wden(L1, 'modwtsqtwolog', 's', 'mln', wavelet_level, wavelet_name);
 

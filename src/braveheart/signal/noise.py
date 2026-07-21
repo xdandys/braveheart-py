@@ -1,10 +1,8 @@
 """Noise / quality helpers (MATLAB parity).
 
-Ports ``noise_test.m``, ``findHighpassLvl.m``, ``missing_leads.m``,
-``mod_z_score.m``, ``median_abs_dev.m`` and ``mean_abs_dev.m`` as pure-array
-functions. ``noise_test`` and ``missing_leads`` are the numeric cores of their
-class-coupled MATLAB counterparts; the Stage-5 ``ECG12`` wrappers pass the lead
-dict and ``Annoparams`` fields.
+Pure-array noise/quality functions. ``noise_test`` and ``missing_leads`` are the
+numeric cores of their class-coupled MATLAB counterparts; the ``ECG12`` wrappers
+pass the lead dict and ``Annoparams`` fields.
 
 All variances use MATLAB's sample normalization (``ddof=1``).
 """
@@ -54,7 +52,7 @@ def mean_abs_dev(x: npt.ArrayLike) -> float:
 
 
 def mod_z_score(x: npt.ArrayLike) -> npt.NDArray[np.float64]:
-    """Absolute modified Z score (``mod_z_score.m``).
+    """Absolute modified Z score.
 
     ``0.6745 * (x - median) / MAD``; when MAD is 0, fall back to
     ``0.7979 * (x - median) / meanAD``. The median omits NaN; the MAD/meanAD do
@@ -99,7 +97,7 @@ def noise_test(
     wavelet_name_lowpass: str = "sym4",
     wavelet_name_highpass: str = "db4",
 ) -> dict[str, object]:
-    """Estimate HF (SNR) and LF (wander-variance) noise (``noise_test.m``).
+    """Estimate HF (SNR) and LF (wander-variance) noise.
 
     Returns a dict with keys ``sig_noise_ratio, hf_noise_flag, hf_noise_matrix,
     hf_noise_min, lf_noise_var, lf_noise_flag, lf_noise_matrix, lf_noise_max``.

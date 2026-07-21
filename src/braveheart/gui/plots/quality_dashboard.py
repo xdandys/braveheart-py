@@ -1,10 +1,10 @@
-"""Quality dashboard popup (``PORTING-GUI.md`` H1).
+"""Quality dashboard popup.
 
-Port of ``quality_figure.m``, launched by the Section-4 **Quality** button. A single
-row of 15 pass/fail cells: green when the corresponding :class:`Quality` flag field is
-0 (pass), red otherwise. The last two cells are conditional on the median re-annotation
-method — **NNet Flag** (cell 14) is live only for ``NNet``/``NNetV2`` and **Sum SE**
-(cell 15) only for ``NNetV2``; otherwise each greys out.
+Launched by the **Quality** button. A single row of 15 pass/fail cells: green when the
+corresponding :class:`Quality` flag field is 0 (pass), red otherwise. The last two
+cells are conditional on the median re-annotation method — **NNet Flag** (cell 14) is
+live only for ``NNet``/``NNetV2`` and **Sum SE** (cell 15) only for ``NNetV2``;
+otherwise each greys out.
 
 Pure view logic — every value is read straight from the already-golden ``Quality``
 object (``state.quality``) and ``state.aps.median_reanno_method``; nothing recomputed.
@@ -20,9 +20,9 @@ from braveheart.gui.plots.mpl_canvas import MplCanvas
 if TYPE_CHECKING:
     pass
 
-# The 13 always-shown cells, in MATLAB order (quality_figure.m:35-67): (label, Quality
-# attribute). Green when the field == 0. Cells 14 (NNet Flag) / 15 (Sum SE) are drawn
-# separately because they are gated on the annotation method.
+# The 13 always-shown cells, in order: (label, Quality attribute). Green when the field
+# == 0. Cells 14 (NNet Flag) / 15 (Sum SE) are drawn separately because they are gated
+# on the annotation method.
 _CELLS: tuple[tuple[str, str], ...] = (
     ("QT", "qt"),
     ("QRS", "qrs"),
@@ -39,22 +39,22 @@ _CELLS: tuple[tuple[str, str], ...] = (
     ("Prob", "prob"),
 )
 
-# Neural-net annotation methods that light up the NNet cells (quality_figure.m:69,84).
+# Neural-net annotation methods that light up the NNet cells.
 _NNET_METHODS = ("NNet", "NNetV2")
 
-# Greyed-out cell color for a disabled NNet cell (MATLAB literal [0.8 0.8 0.8]).
+# Greyed-out cell color for a disabled NNet cell.
 _GREY = (0.8, 0.8, 0.8)
-# Labels are drawn black on the bright bars in both themes (MATLAB Color='k').
+# Labels are drawn black on the bright bars in both themes.
 _LABEL_COLOR = (0.0, 0.0, 0.0)
 _TITLE_FONT = 12
 _LABEL_FONT = 9
 
 
 class QualityCanvas(MplCanvas):
-    """The annotation-quality dashboard (``quality_figure.m``); blank until Calc."""
+    """The annotation-quality dashboard; blank until Calc."""
 
     # 15 short cells → an extreme-aspect figure; a Figure() defaults to 4:3, so set the
-    # aspect up front (like G3) or the Save-.png export renders cramped (§9 G3 note).
+    # aspect up front or the Save-.png export renders cramped.
     _FIG_INCHES = (15.0, 1.6)
     _WINDOW_SIZE = (1600, 200)
 
@@ -104,7 +104,7 @@ class QualityCanvas(MplCanvas):
             y = 0.35 if "\n" in label else 0.4
             cell(i, good if passed else bad, label, y)
 
-        # Cell 14 — NNet Flag: combined nnet_flag OR nnet_nan (quality_figure.m:29-33).
+        # Cell 14 — NNet Flag: combined nnet_flag OR nnet_nan.
         if method in _NNET_METHODS:
             nnet_flag = quality.nnet_flag == 1 or quality.nnet_nan == 1
             cell(14, bad if nnet_flag else good, "NNet Flag", 0.4)

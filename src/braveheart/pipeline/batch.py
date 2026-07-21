@@ -1,9 +1,9 @@
-"""Headless batch runner (``original/braveheart_batch.m``).
+"""Headless batch runner.
 
 :func:`run_batch` scans a folder for ECGs of one format, runs each through
 :func:`~braveheart.pipeline.batch_calc.batch_calc` + :func:`module_output`, and
 writes the ``processed_ecgs`` / ``check_ecg_list`` / ``errors`` CSV files. It ports
-the compute + IO half of ``braveheart_batch.m``; the MATLAB GUI/``parfor``/waitbar/
+the compute + IO half of the MATLAB batch runner; the GUI/``parfor``/waitbar/
 figure/``isdeployed`` machinery is replaced by a clean function + optional
 ``ProcessPoolExecutor`` fan-out.
 
@@ -48,9 +48,9 @@ def resolve_file_annoparams(
     """Resolve annotation params for one ECG, honoring a co-located ``.anno`` sidecar.
 
     A ``<basename>.anno`` sidecar next to ``ecg_path`` **always overrides**
-    ``default_aps`` (the per-file layer of ``braveheart_batch.m``). Manual editing
-    stored in the sidecar has already handled PVCs/outliers, so auto removal is
-    disabled. Returns ``(aps, ovrbeats, note_override)`` where ``note_override`` is
+    ``default_aps``. Manual editing stored in the sidecar has already handled
+    PVCs/outliers, so auto removal is disabled. Returns
+    ``(aps, ovrbeats, note_override)`` where ``note_override`` is
     ``'manual'`` only when the sidecar carries beats (else ``None``, so the caller
     keeps its own note).
     """
@@ -64,7 +64,7 @@ def resolve_file_annoparams(
     return default_aps, None, None
 
 
-# HPC scheduler env vars probed by detect_num_cores (``detect_num_cores.m``).
+# HPC scheduler env vars probed by detect_num_cores.
 _CORE_ENV_VARS = (
     "SLURM_CPUS_PER_TASK", "PBS_NUM_PPN", "NCPUS", "LSB_DJOB_NUMPROC", "NSLOTS",
 )  # fmt: skip
@@ -125,13 +125,13 @@ def _process_file(
     checkfig_dir: Path | None = None,
     data_dir: Path | None = None,
 ) -> FileResult:
-    """Load, run, and build the row for one ECG (the ``braveheart_batch`` try body).
+    """Load, run, and build the row for one ECG.
 
     When ``fig_dir``/``data_dir`` are set, the per-file summary figure and ``.mat``
     bundle are written **here**, in-worker — matching MATLAB's per-``parfor``-iteration
-    ``sumfig`` (``braveheart_batch.m:368-385``). A quality-flagged file's figure is
-    additionally copied to ``checkfig_dir``. All rendering is Qt-free (Agg), so it is
-    safe under the ``spawn`` worker processes.
+    ``sumfig``. A quality-flagged file's figure is additionally copied to
+    ``checkfig_dir``. All rendering is Qt-free (Agg), so it is safe under the
+    ``spawn`` worker processes.
     """
     name = path.name
     basename = path.stem
@@ -152,7 +152,7 @@ def _process_file(
             batchout=batchout, geh=geh, lead_morph=lead_morph, vcg_morph=vcg_morph,
         )  # fmt: skip
 
-        # Module-failure checks (``braveheart_batch.m:446-462``): last match wins.
+        # Module-failure checks: last match wins.
         error: tuple[str, str] | None = None
         if flags.vcg_calc_flag and isnan(geh.svg_x):
             error = (basename, "VCG Calc calculation failed")
@@ -240,7 +240,7 @@ def run_batch(
     files = _scan_folder(folder, format)
 
     # Timestamp + output dirs are computed up front because figures/data are written
-    # in-worker (MATLAB creates them before the parfor, braveheart_batch.m:245-248).
+    # in-worker (MATLAB creates them before the parfor).
     stamp = (now if now is not None else datetime.now()).strftime("_%m%d%Y_%H%M%S")
     fig_dir = checkfig_dir = data_dir = None
     if save_figures:
@@ -297,7 +297,7 @@ def run_batch(
         check_ecg_path = folder / f"check_ecg_list{stamp}{output_ext}"
         write_check_ecg_list(check_ecg_path, flagged)
     elif checkfig_dir is not None:
-        # No flagged ECGs → drop the empty check-figures dir (braveheart_batch.m:509).
+        # No flagged ECGs → drop the empty check-figures dir.
         checkfig_dir.rmdir()
         checkfig_dir = None
 

@@ -1,12 +1,12 @@
-"""The About / License dialog (``PORTING-GUI.md`` H7).
+"""The About / License dialog.
 
-Port of ``about_popup.m`` — a modal showing the BRAVEHEART wordmark, version string and
-the GPL-3 license + credits. Adapted for this project: a prominent note that this is an
-*unofficial* Python port and that the overwhelming majority of the credit belongs to the
-original authors, plus the verbatim upstream copyright / GPL-3 text.
+A modal showing the BRAVEHEART wordmark, version string and the GPL-3 license +
+credits. Includes a prominent note that this is an *unofficial* Python port and that
+the overwhelming majority of the credit belongs to the original authors, plus the
+verbatim upstream copyright / GPL-3 text.
 
-Static text only (no compute-escape); the wordmark reuses the packaged logo pixmap and
-the version comes from :func:`braveheart.gui.resources.app_version`.
+Static text only; the wordmark reuses the packaged logo pixmap and the version comes
+from :func:`braveheart.gui.resources.app_version`.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
 #: The port-specific credit note, shown above the upstream license block. Makes the
-#: "unofficial port, credit goes upstream" framing explicit (per the H7 brief).
+#: "unofficial port, credit goes upstream" framing explicit.
 PORT_NOTE = (
     "Unofficial Python port of BRAVEHEART.\n"
     "BRAVEHEART is the original work of Hans F. Stabenau and Jonathan W. Waks "
@@ -36,7 +36,7 @@ PORT_NOTE = (
     "Python port by Daniel Strnad."
 )
 
-#: The upstream copyright + GPL-3 notice, transcribed verbatim from ``about_popup.m``.
+#: The upstream copyright + GPL-3 notice, transcribed verbatim.
 LICENSE_TEXT = (
     "Copyright 2016–2025  Hans F. Stabenau and Jonathan W. Waks\n"
     "\n"
@@ -61,13 +61,13 @@ LICENSE_TEXT = (
 
 
 class AboutDialog(QDialog):
-    """Modal About / License popup (``about_popup.m``)."""
+    """Modal About / License popup."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("About / License")
         self.setModal(True)
-        # Fixed-size, as MATLAB's non-resizable 500x600 figure.
+        # Fixed-size, non-resizable dialog.
         self.setFixedWidth(500)
 
         layout = QVBoxLayout(self)

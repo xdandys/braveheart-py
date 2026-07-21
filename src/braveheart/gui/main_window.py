@@ -6,12 +6,11 @@ beats); the center carries Section 1 (load bar), Section 3 (annotation controls)
 and the Section 5 selector + Section 6 swappable stack; the right column carries the
 figure-launch bar (Section 7), the beat editor (Section 8), and the outlier/PVC
 removal controls (Section 9). Section 10 (MATLAB's global figure toolbar) is dropped
-— chart pan/zoom/cursor is per-canvas (``PORTING-GUI.md`` §3).
+— chart pan/zoom/cursor is per-canvas.
 
-The window owns a :class:`Controller` and reacts to its ``theme_changed`` signal
-by re-applying the Qt chrome palette, swapping the logo bitmap, and relabeling the
-toggle — the "dark mode" behaviour MATLAB's ``darkmode.m`` implements with a
-400-line per-widget walk.
+The window owns a :class:`Controller` and reacts to its ``theme_changed`` signal by
+re-applying the Qt chrome palette, swapping the logo bitmap, and relabeling the
+toggle.
 """
 
 from __future__ import annotations
@@ -93,7 +92,7 @@ def _qapp() -> QApplication | None:
 
 
 class MainWindow(QMainWindow):
-    """BraveHeart's top-level window (A2: Sections 1-4 static shell)."""
+    """BraveHeart's top-level window."""
 
     def __init__(self, controller: Controller | None = None) -> None:
         super().__init__()
@@ -122,59 +121,58 @@ class MainWindow(QMainWindow):
         self.info_stack = InfoStack(self.controller)
         self.display_selector.page_selected.connect(self.info_stack.show_page)
 
-        # C1: every Load/Reload/Calculate now pulls its Annoparams from the live
-        # Section-1/3/9 widgets (= MATLAB's pull_guiparams over `handles`).
+        # Every Load/Reload/Calculate pulls its Annoparams from the live
+        # Section-1/3/9 widgets.
         self.controller.set_params_provider(
             lambda: params.to_annoparams(
                 self.load_panel, self.annotation_panel, self.removal_panel
             )
         )
 
-        # C2 cross-panel wiring (presets + Reset touch both the load and annotation
+        # Cross-panel wiring (presets + Reset touch both the load and annotation
         # panels, so they are wired here rather than inside a single panel).
         self.annotation_panel.preset_combo.activated.connect(self._apply_preset)
         self.annotation_panel.reset_button.clicked.connect(self._on_reset)
-        # F2 Import (.anno): spans Section 3 (Import button + All-Auto) and Section 9
+        # Import (.anno): spans Section 3 (Import button + All-Auto) and Section 9
         # (Auto boxes, pushed via from_annoparams), so it is wired here like the other
-        # cross-panel handlers rather than inside a single panel.
+        # cross-panel handlers.
         self.annotation_panel.import_button.clicked.connect(self._on_import)
         # Demographics auto-fill: push the file's age/sex/race onto the Utilities page.
         # On `file_loaded`, NOT `state_changed` — these are user-editable inputs, and
         # Calculate/removal also emit state_changed, which would overwrite whatever the
-        # user typed. MATLAB fills them inside the load path only (:3357-3387).
+        # user typed.
         self.controller.file_loaded.connect(self._refresh_demographics)
-        # H3: Demographics "View Data" opens a metadata table (read_xml_metadata_button)
-        # — needs a loaded file, so it is gated on is_loaded like the export buttons.
+        # Demographics "View Data" opens a metadata table — needs a loaded file, so it
+        # is gated on is_loaded like the export buttons.
         self.info_stack.utilities_page.view_data_button.clicked.connect(
             self._on_view_data
         )
         self.controller.file_loaded.connect(self._update_view_data_state)
         self.controller.state_changed.connect(self._update_view_data_state)
         self._update_view_data_state()
-        # D1: Calculate runs the full analysis; the annotation panel's fiducial-point
-        # statistics table fills from the resulting beat_stats (= update_gui_values.m).
+        # Calculate runs the full analysis; the annotation panel's fiducial-point
+        # statistics table fills from the resulting beat_stats.
         self.annotation_panel.calculate_button.clicked.connect(
             self.controller.calculate
         )
         self.controller.state_changed.connect(self._refresh_statistics)
-        # D3: the Section-6 measurement pages (= update_gui_values.m). The pull provider
-        # closes C2's dangling loop — Calculate now reads the demographics widgets to
-        # build this patient's normal ranges (= pull_gui_demographics.m).
+        # The pull provider — Calculate reads the demographics widgets to build this
+        # patient's normal ranges.
         self.controller.set_demographics_provider(
             lambda: pull_demographics(self.info_stack.utilities_page)
         )
-        # H3: Calculate reads the Utilities module checkboxes so a de-selected module
-        # is filled with NaN (= module_output's flags struct) instead of computed.
+        # Calculate reads the Utilities module checkboxes so a de-selected module is
+        # filled with NaN instead of computed.
         self.controller.set_module_flags_provider(
             lambda: params.pull_module_flags(self.info_stack.utilities_page)
         )
         self.controller.state_changed.connect(self._refresh_calculations)
-        # Unlike MATLAB, the Highlight checkbox is live (readouts._mark_out_of_range):
-        # toggling it re-renders the arrows without re-running Calculate.
+        # The Highlight checkbox is live (readouts._mark_out_of_range): toggling it
+        # re-renders the arrows without re-running Calculate.
         self.info_stack.utilities_page.highlight_check.toggled.connect(
             self._refresh_calculations
         )
-        # D2: the Section-9 Remove buttons drop the beats Calculate flagged. Inert while
+        # The Section-9 Remove buttons drop the beats Calculate flagged. Inert while
         # the matching "Auto" box is checked — Calculate already removed them by then.
         self.removal_panel.remove_pvcs_button.clicked.connect(
             self.controller.remove_pvcs
@@ -183,10 +181,9 @@ class MainWindow(QMainWindow):
             self.controller.remove_outliers
         )
 
-        # H2 export. The five buttons span four panels; wired here (the cross-panel
-        # site). Each opens a native Save dialog (§4 UX improvement over MATLAB's
-        # fixed Dir/File fields), so the write destination is chosen per click.
-        # Enable-gating + the Success! reset live in _update_export_state.
+        # Export. The five buttons span four panels; wired here (the cross-panel
+        # site). Each opens a native Save dialog, so the write destination is chosen
+        # per click. Enable-gating + the Success! reset live in _update_export_state.
         calc_page = self.info_stack.calc_page
         calc_page.export_button.clicked.connect(self._on_export_data)
         calc_page.export_mat_button.clicked.connect(self._on_export_signals)
@@ -197,7 +194,7 @@ class MainWindow(QMainWindow):
         self.controller.file_loaded.connect(self._update_export_state)
         self._update_export_state()
 
-        # H5: Batch (folder picker + threaded run), Convert ECG, ECG Splitter — all
+        # Batch (folder picker + threaded run), Convert ECG, ECG Splitter — all
         # cross-panel file tools, wired here like the export handlers.
         self.load_panel.batch_button.clicked.connect(self._on_batch)
         util_page = self.info_stack.utilities_page
@@ -264,12 +261,11 @@ class MainWindow(QMainWindow):
         self.controller.theme_changed.connect(self._apply_theme)
         self._apply_theme()
 
-        # Lock the window non-resizable at the fixed budget (min == max), matching
-        # the MATLAB GUI (see _FIXED_WINDOW_SIZE).
+        # Lock the window non-resizable at the fixed budget (min == max); see
+        # _FIXED_WINDOW_SIZE.
         self.setFixedSize(_FIXED_WINDOW_SIZE)
 
-        # H5: app-wide shortcuts (needs help_button, built above) + screen centering
-        # (= center_gui_figure.m — the §3 one-liner).
+        # App-wide shortcuts (needs help_button, built above) + screen centering.
         self._install_shortcuts()
         self._center_on_screen()
 
@@ -282,15 +278,15 @@ class MainWindow(QMainWindow):
         frame.moveCenter(screen.availableGeometry().center())
         self.move(frame.topLeft())
 
-    # -- C2 parameter-panel interactions ---------------------------------------
+    # -- parameter-panel interactions ------------------------------------------
 
     def _apply_preset(self, index: int) -> None:
         """Push a fiducial-search preset onto the load + annotation edits.
 
-        Ports ``preset_fidpts_Callback``: ``search_presets.csv`` row → the six QRS/T
-        detection edits (pkthresh + maxBPM live on the load panel, the four widths on
-        the annotation panel). Wired to ``activated`` (user selection only), so Reset's
-        programmatic index change does not re-apply a preset.
+        A ``search_presets.csv`` row → the six QRS/T detection edits (pkthresh + maxBPM
+        on the load panel, the four widths on the annotation panel). Wired to
+        ``activated`` (user selection only), so Reset's programmatic index change does
+        not re-apply a preset.
         """
         preset = resources.search_presets()[index]
         self.load_panel.pkthresh_edit.setText(str(preset.pkthresh))
@@ -303,10 +299,9 @@ class MainWindow(QMainWindow):
     def _on_reset(self) -> None:
         """Restore every parameter widget to the ``Annoparams()`` defaults.
 
-        Ports ``reset_Callback``: push default params (= ``push_guiparams``), re-sync
-        the enable-couplings (``push_guiparams`` duplicates that logic), and reset the
-        preset dropdown to its first entry. MATLAB's extra force-``Enable``-``on`` block
-        is intentionally skipped — nothing in the port disables those controls (§4).
+        Push default params, re-sync the enable-couplings, and reset the preset dropdown
+        to its first entry. MATLAB's extra force-``Enable``-``on`` block is
+        intentionally skipped — nothing in the port disables those controls.
         """
         params.from_annoparams(
             Annoparams(), self.load_panel, self.annotation_panel, self.removal_panel
@@ -317,16 +312,15 @@ class MainWindow(QMainWindow):
         self.annotation_panel.preset_combo.setCurrentIndex(0)
 
     def _on_import(self) -> None:
-        """Import an ``.anno`` sidecar — MATLAB ``import_fidpts_button_Callback``.
+        """Import an ``.anno`` sidecar.
 
         Parse the file (``read_anno`` forces the removal flags off), push its params
         onto the Section-1/3/9 widgets, uncheck All-Auto, then adopt any beats it
         carries. The push must precede ``set_manual_beats`` — the recompute reads the
-        params back through the C1 provider, so the widgets have to hold the file's
-        values first (MATLAB's ``push_guiparams`` precedes its ``batch_calc``).
-        ``from_annoparams`` already unchecks the Section-9 Auto boxes (the pushed
+        params back through the provider, so the widgets have to hold the file's values
+        first. ``from_annoparams`` already unchecks the Section-9 Auto boxes (the pushed
         ``outlier_removal``/``pvc_removal`` are 0); All-Auto is a UI meta-control with
-        no ``Annoparams`` field, so it is unchecked explicitly (``:2644``).
+        no ``Annoparams`` field, so it is unchecked explicitly.
         """
         path, _ = QFileDialog.getOpenFileName(
             self, "Import Annotations", "", "Annotation files (*.anno);;All files (*)"
@@ -346,13 +340,13 @@ class MainWindow(QMainWindow):
             )
 
     def _refresh_demographics(self) -> None:
-        """Auto-fill the Utilities-page demographics from the loaded file (C2)."""
+        """Auto-fill the Utilities-page demographics from the loaded file."""
         demo = self.controller.state.file_demographics
         if demo is not None:
             apply_demographics(self.info_stack.utilities_page, demo)
 
     def _on_view_data(self) -> None:
-        """Open the demographics metadata table for the loaded file (H3)."""
+        """Open the demographics metadata table for the loaded file."""
         demo = self.controller.state.file_demographics
         if demo is None:
             return
@@ -365,11 +359,11 @@ class MainWindow(QMainWindow):
         )
 
     def _refresh_statistics(self) -> None:
-        """Sync the Section-3 QRS/JT/QT × Med/Min/Max/IQR table to beat_stats (D1).
+        """Sync the Section-3 QRS/JT/QT × Med/Min/Max/IQR table to beat_stats.
 
         The ``stat_labels`` dict is keyed by ``(row_name, col_name)``; each maps onto a
         ``BeatStats`` field ``<prefix>_<suffix>`` (e.g. ``qrs_median``). When results
-        clear (Load/Reload = ``clear_GEH_calculations``) the table resets to ``0``.
+        clear (Load/Reload) the table resets to ``0``.
         """
         stats = self.controller.state.beat_stats
         for (row_name, col_name), label in self.annotation_panel.stat_labels.items():
@@ -377,15 +371,14 @@ class MainWindow(QMainWindow):
                 label.setText("0")
                 continue
             field = f"{_STAT_ROW_PREFIX[row_name]}_{_STAT_COL_SUFFIX[col_name]}"
-            value = getattr(stats, field)  # MATLAB round() = update_gui_values.m
+            value = getattr(stats, field)  # MATLAB round()
             label.setText("NaN" if value != value else str(int(matlab_round(value))))
 
     def _refresh_calculations(self) -> None:
-        """Sync the three Section-6 measurement pages to the results (D3).
+        """Sync the three Section-6 measurement pages to the results.
 
-        Owned by the window rather than a panel because one MATLAB function
-        (``update_gui_values.m``) spans three pages and its arrow pass is gated by a
-        checkbox on a fourth.
+        Owned by the window rather than a panel because the single fill pass spans three
+        pages and its arrow pass is gated by a checkbox on a fourth.
         """
         refresh_readouts(
             self.controller.state,
@@ -395,7 +388,7 @@ class MainWindow(QMainWindow):
             highlight=self.info_stack.utilities_page.highlight_check.isChecked(),
         )
 
-    # -- export (H2) -----------------------------------------------------------
+    # -- export ----------------------------------------------------------------
 
     def _save_path(self, caption: str, default_name: str, file_filter: str) -> str:
         """Run a native Save dialog, defaulting into the loaded file's folder.
@@ -419,9 +412,9 @@ class MainWindow(QMainWindow):
     def _on_export_data(self) -> None:
         """Save the results row (CSV/XLSX) via a dialog, then show "Success!".
 
-        The results CSV **appends** (= ``export_button_Callback``): picking an existing
-        file adds a row rather than replacing it. The format follows the chosen
-        extension (or the selected filter when none is typed).
+        The results CSV **appends**: picking an existing file adds a row rather than
+        replacing it. The format follows the chosen extension (or the selected filter
+        when none is typed).
         """
         state = self.controller.state
         if not state.is_calculated:
@@ -449,7 +442,7 @@ class MainWindow(QMainWindow):
         calc_page.success_label.setVisible(True)
 
     def _on_export_signals(self) -> None:
-        """Save the ``_data.mat`` bundle via a dialog — ``export_mat_data_button``."""
+        """Save the ``_data.mat`` bundle via a dialog."""
         if not self.controller.state.is_calculated:
             return
         path = self._save_path(
@@ -515,14 +508,14 @@ class MainWindow(QMainWindow):
         self.rhythm_panel.export_button.setEnabled(state.is_loaded)
         calc_page.success_label.setVisible(False)
 
-    # -- batch / convert / split (H5) ------------------------------------------
+    # -- batch / convert / split -----------------------------------------------
 
     def _batch_params(self) -> dict[str, object]:
         """Assemble the ``run_batch`` keyword args from the live widgets.
 
-        Mirrors ``batch_load_button_Callback``: the ECG format + the four inline
-        load-panel batch checkboxes + the Utilities cores combo + the params/
-        module-flag providers. Output stays ``.csv`` (``run_batch`` rejects ``.xlsx``).
+        The ECG format + the four inline load-panel batch checkboxes + the Utilities
+        cores combo + the params/module-flag providers. Output stays ``.csv``
+        (``run_batch`` rejects ``.xlsx``).
         """
         load = self.load_panel
         util = self.info_stack.utilities_page
@@ -547,11 +540,11 @@ class MainWindow(QMainWindow):
         }
 
     def _on_batch(self) -> None:
-        """Pick a folder and run the batch on a worker thread — MATLAB Batch button.
+        """Pick a folder and run the batch on a worker thread.
 
-        The options come from the inline load-panel checkboxes + Utilities widgets
-        (no options dialog); the folder picker is raised here (MATLAB raises it inside
-        the runner). A modal :class:`BatchProgressDialog` drives the run.
+        The options come from the inline load-panel checkboxes + Utilities widgets (no
+        options dialog); the folder picker is raised here. A modal
+        :class:`BatchProgressDialog` drives the run.
         """
         folder = QFileDialog.getExistingDirectory(self, "Select ECG Folder for Batch")
         if not folder:
@@ -559,34 +552,34 @@ class MainWindow(QMainWindow):
         BatchProgressDialog(Path(folder), self._batch_params(), self).exec()
 
     def _on_convert(self) -> None:
-        """Convert ECG(s) to unformatted .txt — ``convert_format_button_Callback``."""
+        """Convert ECG(s) to unformatted .txt."""
         from braveheart.gui.dialogs.convert import run_convert
 
         run_convert(self)
 
     def _on_split(self) -> None:
-        """Split the loaded ECG at a sample — ``launch_ecgsplit_button_Callback``."""
+        """Split the loaded ECG at a sample."""
         from braveheart.gui.dialogs.ecg_split import run_split
 
         run_split(self)
 
     def _on_open_ecg(self) -> None:
-        """Open the loaded ECG file in the OS default viewer (``open_ecg_file_button``).
+        """Open the loaded ECG file in the OS default viewer.
 
-        MATLAB calls ``open_ext_file(handles.filename)``; the Qt-native equivalent is
-        ``QDesktopServices.openUrl`` — the same idiom the Utilities info buttons use.
+        Uses ``QDesktopServices.openUrl`` — the same idiom the Utilities info buttons
+        use.
         """
         path = self.controller.state.filename
         if path:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _on_sensitivity(self) -> None:
-        """Fiducial sensitivity analysis → CSV (``sensitivity_analysis_button``).
+        """Fiducial sensitivity analysis → CSV.
 
         Reads the step (ms) from the Utilities textbox, converts to samples via the
-        median-VCG rate (``round(ms / (1000/hz))`` = MATLAB), sweeps Q/S/Tend through
-        the controller, writes ``<stem>_sensitivity_analysis.csv`` via a Save dialog,
-        then shows the "Complete" message box (= MATLAB ``msgbox``).
+        median-VCG rate (``round(ms / (1000/hz))``), sweeps Q/S/Tend through the
+        controller, writes ``<stem>_sensitivity_analysis.csv`` via a Save dialog, then
+        shows the "Complete" message box.
         """
         from braveheart.pipeline.sensitivity import write_sensitivity_csv
 
@@ -633,15 +626,15 @@ class MainWindow(QMainWindow):
         util.open_ecg_button.setEnabled(loaded)
         util.sensitivity_button.setEnabled(state.is_calculated)
 
-    # -- keyboard shortcuts (H5) -----------------------------------------------
+    # -- keyboard shortcuts ----------------------------------------------------
 
     def _install_shortcuts(self) -> None:
-        """Bind the MATLAB ``WindowKeyPressFcn`` shortcut map to the existing handlers.
+        """Bind the keyboard-shortcut map to the existing handlers.
 
         Each fires the same handler as its button, so behaviour matches exactly; the
         controller/panel handlers already no-op when not applicable (unloaded, no
         beats, at a list end), so a shortcut pressed while its action is unavailable is
-        harmless — no per-shortcut enable guard needed (= MATLAB's ``Enable`` checks).
+        harmless — no per-shortcut enable guard needed.
         """
         load = self.load_panel
         editor = self.beat_editor
@@ -666,7 +659,7 @@ class MainWindow(QMainWindow):
             self._shortcuts.append(sc)
 
     def _toggle_all_auto(self) -> None:
-        """Flip All-Auto + both Section-9 Auto boxes together (``gui.m:5886-5897``)."""
+        """Flip All-Auto + both Section-9 Auto boxes together."""
         new_state = not self.annotation_panel.all_auto_check.isChecked()
         self.annotation_panel.all_auto_check.setChecked(new_state)
         self.removal_panel.auto_outliers_check.setChecked(new_state)
@@ -678,8 +671,8 @@ class MainWindow(QMainWindow):
         self._logo = QLabel()
         self._logo.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 
-        # The version string floats on the logo (child of the pixmap label), as in
-        # MATLAB; positioned in _position_version().
+        # The version string floats on the logo (child of the pixmap label);
+        # positioned in _position_version().
         self._version_label = QLabel(f"Version {resources.app_version()}", self._logo)
         # Bold via QFont, not QSS — a QSS rule would detach the label from the
         # palette and leave its text dark-on-dark in dark mode.
@@ -689,8 +682,7 @@ class MainWindow(QMainWindow):
         self._version_label.adjustSize()
 
         self.help_button = QPushButton("Help")
-        # Help + F1 (bound below) both open the User Manual (= MATLAB reaches it via
-        # Utilities -> User Manual; there is no separate Help callback).
+        # Help + F1 (bound below) both open the User Manual.
         self.help_button.clicked.connect(
             lambda: open_url(doc_url("braveheart_userguide.pdf"))
         )
@@ -713,7 +705,7 @@ class MainWindow(QMainWindow):
         return header
 
     def _on_about(self) -> None:
-        """Show the modal About / License dialog (= ``about_popup.m``)."""
+        """Show the modal About / License dialog."""
         AboutDialog(self.controller, self).exec()
 
     # -- theming ---------------------------------------------------------------
@@ -735,7 +727,7 @@ class MainWindow(QMainWindow):
         # width and the column crops the wordmark).
         self._logo.setFixedSize(pixmap.size())
         self._position_version(pixmap.width(), pixmap.height())
-        # The button offers the *other* mode (like MATLAB's toggling label).
+        # The button offers the *other* mode.
         self._theme_button.setText(
             "Dark Mode" if theme is Theme.LIGHT else "Light Mode"
         )

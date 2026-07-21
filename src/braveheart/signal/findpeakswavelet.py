@@ -1,6 +1,6 @@
 """R-peak detector using MODWT wavelet filtering (MATLAB parity).
 
-Ports ``original/findpeakswavelet.m``:
+Algorithm:
   - ``max_lvl = floor(log2(length(VM)))``
   - build per-level frequency bands, pick ``idxU`` (~40 Hz upper) / ``idxL``
     (~10 Hz lower)
@@ -13,10 +13,10 @@ Ports ``original/findpeakswavelet.m``:
 The MODWT/inverse-MODWT come from :mod:`braveheart.signal.modwt` (the single
 canonical implementation) and the Hazen quantile from
 :func:`braveheart.math.quantile.matlab_quantile`. This module's ``findpeaks`` is
-the *simple* strict-local-maxima variant the MATLAB source uses here (distinct
-from the full option-set replica in :mod:`braveheart.signal.peaks`).
+the *simple* strict-local-maxima variant MATLAB uses here (distinct from the full
+option-set replica in :mod:`braveheart.signal.peaks`).
 
-Returns 0-based sample indices (MATLAB is 1-based; add 1 to compare to goldens).
+Returns 0-based sample indices (MATLAB is 1-based).
 """
 
 from __future__ import annotations
@@ -36,8 +36,7 @@ def _findpeaks(
 ) -> npt.NDArray[np.intp]:
     """Strict local maxima, then MinPeakHeight (``>``), then greedy MinPeakDistance.
 
-    Returns 0-based peak indices. Matches the local ``findpeaks`` in
-    ``findpeakswavelet.m``.
+    Returns 0-based peak indices.
     """
     # MATLAB-parity: do not change without re-running the golden
     left = x[1:-1] > x[:-2]
@@ -71,7 +70,7 @@ def findpeakswavelet(
     pkthresh: int = 95,
     wavelet: str = "sym4",
 ) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp], npt.NDArray[np.float64]]:
-    """Port of ``findpeakswavelet.m``.
+    """Wavelet R-peak detector.
 
     Returns ``(QRS, QRS_wavelet, R)`` with QRS and QRS_wavelet as 0-based sample
     indices and R the squared wavelet reconstruction (central third).

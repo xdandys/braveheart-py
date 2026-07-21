@@ -1,7 +1,6 @@
-"""Offsets diagnostic popup (``PORTING-GUI.md`` H1).
+"""Offsets diagnostic popup.
 
-Port of ``median_offset_measure_GUI.m``, launched by the Section-1 **Offsets** button.
-MATLAB builds two figures, ported here as two canvases opened together:
+Launched by the Section-1 **Offsets** button — two canvases opened together:
 
 * :class:`OffsetCorrectionCanvas` — an 8×2 grid of the 12 ECG leads + X/Y/Z/VM, each
   overlaying the raw (uncorrected) trace on the baseline-corrected trace with a zero
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
 
 _RED = (1.0, 0.0, 0.0)
 
-# The 8×2 panel order (row-major, = MATLAB subplot(8,2,i)): 12 ECG leads then X/Y/Z/VM.
+# The 8×2 panel order (row-major): 12 ECG leads then X/Y/Z/VM.
 _ECG_LEADS: tuple[str, ...] = (
     "I", "II", "III", "avR", "avF", "avL",
     "V1", "V2", "V3", "V4", "V5", "V6",
@@ -53,7 +52,7 @@ def _ylim(raw: np.ndarray, corr: np.ndarray) -> tuple[float, float]:
 
 
 class OffsetCorrectionCanvas(MplCanvas):
-    """Raw-vs-corrected 12-lead + VCG grid (``median_offset_measure_GUI.m`` fig A)."""
+    """Raw-vs-corrected 12-lead + VCG grid."""
 
     _FIG_INCHES = (13.0, 10.0)
     _WINDOW_SIZE = (1400, 1000)
@@ -100,7 +99,7 @@ class OffsetCorrectionCanvas(MplCanvas):
             raw, corr = self._lead(diag, name)
             self._draw_panel(ax, name, raw, corr, fg, blue)
 
-        # Legend on the first ECG panel and the VM panel (= MATLAB panels 1 and 16).
+        # Legend on the first ECG panel and the VM panel.
         self._axes[0].legend(
             handles=[
                 Line2D([], [], color=fg, lw=1.0, label="Original"),
@@ -149,7 +148,7 @@ class OffsetCorrectionCanvas(MplCanvas):
 
 
 class OffsetVmCanvas(MplCanvas):
-    """Raw-vs-corrected VM + 0.05 mV line (``median_offset_measure_GUI.m`` fig B)."""
+    """Raw-vs-corrected VM + 0.05 mV line."""
 
     _FIG_INCHES = (14.0, 4.0)
     _WINDOW_SIZE = (1500, 440)

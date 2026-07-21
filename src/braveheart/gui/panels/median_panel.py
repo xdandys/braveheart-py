@@ -1,12 +1,10 @@
-"""Section 4 — "Median Beats" (the per-lead median waveforms + quality readouts).
+""" "Median Beats" (the per-lead median waveforms + quality readouts).
 
 Four stacked lead rows (``X``/``Y``/``Z`` carry an ``X-Corr`` readout under the ``mV``
 label; ``VM`` does not) beside the real
 :class:`~braveheart.gui.plots.median_beats.MedianBeats` canvas, the per-lead
 ``X Stats`` / ``Y Stats`` / ``Z Stats`` and ``Quality`` buttons, the ``Prob (%)`` /
-``Counts`` panels (green/red per quality), and the ``Export`` button. D1 fills the
-traces (``display_medianbeats.m``) and the readouts (``update_gui_values.m`` X-Corr +
-``update_gui_quality.m`` Prob/Counts).
+``Counts`` panels (green/red per quality), and the ``Export`` button.
 """
 
 from __future__ import annotations
@@ -42,8 +40,8 @@ from braveheart.metrics import Qualparams
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
 
-# The quality panels are green/red in MATLAB regardless of theme (update_gui_quality.m),
-# so these signifiers are theme-invariant; take them from the (identical) light palette.
+# The quality panels are green/red regardless of theme, so these signifiers are
+# theme-invariant; take them from the (identical) light palette.
 _QUALITY_GREEN = css_rgb(palette_for(Theme.LIGHT).quality_good)
 _QUALITY_RED = css_rgb(palette_for(Theme.LIGHT).quality_bad)
 #: Good-quality probability cut-offs (``Qualparams().prob``); prob outside → red panel.
@@ -78,7 +76,7 @@ def _quality_cell(caption: str) -> tuple[QWidget, QLabel]:
 
 
 class MedianPanel(QGroupBox):
-    """Section 4: the empty median-beats area."""
+    """The median-beats area."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("Median Beats", parent)
@@ -99,7 +97,7 @@ class MedianPanel(QGroupBox):
             grid.setRowStretch(row, 1)
 
         # One canvas spanning the four label rows; its axes line up with the labels
-        # (same layout as RhythmPanel). Replaces the four inert plot placeholders.
+        # (same layout as RhythmPanel).
         self.median_canvas = MedianBeats(controller)
         grid.addWidget(self.median_canvas, 0, 1, len(LEAD_ROWS), 1)
 
@@ -157,9 +155,9 @@ class MedianPanel(QGroupBox):
         # subscribes to state_changed itself). Guarded so a pre-Calculate Load is inert.
         controller.state_changed.connect(self._refresh_readouts)
 
-        # Quality diagnostic popup (H1): the Quality button opens the 15-cell dashboard,
+        # Quality diagnostic popup: the Quality button opens the 15-cell dashboard,
         # gated on Calculate (it reads the Quality object). The launched window is
-        # retained so Qt does not garbage-collect it. (X/Y/Z Stats open non-H1 figures.)
+        # retained so Qt does not garbage-collect it.
         self._figure_windows: list[QWidget] = []
         self.quality_button.clicked.connect(self._open_quality)
         self.x_stats_button.clicked.connect(lambda: self._open_xyz_stats("X"))
@@ -195,12 +193,10 @@ class MedianPanel(QGroupBox):
     def _refresh_readouts(self) -> None:
         """Sync X-Corr / Prob (%) / Counts to the current state.
 
-        After Calculate: X-Corr = ``update_gui_values.m`` (correlation X/Y/Z, 3 dp — the
-        library already rounds to 3, and MATLAB drops the trailing zero);
-        Prob/Counts = ``update_gui_quality.m`` (green when in range / zero flags, red
-        otherwise). When results clear (Load/Reload = ``clear_GEH_calculations``) each
-        readout resets to its inert placeholder (X-Corr ``0.000``, Prob/Counts green
-        ``NaN``).
+        After Calculate: X-Corr = correlation X/Y/Z, 3 dp (the library already rounds to
+        3, and the trailing zero is dropped); Prob/Counts green when in range / zero
+        flags, red otherwise. When results clear (Load/Reload) each readout resets to
+        its placeholder (X-Corr ``0.000``, Prob/Counts green ``NaN``).
         """
         state = self.controller.state
         corr = state.correlation_test
@@ -235,8 +231,8 @@ class MedianPanel(QGroupBox):
     def retheme(self) -> None:
         """Recolor the embedded canvas for the active theme (called by MainWindow).
 
-        The Prob/Counts panels are theme-invariant (green/red hardcoded in MATLAB), so
-        only the trace canvas needs recoloring here.
+        The Prob/Counts panels are theme-invariant (green/red), so only the trace canvas
+        needs recoloring here.
         """
         self.median_canvas.retheme()
 

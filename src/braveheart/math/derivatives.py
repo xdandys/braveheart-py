@@ -1,10 +1,9 @@
 """5-point-stencil derivatives (MATLAB parity).
 
-Ports ``original/deriv5.m`` (first derivative) and ``original/deriv2nd5.m``
-(second derivative). Both take ``(f, what)`` where ``what`` selects the stencil
-family: ``'t'`` (Taylor) or ``'p'`` (parabolic). The first two and last two
-samples are returned as NaN (the stencil has no support at the edges), matching
-MATLAB exactly.
+``deriv5`` (first derivative) and ``deriv2nd5`` (second derivative) both take
+``(f, what)`` where ``what`` selects the stencil family: ``'t'`` (Taylor) or
+``'p'`` (parabolic). The first two and last two samples are returned as NaN (the
+stencil has no support at the edges).
 
 Reference: LISA Pathfinder, Class. Quantum Grav. 26 (2009) 094013.
 """
@@ -20,7 +19,7 @@ def _family(what: str) -> str:
 
 
 def deriv5(f: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
-    """First derivative via a 5-point stencil (``deriv5.m``).
+    """First derivative via a 5-point stencil.
 
     ``what='t'`` -> a = 1/12; ``what='p'`` -> a = -1/5; b = -1/2 - a. The
     coefficients are antisymmetric (a difference of mirrored samples).
@@ -36,7 +35,7 @@ def deriv5(f: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
     x = np.asarray(f, dtype=float).ravel()
     n = x.size
     der = np.full(n, np.nan, dtype=float)
-    # MATLAB-parity: deriv5.m's interior `der(3:end-2)` is empty when N<5, so short
+    # MATLAB-parity: the interior `der(3:end-2)` is empty when N<5, so short
     # inputs come back all-NaN. Guard here to match (and avoid numpy's negative-index
     # slicing at n<4, which mis-slices `x[0:n-4]`).
     if n < 5:
@@ -46,7 +45,7 @@ def deriv5(f: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
 
 
 def deriv2nd5(f: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
-    """Second derivative via a 5-point stencil (``deriv2nd5.m``).
+    """Second derivative via a 5-point stencil.
 
     ``what='t'`` -> a = -1/12; ``what='p'`` -> a = 2/7; b = 1 - 4a;
     c = -2(1 - 3a). The coefficients are symmetric (a sum of mirrored samples).

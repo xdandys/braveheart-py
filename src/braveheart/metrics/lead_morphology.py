@@ -1,4 +1,4 @@
-"""``LeadMorphology`` -- per-lead morphology metrics (``original/Lead_Morphology.m``).
+"""``LeadMorphology`` -- per-lead morphology metrics.
 
 The 215 ``lead_morph`` properties of a median beat: for each of the 12 ECG leads
 (``L1/L2/L3`` = I/II/III, then avF/avL/avR, V1..V6) a 14-metric block (R/S waves
@@ -7,26 +7,25 @@ and J+60 ms voltages); for each VCG lead (X/Y/Z/VM) an 11-metric block (no area
 fields); then the three scalars ``cornell_lvh_mv``, ``sokolow_lvh_mv``,
 ``qrs_frontal_axis``.
 
-Ported helpers:
+Helpers:
 
-- :func:`rs_values` -- R/S wave amplitudes + locations + J-point voltages
-  (``original/rs_values.m``).
+- :func:`rs_values` -- R/S wave amplitudes + locations + J-point voltages.
 - :func:`twave_values` -- T-wave max amplitude + location, using the extended
-  ``findpeaks`` width/prominence outputs (``original/twave_values.m``).
+  ``findpeaks`` width/prominence outputs.
 - Reuses :func:`braveheart.math.mean_vector_leadmorph` (QRS/T trapz areas) and
   :func:`braveheart.math.ecg_axis` (frontal-plane QRS axis).
 
-Seam discipline: ``Beats`` fiducials are 0-based; :func:`rs_values` /
-:func:`twave_values` are ported in MATLAB's 1-based convention internally (the
-window/offset math is load-bearing), so :meth:`LeadMorphology.from_beat` lifts
-``beatmatrix()`` to 1-based (``+1``) at the boundary. Locations returned by
-:func:`rs_values` are already in ms; :func:`twave_values` returns a 1-based
-absolute sample that the constructor converts to ms.
+``Beats`` fiducials are 0-based; :func:`rs_values` / :func:`twave_values` work in
+MATLAB's 1-based convention internally (the window/offset math is load-bearing),
+so :meth:`LeadMorphology.from_beat` lifts ``beatmatrix()`` to 1-based (``+1``) at
+the boundary. Locations returned by :func:`rs_values` are already in ms;
+:func:`twave_values` returns a 1-based absolute sample that the constructor
+converts to ms.
 
-``labels()`` is faithful to MATLAB: it drops the 5 meaningless VM fields
-(``VM_s_wave``, ``VM_s_wave_loc``, ``VM_rs_wave``, ``VM_rs_ratio``,
-``VM_sr_ratio`` -- VM is a magnitude, always >= 0) so the **exported** metric
-count is 210, while the object still computes/stores all **215** properties.
+``labels()`` drops the 5 meaningless VM fields (``VM_s_wave``, ``VM_s_wave_loc``,
+``VM_rs_wave``, ``VM_rs_ratio``, ``VM_sr_ratio`` -- VM is a magnitude, always
+>= 0) so the **exported** metric count is 210, while the object still
+computes/stores all **215** properties.
 """
 
 from __future__ import annotations
@@ -66,12 +65,13 @@ def rs_values(
     hz: float,
     endspike: npt.ArrayLike | None,
 ) -> tuple[float, float, float, float, float, float, float, float, float]:
-    """R/S waves + J-point voltages of one lead (``original/rs_values.m``).
+    """R/S waves + J-point voltages of one lead.
 
     ``fidpts`` is 1-based ``[Q QRS S Tend]``; uses ``q=fidpts(1)``,
     ``s=fidpts(3)``. Returns ``(r_wave, r_wave_loc, s_wave, s_wave_loc, rs_wave,
-    rs_ratio, sr_ratio, jpt, jpt60)`` with locations already in **ms**. Ported in
-    MATLAB's 1-based convention; a missing R/S maps to amplitude 0 / location NaN.
+    rs_ratio, sr_ratio, jpt, jpt60)`` with locations already in **ms**. Uses
+    MATLAB's 1-based convention internally; a missing R/S maps to amplitude 0 /
+    location NaN.
     """
     # MATLAB-parity: do not change without re-running the golden
     fp = np.asarray(fidpts, dtype=float).ravel()
@@ -81,8 +81,7 @@ def rs_values(
 
     sig = np.asarray(signal, dtype=float).ravel().copy()
 
-    # NaN-blank a leading pacing spike (signal(1:endspike) = NaN). Untested on the
-    # unpaced example goldens.
+    # NaN-blank a leading pacing spike (signal(1:endspike) = NaN).
     if endspike is not None:
         es = np.asarray(endspike, dtype=float).ravel()
         if es.size > 0 and not np.isnan(es).all():
@@ -117,8 +116,8 @@ def rs_values(
     else:
         rs_wave = abs(s_wave)
 
-    # MATLAB-parity: r_wave/rs_wave in rs_values.m. When the QRS window has no
-    # detectable wave both amplitudes are 0, so rs_wave == 0 and MATLAB yields
+    # MATLAB-parity: when the QRS window has no detectable wave both amplitudes
+    # are 0, so rs_wave == 0 and MATLAB yields
     # 0/0 = NaN (never an error). Python float division would raise
     # ZeroDivisionError, which the caller's except swallows -> the whole tuple
     # (incl. the finite r_wave/s_wave=0) becomes NaN. Use numpy so 0/0 -> NaN and
@@ -147,12 +146,12 @@ def rs_values(
 def twave_values(
     signal: npt.ArrayLike, freq: float, fidpts: npt.ArrayLike, vm: float
 ) -> tuple[float, float]:
-    """T-wave max amplitude + location of one lead (``original/twave_values.m``).
+    """T-wave max amplitude + location of one lead.
 
     ``vm`` is the VM-lead T-peak location (1-based sample) used to narrow the
     search window; pass ``0`` for the VM lead itself. Returns ``(twave_max,
     twave_max_loc)`` where ``twave_max_loc`` is a **1-based absolute sample**
-    (the caller converts to ms). Ported in MATLAB's 1-based convention.
+    (the caller converts to ms). Uses MATLAB's 1-based convention internally.
     """
     # MATLAB-parity: do not change without re-running the golden
     sig = np.asarray(signal, dtype=float).ravel()
@@ -237,7 +236,7 @@ def twave_values(
 
 @dataclass(frozen=True)
 class LeadMorphology:
-    """The 215 lead-morphology metrics of a median beat (``Lead_Morphology.m``)."""
+    """The 215 lead-morphology metrics of a median beat."""
 
     L1_r_wave: float
     L1_r_wave_loc: float
@@ -475,7 +474,7 @@ class LeadMorphology:
     def from_beat(
         cls, ecg: ECG12, vcg: VCG, beats: Beats, aps: Annoparams
     ) -> LeadMorphology:
-        """Compute all 215 metrics (``Lead_Morphology`` constructor).
+        """Compute all 215 metrics.
 
         ``ecg``/``vcg`` are the median 12-lead ECG and median VCG; ``beats`` a
         single-beat :class:`Beats` (0-based fiducials); ``aps`` supplies
@@ -488,7 +487,7 @@ class LeadMorphology:
         # rs_values/twave_values/mean_vector_leadmorph are all 1-based internally.
         fidpts = beats.beatmatrix()[0] + 1.0
         q1 = fidpts[0]
-        # MATLAB-parity: VCG.endspikes is 0-based (Stage-5 remove_pacer_spikes
+        # MATLAB-parity: VCG.endspikes is 0-based (remove_pacer_spikes
         # convention); rs_values blanks signal(1:endspike) in MATLAB 1-based, so
         # lift with the same +1 as the fidpts above. Do not change without golden.
         endspike = None if vcg.endspikes is None else np.asarray(vcg.endspikes) + 1
@@ -514,7 +513,7 @@ class LeadMorphology:
                 )
             except Exception:
                 twave_max, twave_max_loc = nan, nan
-            # ms conversion applied unconditionally (Lead_Morphology.m:388, outside try)
+            # ms conversion applied unconditionally (outside the try)
             twave_max_loc = _mround((1000.0 / freq) * (twave_max_loc - q1))
             try:
                 qrs_area, t_area = mean_vector_leadmorph(
@@ -565,7 +564,7 @@ class LeadMorphology:
                 twave_max, twave_max_loc = twave_values(
                     signal, freq, fidpts, twave_max_loc_vm
                 )
-                # MATLAB-parity: round binds only to 1000/freq here (:442, inside try)
+                # MATLAB-parity: round binds only to 1000/freq here (inside the try)
                 twave_max_loc = _mround(1000.0 / freq) * (twave_max_loc - q1)
             except Exception:
                 twave_max, twave_max_loc = nan, nan
@@ -606,15 +605,15 @@ class LeadMorphology:
 
     @classmethod
     def allnan(cls) -> LeadMorphology:
-        """A LeadMorphology with all 215 properties NaN (``Lead_Morphology.allnan``)."""
+        """A LeadMorphology with all 215 properties NaN."""
         return cls(**dict.fromkeys((f.name for f in fields(cls)), float("nan")))
 
     @staticmethod
     def labels() -> list[str]:
-        """The **210** exported metric names (``Lead_Morphology.labels``).
+        """The **210** exported metric names.
 
-        Faithful to MATLAB: the 5 meaningless VM fields (:data:`_VM_DROP`) are
-        dropped from the 215 stored properties for CSV export.
+        The 5 meaningless VM fields (:data:`_VM_DROP`) are dropped from the 215
+        stored properties for CSV export.
         """
         return [f.name for f in fields(LeadMorphology) if f.name not in _VM_DROP]
 
@@ -623,10 +622,10 @@ class LeadMorphology:
         return np.array([getattr(self, f.name) for f in fields(self)], dtype=float)
 
     def cells(self) -> list[float]:
-        """CSV cells (``Lead_Morphology.cells``): the 210 :meth:`labels` scalars.
+        """CSV cells: the 210 :meth:`labels` scalars.
 
         MATLAB's ``cells`` would ``num2str`` the 7 per-beat ``*_individual``
-        vectors, but those properties are commented out in this BRAVEHEART version
-        (``Lead_Morphology.m:264+``), so every exported field is a raw scalar.
+        vectors, but those properties are commented out in this BRAVEHEART
+        version, so every exported field is a raw scalar.
         """
         return [float(getattr(self, n)) for n in self.labels()]

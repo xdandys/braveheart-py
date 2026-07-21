@@ -1,4 +1,4 @@
-"""Section 2 — "X-, Y-, Z-, Vector Magnitude Leads" (the full-length rhythm strip).
+""" "X-, Y-, Z-, Vector Magnitude Leads" (the full-length rhythm strip).
 
 The titled group box, four stacked lead-name/``mV`` labels beside the real
 :class:`~braveheart.gui.plots.lead_panel.LeadPanel` canvas (traces + magenta R-peak
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 
 class RhythmPanel(QGroupBox):
-    """Section 2: the full-length rhythm strip."""
+    """The full-length rhythm strip."""
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__("X-, Y-, Z-, Vector Magnitude Leads", parent)
@@ -55,7 +55,7 @@ class RhythmPanel(QGroupBox):
         # Match the median panel's right-column width so both chart columns align.
         grid.setColumnMinimumWidth(2, LEAD_SIDE_COL_WIDTH)
 
-        # Export to the right of the VM trace, centered on it (Section-2 reference).
+        # Export to the right of the VM trace, centered on it.
         self.export_button = set_bold(QPushButton("Export"))
         grid.addWidget(
             self.export_button,

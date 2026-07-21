@@ -1,4 +1,4 @@
-"""Per-format ECG file loaders (Stage 7).
+"""Per-format ECG file loaders.
 
 Each loader module reads one file format into an :class:`~braveheart.core.ecg12.ECG12`
 and exposes its own registry metadata (``FORMAT_ID``/``EXTENSIONS``/``DEFAULT_HZ``);
