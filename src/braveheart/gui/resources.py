@@ -69,6 +69,18 @@ def ecg_formats() -> list[EcgFormat]:
     ]
 
 
+def available_ecg_formats() -> list[EcgFormat]:
+    """Catalog entries that have a backing loader in :data:`braveheart.io.REGISTRY`.
+
+    The CSV lists all 27 upstream formats, but this port implements only a subset
+    (see ``doc/DIFFERENCES.md``). The format dropdown must offer only the formats we
+    can actually load, so it filters the catalog by the IO registry's format ids.
+    """
+    from braveheart.io.registry import REGISTRY
+
+    return [f for f in ecg_formats() if f.key in REGISTRY]
+
+
 def transform_mats() -> list[str]:
     """Available VCG transform matrices (``transform_mats.csv``): Kors, Dower."""
     return [row[0] for row in _read_rows("transform_mats.csv")]
@@ -122,6 +134,7 @@ __all__ = [
     "EcgFormat",
     "SearchPreset",
     "ecg_formats",
+    "available_ecg_formats",
     "transform_mats",
     "search_presets",
     "app_version",

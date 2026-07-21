@@ -46,8 +46,11 @@ def _items(combo: QComboBox) -> list[str]:
 def test_load_panel_formats_and_transform(qapp: object) -> None:
     panel = LoadPanel(Controller())
     assert panel.title() == "Initialize/Load ECG"
-    # 27 ECG formats, MUSE default; Kors/Dower transform.
-    assert panel.ecg_format_combo.count() == 27
+    # Only the implemented ECG formats are offered (not the full 27-format
+    # catalog); MUSE default; Kors/Dower transform.
+    from braveheart.io.registry import REGISTRY
+
+    assert panel.ecg_format_combo.count() == len(REGISTRY)
     assert panel.ecg_format_combo.currentText() == "MUSE .xml"
     assert _items(panel.transform_combo) == ["Kors", "Dower"]
 

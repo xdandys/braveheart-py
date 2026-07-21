@@ -115,7 +115,7 @@ class LoadPanel(QGroupBox):
 
         # -- wiring ------------------------------------------------------------
         # Format display name -> loader key + extension, for the picker + load call.
-        self._formats = {f.display_name: f for f in resources.ecg_formats()}
+        self._formats = {f.display_name: f for f in resources.available_ecg_formats()}
         self.load_button.clicked.connect(self._on_load_clicked)
         self.reload_button.clicked.connect(self._on_reload_clicked)
         self.prev_button.clicked.connect(self._on_prev_clicked)
@@ -367,7 +367,7 @@ class LoadPanel(QGroupBox):
         controls = QHBoxLayout()
         controls.setSpacing(6)
         fmt_box, self.ecg_format_combo = titled_combo(
-            "ECG Format", [f.display_name for f in resources.ecg_formats()]
+            "ECG Format", [f.display_name for f in resources.available_ecg_formats()]
         )
         xform_box, self.transform_combo = titled_combo(
             "Transform. Matrix", resources.transform_mats()

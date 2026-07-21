@@ -16,6 +16,16 @@ def test_ecg_formats_parsed() -> None:
     assert all(isinstance(f.default_hz, int) for f in fmts)
 
 
+def test_available_ecg_formats_match_registry() -> None:
+    from braveheart.io.registry import REGISTRY
+
+    available = resources.available_ecg_formats()
+    # Only formats with a backing loader are offered, and each maps to the registry.
+    assert {f.key for f in available} == set(REGISTRY)
+    assert available  # a proper, non-empty subset of the full catalog
+    assert len(available) < len(resources.ecg_formats())
+
+
 def test_transform_mats_parsed() -> None:
     assert resources.transform_mats() == ["Kors", "Dower"]
 

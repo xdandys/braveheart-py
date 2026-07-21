@@ -25,6 +25,14 @@ For the numeric side — why the outputs still match to machine precision — se
   ambiguous `.csv`/`.txt`). MATLAB always requires the format to be chosen
   explicitly.
 
+- **Only a subset of input formats is supported.** MATLAB reads 27 ECG formats; this
+  port implements 7: MUSE `.xml`, BIDMC `.txt`, Unformatted `.txt`, Generic `.csv`,
+  Physionet `.csv`, BRAVEHEART `.mat`, and EDF `.edf`. The GUI's **ECG Format**
+  dropdown lists only these implemented formats (not the full upstream catalog), and
+  the CLI/`batch` accept only these format ids. The remaining formats are catalogued
+  in `data/ecg_formats.csv` as deferred until a loader lands (see
+  `braveheart.io.registry`).
+
 - **NNet V1 is not available.** Only the V2 neural annotator is supported; selecting
   the legacy V1 annotator raises an error instead of running.
 
