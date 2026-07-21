@@ -12,6 +12,8 @@ from the ``ecgfilter`` / ``baseline_shift_hfs`` stacking order.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 import numpy.typing as npt
 
@@ -141,33 +143,58 @@ def _spike_bounds(
     return s_val, e_val
 
 
-def find_and_interpolate_pacing_spikes_12L(
+@dataclass(frozen=True)
+class PacingDetection:
+    """Per-lead pacing-spike detection internals (the ``debug`` path of
+    ``find_and_interpolate_pacing_spikes_12L.m``).
+
+    ``z`` is the |mod-Z-score| trace per lead (same length as the signal). ``starts`` /
+    ``ends`` are the 0-based sample positions of each detected spike's on/off crossings
+    (empty for an unpaced lead). ``flags`` maps each lead to its 0/1 paced flag.
+    ``cutfreq`` is the frequency (Hz) at the ``pacer_maxscale`` CWT scale (title only).
+    """
+
+    z: dict[str, npt.NDArray[np.float64]]
+    starts: dict[str, list[int]]
+    ends: dict[str, list[int]]
+    flags: dict[str, int]
+    cutfreq: float
+
+
+def _detect_spikes_per_lead(
     leads: dict[str, npt.ArrayLike],
     hz: float,
-    pacer_zcut: float = 65,
-    pacer_zpk: float = 20,
-    pacer_maxscale: int = 1,
+    pacer_zcut: float,
+    pacer_zpk: float,
+    pacer_maxscale: int,
 ) -> tuple[
-    dict[str, npt.NDArray[np.float64]] | None,
-    dict[str, npt.NDArray[np.float64]] | None,
+    dict[str, npt.NDArray[np.float64]],
+    dict[str, list[int]],
+    dict[str, list[int]],
     dict[str, int],
+    float,
 ]:
-    """Find and cosh-interpolate pacing spikes across all 12 leads.
+    """Shared spike-detection loop: per-lead |mod-Z| trace, 1-based spike start/end
+    bounds, paced flags, and the max-scale cutoff frequency.
 
-    Returns ``(spikeless_leads, spike_leads, lead_ispaced)``. When no lead is
-    paced, ``spikeless_leads`` and ``spike_leads`` are ``None`` (MATLAB returns
-    ``[]``) and the caller keeps the original signal.
+    The single source of truth for detection — both the interpolation driver and the
+    debug-figure accessor call it, so their spike bounds can never diverge.
     """
     win = int(matlab_round(50 * hz / 1000.0))
+    z_by_lead: dict[str, npt.NDArray[np.float64]] = {}
     starts: dict[str, list[int]] = {}
     ends: dict[str, list[int]] = {}
     flags: dict[str, int] = {}
+    cutfreq = 0.0
 
     for name in FN_ORDER:
         signal = np.asarray(leads[name], dtype=float).ravel()
-        coefs, _freqs = cwt_morse(mirror(signal), hz)
+        coefs, freqs = cwt_morse(mirror(signal), hz)
+        # freqs is identical across leads (same length/hz); MATLAB uses the last lead's.
+        cutfreq = float(freqs[pacer_maxscale - 1])
         high = np.sum(np.abs(coefs[:pacer_maxscale, :]), axis=0)
         z = mod_z_score(middlethird(high))
+        z_by_lead[name] = z
         sp_locs = wavelet_find_spikes(z, pacer_zcut)
 
         if sp_locs.size == 0:
@@ -185,6 +212,54 @@ def find_and_interpolate_pacing_spikes_12L(
             e_list.append(e_val)
         starts[name] = s_list
         ends[name] = e_list
+
+    return z_by_lead, starts, ends, flags, cutfreq
+
+
+def pacing_spike_detection_12L(
+    leads: dict[str, npt.ArrayLike],
+    hz: float,
+    pacer_zcut: float = 65,
+    pacer_zpk: float = 20,
+    pacer_maxscale: int = 1,
+) -> PacingDetection:
+    """Detection internals for the Pacemaker Spike Detection (Z-cutoff) figure.
+
+    Runs only the detection half of :func:`find_and_interpolate_pacing_spikes_12L`
+    (the ``debug`` re-run in ``pacer_interpolation_button_Callback``): the per-lead
+    |mod-Z| trace, the spike on/off bounds (returned **0-based** for direct plotting),
+    the paced flags, and the max-scale cutoff frequency. No interpolation is performed.
+    """
+    z, starts, ends, flags, cutfreq = _detect_spikes_per_lead(
+        leads, hz, pacer_zcut, pacer_zpk, pacer_maxscale
+    )
+    starts0 = {name: [v - 1 for v in vals] for name, vals in starts.items()}
+    ends0 = {name: [v - 1 for v in vals] for name, vals in ends.items()}
+    return PacingDetection(
+        z=z, starts=starts0, ends=ends0, flags=flags, cutfreq=cutfreq
+    )
+
+
+def find_and_interpolate_pacing_spikes_12L(
+    leads: dict[str, npt.ArrayLike],
+    hz: float,
+    pacer_zcut: float = 65,
+    pacer_zpk: float = 20,
+    pacer_maxscale: int = 1,
+) -> tuple[
+    dict[str, npt.NDArray[np.float64]] | None,
+    dict[str, npt.NDArray[np.float64]] | None,
+    dict[str, int],
+]:
+    """Find and cosh-interpolate pacing spikes across all 12 leads.
+
+    Returns ``(spikeless_leads, spike_leads, lead_ispaced)``. When no lead is
+    paced, ``spikeless_leads`` and ``spike_leads`` are ``None`` (MATLAB returns
+    ``[]``) and the caller keeps the original signal.
+    """
+    _z, starts, ends, flags, _cutfreq = _detect_spikes_per_lead(
+        leads, hz, pacer_zcut, pacer_zpk, pacer_maxscale
+    )
 
     if not any(starts[name] for name in FN_ORDER):
         return None, None, flags

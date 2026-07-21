@@ -17,8 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QGridLayout,
@@ -31,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from braveheart.gui.links import REPO_URL, doc_url, open_url
 from braveheart.gui.panels._readout_page import ReadoutPage
 from braveheart.gui.panels._widgets import (
     LOAD_BUTTON_HEIGHT,
@@ -46,11 +45,6 @@ from braveheart.pipeline import detect_num_cores
 
 if TYPE_CHECKING:
     from braveheart.gui.controller import Controller
-
-#: BRAVEHEART GitHub repo + the doc PDFs at its root (main branch); the info buttons
-#: open these instead of bundling the PDFs (H3).
-_REPO_URL = "https://github.com/BIVectors/BRAVEHEART"
-_DOC_URL = _REPO_URL + "/blob/main/{}"
 
 
 def _fmt_round(value: float, decimals: int) -> str:
@@ -78,11 +72,11 @@ MODULE_FLAGS = [
 #: the BRAVEHEART GitHub page in the browser (the doc PDFs live at the repo root);
 #: Check Updates opens the repo itself (= ``check_version_button``, a plain ``web``).
 INFO_BUTTONS = [
-    ("check_updates_button", "Check Updates", _REPO_URL),
-    ("equations_button", "Equations", _DOC_URL.format("braveheart_equations.pdf")),
-    ("variables_button", "Variables", _DOC_URL.format("braveheart_variables.pdf")),
-    ("user_manual_button", "User Manual", _DOC_URL.format("braveheart_userguide.pdf")),
-    ("angle_info_button", "Angle Info", _DOC_URL.format("anglesfig.pdf")),
+    ("check_updates_button", "Check Updates", REPO_URL),
+    ("equations_button", "Equations", doc_url("braveheart_equations.pdf")),
+    ("variables_button", "Variables", doc_url("braveheart_variables.pdf")),
+    ("user_manual_button", "User Manual", doc_url("braveheart_userguide.pdf")),
+    ("angle_info_button", "Angle Info", doc_url("anglesfig.pdf")),
 ]
 
 
@@ -390,9 +384,7 @@ class UtilitiesPage(ReadoutPage):
         for i, (attr, caption, url) in enumerate(INFO_BUTTONS):
             button = set_bold(QPushButton(caption))
             setattr(self, attr, button)
-            button.clicked.connect(
-                lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u))
-            )
+            button.clicked.connect(lambda _=False, u=url: open_url(u))
             grid.addWidget(button, i // 3, i % 3)  # 3x2 grid, row-major
         for c in range(3):
             grid.setColumnStretch(c, 1)

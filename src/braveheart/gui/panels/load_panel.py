@@ -47,6 +47,10 @@ from braveheart.gui.plots.offset_correction import (
     OffsetCorrectionCanvas,
     OffsetVmCanvas,
 )
+from braveheart.gui.plots.pacing_interp import (
+    PacingDetectionCanvas,
+    PacingInterpCanvas,
+)
 from braveheart.gui.plots.threshold_detection import ThresholdCanvas
 
 if TYPE_CHECKING:
@@ -144,6 +148,7 @@ class LoadPanel(QGroupBox):
         self.offsets_button.clicked.connect(self._open_offsets)
         self.filtering_button.clicked.connect(self._open_noise_reduction)
         self.threshold_button.clicked.connect(self._open_threshold)
+        self.show_spikes_button.clicked.connect(self._open_pacing_interp)
         self.controller.state_changed.connect(self._update_diag_enabled)
         self.controller.file_loaded.connect(self._update_diag_enabled)
         self._update_diag_enabled()
@@ -268,6 +273,27 @@ class LoadPanel(QGroupBox):
         """Open the R-peak threshold tuner (reads the live pkthresh/maxBPM)."""
         self._retain(open_figure_window(ThresholdCanvas(self.controller)))
 
+    def _open_pacing_interp(self) -> None:
+        """Open the pacing-spike figures (``pacer_interpolation_button_Callback``).
+
+        MATLAB shows two figures: the **Z-cutoff detection** figure whenever CWT spike
+        removal is on (its outer gate), and the **interpolation overlay** only when
+        interpolation is on and pacing was found. Mirror both: gate the detection figure
+        on CWT removal (a hint if it is off), then open the overlay too when its gate is
+        also met.
+        """
+        if self.controller.pacing_detection_diagnostics() is None:
+            QMessageBox.information(
+                self,
+                "No pacing detection to show",
+                "Enable the CWT Spike Filter, then load an ECG to see the pacing-spike "
+                "detection (and Interpolate to also see the interpolation figure).",
+            )
+            return
+        self._retain(open_figure_window(PacingDetectionCanvas(self.controller)))
+        if self.controller.pacing_interp_diagnostics() is not None:
+            self._retain(open_figure_window(PacingInterpCanvas(self.controller)))
+
     def _retain(self, window: QWidget) -> None:
         """Keep a launched window alive; drop it once the user closes it."""
         self._figure_windows.append(window)
@@ -278,11 +304,12 @@ class LoadPanel(QGroupBox):
             self._figure_windows.remove(window)
 
     def _update_diag_enabled(self) -> None:
-        """Offsets/Filtering/Threshold need a loaded signal (raw+filtered ECG/VCG)."""
+        """Offsets/Filtering/Threshold/Show need a loaded signal (raw+filtered)."""
         loaded = self.controller.state.is_loaded
         self.offsets_button.setEnabled(loaded)
         self.filtering_button.setEnabled(loaded)
         self.threshold_button.setEnabled(loaded)
+        self.show_spikes_button.setEnabled(loaded)
 
     def _refresh_signal_info(self) -> None:
         """Fill the signal-data readouts + path/counter/pacing from the state."""

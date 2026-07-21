@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from braveheart.gui import resources
+from braveheart.gui.links import doc_url, open_url
 from braveheart.gui.panels._widgets import (
     PRIMARY_BUTTON_HEIGHT,
     numeric_edit,
@@ -166,7 +167,11 @@ class AnnotationPanel(QGroupBox):
         middle.addWidget(align_box)
         middle.addWidget(preset_box)
         # Parameter Info sits under the Preset Values combo, not in the action column.
+        # = fid_param_help_button_Callback: open the first-pass docs (H7).
         self.param_info_button = QPushButton("Parameter Info")
+        self.param_info_button.clicked.connect(
+            lambda: open_url(doc_url("braveheart_firstpass.pdf"))
+        )
         middle.addWidget(self.param_info_button)
         middle.addStretch(1)
         layout.addLayout(middle)

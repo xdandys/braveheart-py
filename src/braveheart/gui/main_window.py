@@ -36,8 +36,10 @@ from braveheart.core import Annoparams
 from braveheart.gui import params, resources
 from braveheart.gui.controller import Controller
 from braveheart.gui.demographics import apply_demographics, pull_demographics
+from braveheart.gui.dialogs.about import AboutDialog
 from braveheart.gui.dialogs.batch_progress import BatchProgressDialog
 from braveheart.gui.dialogs.demographics_data import DemographicsDataDialog
+from braveheart.gui.links import doc_url, open_url
 from braveheart.gui.panels import (
     AnnotationPanel,
     BeatEditor,
@@ -687,7 +689,13 @@ class MainWindow(QMainWindow):
         self._version_label.adjustSize()
 
         self.help_button = QPushButton("Help")
+        # Help + F1 (bound below) both open the User Manual (= MATLAB reaches it via
+        # Utilities -> User Manual; there is no separate Help callback).
+        self.help_button.clicked.connect(
+            lambda: open_url(doc_url("braveheart_userguide.pdf"))
+        )
         self.about_button = QPushButton("About")
+        self.about_button.clicked.connect(self._on_about)
         self._theme_button = QPushButton()
         self._theme_button.setToolTip("Toggle light / dark mode")
         self._theme_button.clicked.connect(self.controller.toggle_theme)
@@ -703,6 +711,10 @@ class MainWindow(QMainWindow):
         header.addStretch(1)
         header.addLayout(buttons)
         return header
+
+    def _on_about(self) -> None:
+        """Show the modal About / License dialog (= ``about_popup.m``)."""
+        AboutDialog(self.controller, self).exec()
 
     # -- theming ---------------------------------------------------------------
 

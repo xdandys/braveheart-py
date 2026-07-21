@@ -29,6 +29,8 @@ from braveheart.gui.diagnostics import (
     NoiseDiagnostics,
     OffsetDiagnostics,
     OutlierDiagnostics,
+    PacingDetectionDiagnostics,
+    PacingInterpDiagnostics,
     PvcDiagnostics,
     PvcLeadStats,
     ThresholdDiagnostics,
@@ -70,7 +72,13 @@ from braveheart.pipeline import (
 from braveheart.pipeline import (
     export_xyz_beats as _write_xyz_beats,
 )
-from braveheart.signal import baseline_wander_trend, findpeakswavelet, noise_test
+from braveheart.signal import (
+    baseline_wander_trend,
+    find_and_interpolate_pacing_spikes_12L,
+    findpeakswavelet,
+    noise_test,
+    pacing_spike_detection_12L,
+)
 
 
 def _percentile_line(values: npt.ArrayLike, th: int) -> float:
@@ -671,6 +679,93 @@ class Controller(QObject):
             lf_noise_matrix=np.asarray(nt["lf_noise_matrix"], dtype=float),
             hf_thresh=hf_thresh,
             lf_thresh=lf_thresh,
+        )
+
+    def pacing_detection_diagnostics(self) -> PacingDetectionDiagnostics | None:
+        """|Mod-Z| traces + spike bounds for the Pacemaker Spike Detection (Z-cutoff)
+        popup — the ``debug`` figure of ``pacer_interpolation_button_Callback``.
+
+        Returns ``None`` unless a signal is loaded and the live params enable CWT spike
+        removal (``aps.cwt_spike_removal == 1``). Unlike the interpolation overlay this
+        does **not** require interpolation or that pacing was found — MATLAB draws the
+        detection figure for every CWT-on Show (its outer ``if`` gate), so the user can
+        tune the Z cutoff even on an unpaced ECG.
+        """
+        state = self._state
+        ecg_raw = state.ecg_raw
+        if ecg_raw is None:
+            return None
+        aps = self._widget_aps()
+        if aps.cwt_spike_removal != 1:
+            return None
+        det = pacing_spike_detection_12L(
+            cast("dict[str, npt.ArrayLike]", ecg_raw.leads),
+            ecg_raw.hz,
+            aps.pacer_zcut,
+            aps.pacer_zpk,
+            aps.pacer_maxscale,
+        )
+        return PacingDetectionDiagnostics(
+            ecg={
+                n: np.asarray(v, dtype=float).ravel() for n, v in ecg_raw.leads.items()
+            },
+            z=det.z,
+            starts=det.starts,
+            ends=det.ends,
+            pacer_zcut=float(aps.pacer_zcut),
+            pacer_zpk=float(aps.pacer_zpk),
+            pacer_maxscale=int(aps.pacer_maxscale),
+            cutfreq=det.cutfreq,
+        )
+
+    def pacing_interp_diagnostics(self) -> PacingInterpDiagnostics | None:
+        """Pre-spike / post-interpolation / removed-spike leads for the Pacing Spike
+        Interpolation popup (``pacer_interpolation_button_Callback``).
+
+        Returns ``None`` unless a signal is loaded and the live params enable both CWT
+        spike removal and interpolation (MATLAB's ``aps.cwt_spike_removal == 1`` +
+        ``aps.interpolate == 1`` gates), *and* the lead-count gate that ``batch_calc``
+        applies (``sum(ispaced) >= pacer_spike_num``) is met with spikes actually found.
+
+        Re-runs the already-golden :func:`find_and_interpolate_pacing_spikes_12L` from
+        the raw ECG (as MATLAB re-derives ``ecg_raw_postinterp``/``pacer_spikes`` at
+        load) rather than reaching into ``state.batchout`` (which is ``None`` before
+        Calculate) — so the figure works right after Load, matching the original.
+        """
+        state = self._state
+        ecg_raw = state.ecg_raw
+        if ecg_raw is None:
+            return None
+        aps = self._widget_aps()
+        if aps.cwt_spike_removal != 1 or aps.interpolate != 1:
+            return None
+        leads = cast("dict[str, npt.ArrayLike]", ecg_raw.leads)
+        spikeless, spikes, ispaced = find_and_interpolate_pacing_spikes_12L(
+            leads,
+            ecg_raw.hz,
+            aps.pacer_zcut,
+            aps.pacer_zpk,
+            aps.pacer_maxscale,
+        )
+        # Lead-count gate (= batch_calc.py): nothing paced -> nothing to show.
+        if (
+            spikeless is None
+            or spikes is None
+            or sum(ispaced.values()) < aps.pacer_spike_num
+        ):
+            return None
+        return PacingInterpDiagnostics(
+            prespike={
+                n: np.asarray(v, dtype=float).ravel() for n, v in ecg_raw.leads.items()
+            },
+            postspike={
+                n: np.asarray(v, dtype=float).ravel() for n, v in spikeless.items()
+            },
+            pacer_spikes={
+                n: np.asarray(v, dtype=float).ravel() for n, v in spikes.items()
+            },
+            lead_ispaced=ispaced,
+            hz=ecg_raw.hz,
         )
 
     def threshold_detection(self) -> ThresholdDiagnostics | None:

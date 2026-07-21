@@ -26,9 +26,11 @@ from braveheart.signal.noise import (
     snr,
 )
 from braveheart.signal.pacing import (
+    PacingDetection,
     find_and_interpolate_pacing_spikes_12L,
     interpolate_pacer_spikes,
     pacer_spike_removal,
+    pacing_spike_detection_12L,
     wavelet_find_spikes,
 )
 from braveheart.signal.peaks import findpeaks
@@ -56,8 +58,10 @@ __all__ = [
     "missing_leads",
     "mod_z_score",
     "modwt",
+    "PacingDetection",
     "noise_test",
     "pacer_spike_removal",
+    "pacing_spike_detection_12L",
     "qrs_width_est",
     "resample",
     "resample_firls",

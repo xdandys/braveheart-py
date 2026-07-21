@@ -153,6 +153,47 @@ class PvcDiagnostics:
 
 
 @dataclass(frozen=True)
+class PacingDetectionDiagnostics:
+    """Inputs for the Pacemaker Spike Detection (Z-cutoff) popup — the ``debug`` figure
+    of ``pacer_interpolation_button_Callback`` (shown whenever CWT spike removal is on,
+    independent of interpolation).
+
+    Name-keyed lead dicts (ECG12 fieldname order): ``ecg`` is the raw signal (black,
+    right axis) and ``z`` the |mod-Z| trace (red, left axis). ``starts`` / ``ends`` are
+    the 0-based sample positions of each spike's on/off crossings (blue markers on the
+    ECG; empty for unpaced leads). ``pacer_zcut`` is the |mod-Z| cutoff (dashed guide +
+    title); ``pacer_zpk`` / ``pacer_maxscale`` / ``cutfreq`` complete the title.
+    """
+
+    ecg: dict[str, npt.NDArray[np.float64]]
+    z: dict[str, npt.NDArray[np.float64]]
+    starts: dict[str, list[int]]
+    ends: dict[str, list[int]]
+    pacer_zcut: float
+    pacer_zpk: float
+    pacer_maxscale: int
+    cutfreq: float
+
+
+@dataclass(frozen=True)
+class PacingInterpDiagnostics:
+    """Inputs for the Pacing Spike Interpolation popup (``pacer_interpolation_button``).
+
+    Name-keyed lead dicts (ECG12 fieldname order): ``prespike`` is the original signal
+    (red), ``postspike`` the cosh-interpolated signal (black), and ``pacer_spikes`` the
+    NaN-everywhere-except-at-removed-samples mask (its non-NaN indices mark the
+    interpolated segments, drawn green from ``postspike``). ``lead_ispaced`` maps each
+    lead name to its 0/1 CWT pacing flag (title color); ``hz`` is the sampling rate.
+    """
+
+    prespike: dict[str, npt.NDArray[np.float64]]
+    postspike: dict[str, npt.NDArray[np.float64]]
+    pacer_spikes: dict[str, npt.NDArray[np.float64]]
+    lead_ispaced: dict[str, int]
+    hz: float
+
+
+@dataclass(frozen=True)
 class OutlierDiagnostics:
     """Inputs for the Outlier popup (``outlier_figure.m``).
 
@@ -177,6 +218,8 @@ __all__ = [
     "NoiseDiagnostics",
     "OffsetDiagnostics",
     "OutlierDiagnostics",
+    "PacingDetectionDiagnostics",
+    "PacingInterpDiagnostics",
     "PvcDiagnostics",
     "PvcLeadStats",
     "ThresholdDiagnostics",
