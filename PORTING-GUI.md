@@ -678,6 +678,24 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **Figure-window viewer toolbar — DONE (2026-07-21).** Post-H7 enhancement to the §3
+  chart-interaction contract. Every standalone 2D figure window (right-click *Pop Out*
+  **and** the Section-7 / figure-bar launchers, all hosted by `_MplWindow` in
+  `plots/mpl_canvas.py`) now carries matplotlib's native `NavigationToolbar2QT` above the
+  canvas (Home / Back / Forward / Pan / Zoom / Save / live coordinate readout). Its icons
+  recolor from the app's Fusion `QPalette` via matplotlib 3.11's `_IconEngine`, so it
+  themes (incl. live toggle) with no custom styling. On top, an `mplcursors`
+  click-to-annotate data cursor, re-bound after each `refresh()` (artists are rebuilt on
+  `ax.clear()`) via `state_changed`/`theme_changed`. A new `MplCanvas.enable_data_cursor`
+  class flag (default `True`) gates the cursor; `SelectedBeatViewer` sets it `False`
+  because its hand-dragged fiducial lines would collide with the always-on annotation (it
+  still gets the toolbar — Pan/Zoom only grab drags when explicitly toggled). The
+  right-click save action was renamed **"Save as Hi-Res 600 DPI .png…"** to distinguish
+  it from the toolbar's on-screen-resolution Save. `_MplWindow` grows the window by the
+  toolbar's `sizeHint().height()` on top of `preferred_window_size()` (which describes the
+  *canvas* area, pre-toolbar), so short figures (Normal Ranges, Polar SVG) keep their full
+  canvas height and don't collide/crop their titles. Tests: `tests/gui/test_figure_toolbar.py`
+  (5, offscreen).
 - **H7 (gap-fill #2) — DONE (2026-07-21).** Wired the last four dead clickable widgets
   the sweep found; the GUI port is now feature-complete. (1) **About** (`about_button`,
   `main_window._on_about`) → new modal `dialogs/about.py` `AboutDialog` (`about_popup.m`):

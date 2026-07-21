@@ -26,8 +26,10 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 import matplotlib as mpl  # isort: skip
-from matplotlib.backends.backend_qtagg import (  # isort: skip
+import mplcursors  # isort: skip
+from matplotlib.backends.backend_qtagg import (  # type: ignore[attr-defined]  # isort: skip
     FigureCanvasQTAgg,
+    NavigationToolbar2QT,
 )
 from matplotlib.figure import Figure  # isort: skip
 
@@ -59,6 +61,11 @@ class MplCanvas(ChartMenuMixin, FigureCanvasQTAgg):
     ``palette`` — the latter stays ``QWidget.palette()``. ``ChartMenuMixin`` comes
     first in the MRO so its ``contextMenuEvent`` (right-click Save/Pop-Out) wins.
     """
+
+    #: Whether a standalone window hosting this canvas attaches an ``mplcursors``
+    #: click-to-annotate data cursor. Off for canvases that own the mouse for their
+    #: own interaction (e.g. ``SelectedBeatViewer``'s draggable fiducial lines).
+    enable_data_cursor: bool = True
 
     def __init__(self, controller: Controller) -> None:
         self.controller = controller
@@ -155,16 +162,46 @@ class _MplWindow(QWidget):
 
     Used both by ``MplCanvas.pop_out`` and by the Section-7 figure launchers (G1),
     which is why the size + title come from the canvas rather than being hard-coded.
+
+    Above the canvas sits matplotlib's native :class:`NavigationToolbar2QT` (Home /
+    Back / Forward / Pan / Zoom / Save / live coordinate readout); its icons recolor
+    from the app's Fusion palette automatically, so it themes without extra styling.
+    Unless the canvas opts out (``enable_data_cursor``), an ``mplcursors`` cursor pins
+    the nearest data point's value on click.
     """
 
     def __init__(self, canvas: MplCanvas) -> None:
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle(canvas.window_title())
-        w, h = canvas.preferred_window_size()
-        self.resize(w, h)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.toolbar = NavigationToolbar2QT(canvas, self)  # type: ignore[no-untyped-call]
+        layout.addWidget(self.toolbar)
         layout.addWidget(canvas)
+        # preferred_window_size() describes the *canvas* area (it predates the toolbar,
+        # tuned per figure), so add the toolbar height on top — else the toolbar steals
+        # vertical space and short figures (Normal Ranges, Polar SVG) collide/crop their
+        # titles. Compensating here fixes every figure at once, no per-figure edits.
+        w, h = canvas.preferred_window_size()
+        self.resize(w, h + self.toolbar.sizeHint().height())
+
+        # A click-to-annotate data cursor, unless the canvas drives the mouse itself.
+        # The canvas rebuilds its artists on every refresh() (ax.clear()); mplcursors
+        # binds to the artists it sees at creation, so re-attach after each redraw.
+        # MplCanvas.__init__ wires refresh to state_changed/theme_changed before this
+        # window exists, so the slots below (connected later) fire after that refresh.
+        self._canvas = canvas
+        self.data_cursor: mplcursors.Cursor | None = None
+        if canvas.enable_data_cursor:
+            self._attach_cursor()
+            canvas.controller.state_changed.connect(self._attach_cursor)
+            canvas.controller.theme_changed.connect(self._attach_cursor)
+
+    def _attach_cursor(self) -> None:
+        """(Re)bind the click-to-annotate cursor to the canvas's current artists."""
+        if self.data_cursor is not None:
+            self.data_cursor.remove()
+        self.data_cursor = mplcursors.cursor(self._canvas.figure)
 
 
 def open_figure_window(canvas: MplCanvas) -> _MplWindow:

@@ -59,7 +59,7 @@ class ChartMenuMixin(_Base):
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
         menu = QMenu(self)
-        menu.addAction("Save as .png…", self._save_png)
+        menu.addAction("Save as Hi-Res 600 DPI .png…", self._save_png)
         menu.addAction("Pop Out", self.pop_out)
         before = len(menu.actions())
         self._extra_menu_actions(menu)

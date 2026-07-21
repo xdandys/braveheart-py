@@ -66,6 +66,11 @@ _FIDUCIALS: tuple[tuple[str, str, str], ...] = (
 class SelectedBeatViewer(MplCanvas):
     """The zoomed single-beat viewer embedded in Section 8."""
 
+    #: The fiducial lines are hand-dragged via matplotlib mouse events; an always-on
+    #: mplcursors annotation would fight those clicks, so the pop-out skips the cursor
+    #: (it still gets the full navigation toolbar — Pan/Zoom only grab drags on demand).
+    enable_data_cursor = False
+
     #: Emitted when a fiducial line is dragged + released: ``(drag_key, sample)`` with
     #: ``sample`` the snapped 0-based position. The panel writes it into the textbox.
     fiducial_dragged = Signal(str, int)
