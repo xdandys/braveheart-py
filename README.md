@@ -9,6 +9,12 @@ A pip-installable `braveheart` package = headless analysis library + CLI/batch
 runner + PySide6 GUI, with numerical parity to the MATLAB original proven by
 golden regression tests.
 
+> **Unofficial community port.** Not affiliated with, endorsed by, or maintained
+> by the BraveHeart authors (Hans F. Stabenau & Jonathan W. Waks). The algorithms
+> and methods are theirs (see [Credits and citation](#credits-and-citation)); this
+> Python translation is independent. Please report issues with *this port* here —
+> not against the upstream MATLAB repository.
+
 ## Install
 
 Requires Python 3.12+.
@@ -77,6 +83,29 @@ uv run mypy src         # type-check
 uv run braveheart --help
 ```
 
+## Authorship
+
+Most of this port was written by an AI model (Claude Opus 4.8), under human
+direction and review. The golden regression suite and the numeric-parity ledger
+in [`doc/PARITY.md`](doc/PARITY.md) are how that work was held to the MATLAB
+original.
+
+## Credits and citation
+
+All credit for the algorithms, methods, and original implementation belongs to the
+BraveHeart authors, **Hans F. Stabenau, MD, PhD & Jonathan W. Waks, MD**
+([BIVectors/BRAVEHEART](https://github.com/BIVectors/BRAVEHEART), copyright
+2016–2026). This project is an independent Python port of their work.
+
+If you use this in research, please link the upstream repository and cite their
+methods manuscript:
+
+> Stabenau, H. F. and Waks, J. W.
+> **BRAVEHEART: Open-source software for automated electrocardiographic and
+> vectorcardiographic analysis.**
+> *Computer Methods and Programs in Biomedicine* 242, 107798 (Dec 2023).
+> [doi:10.1016/j.cmpb.2023.107798](https://doi.org/10.1016/j.cmpb.2023.107798)
+
 ## License
 
-GPL-3.0-or-later, following the upstream BraveHeart project.
+GPL-3.0-or-later, inherited from the upstream BraveHeart project.
