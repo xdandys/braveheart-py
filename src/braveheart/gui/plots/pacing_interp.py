@@ -69,8 +69,9 @@ class PacingDetectionCanvas(MplCanvas):
             self._figure.add_subplot(gs[i // 2, i % 2]) for i in range(len(_LEADS))
         ]
         self._twins = [ax.twinx() for ax in self._axes]
-        # Leave a right margin for the outside legend (eastoutside, MATLAB).
-        self._figure.subplots_adjust(left=0.05, right=0.80, top=0.93, bottom=0.04)
+        # Wide right margin so the outside legend (eastoutside, MATLAB) clears the
+        # twin's right-side y-tick labels with a gap, yet still fits without clipping.
+        self._figure.subplots_adjust(left=0.05, right=0.72, top=0.93, bottom=0.04)
         self.refresh()
 
     def refresh(self) -> None:
@@ -113,10 +114,10 @@ class PacingDetectionCanvas(MplCanvas):
                     [], [], color=blue, lw=0, marker="o", label="On/Off Interpolation"
                 )
             )
-        # A single legend in the right margin, to the right of the whole grid (MATLAB
-        # 'eastoutside'); figure coords so it never overlaps the tiles or clips.
+        # A single legend top-aligned in the right margin, past the twin's y-ticks
+        # (MATLAB 'eastoutside'); figure coords so it never overlaps the tiles or clips.
         self._figure.legend(
-            handles=handles, loc="center left", bbox_to_anchor=(0.81, 0.5), fontsize=10,
+            handles=handles, loc="upper left", bbox_to_anchor=(0.78, 0.92), fontsize=10,
             labelcolor=fg, facecolor=self.plot_palette.fig_bg, edgecolor=fg,
         )  # fmt: skip
         self.draw()  # type: ignore[no-untyped-call]
@@ -186,7 +187,7 @@ class PacingInterpCanvas(MplCanvas):
             self._figure.add_subplot(gs[i // 2, i % 2]) for i in range(len(_LEADS))
         ]
         # Leave a right margin for the outside legend (eastoutside, MATLAB).
-        self._figure.subplots_adjust(left=0.05, right=0.84, top=0.95, bottom=0.04)
+        self._figure.subplots_adjust(left=0.05, right=0.80, top=0.95, bottom=0.04)
         self.refresh()
 
     def refresh(self) -> None:
@@ -208,15 +209,15 @@ class PacingInterpCanvas(MplCanvas):
         for ax, name in zip(self._axes, _LEADS, strict=True):
             self._draw_panel(ax, diag, name, fg)
 
-        # A single legend in the right margin, to the right of the whole grid (MATLAB
-        # 'eastoutside'); figure coords so it never overlaps the tiles or clips.
+        # A single legend top-aligned in the right margin, right of the whole grid
+        # (MATLAB 'eastoutside'); figure coords so it never overlaps the tiles or clips.
         self._figure.legend(
             handles=[
                 Line2D([], [], color=_RED, lw=1.0, label="Removed Spikes"),
                 Line2D([], [], color=fg, lw=1.0, label="Final Signal"),
                 Line2D([], [], color=_GREEN, lw=1.5, label="Interpolation"),
             ],
-            loc="center left", bbox_to_anchor=(0.85, 0.5), fontsize=10, labelcolor=fg,
+            loc="upper left", bbox_to_anchor=(0.83, 0.94), fontsize=10, labelcolor=fg,
             facecolor=self.plot_palette.fig_bg, edgecolor=fg,
         )  # fmt: skip
         self.draw()  # type: ignore[no-untyped-call]
