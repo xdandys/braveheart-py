@@ -46,7 +46,8 @@ def test_app_version() -> None:
     # app_version() is the port's own SemVer; the upstream/parity axis is separate
     # and is the single source of truth for the result-stamped VERSION.
     assert resources.app_version() == __version__
-    assert resources.app_upstream_version() == __upstream_version__ == VERSION == "1.8.1"
+    assert resources.app_upstream_version() == __upstream_version__
+    assert __upstream_version__ == VERSION == "1.8.1"
 
 
 def test_app_icon(qapp: object) -> None:
