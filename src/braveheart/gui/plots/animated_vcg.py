@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from matplotlib.axes import Axes
     from matplotlib.lines import Line2D
+    from PySide6.QtGui import QResizeEvent
 
     from braveheart.gui.controller import Controller
     from braveheart.gui.plots.vcg_scene import AnimationScene, LoopScene
@@ -234,6 +235,7 @@ class AnimatedProjections(MplCanvas):
         self._square_axes = square_axes
         self._frame = 0
         self._dot_artists: list[Line2D] = []
+        self._backgrounds: list[Any] | None = None
         self._x: npt.NDArray[np.float64] | None = None
         self._y: npt.NDArray[np.float64] | None = None
         self._z: npt.NDArray[np.float64] | None = None
@@ -278,6 +280,7 @@ class AnimatedProjections(MplCanvas):
         if points is None:
             self._x = self._y = self._z = self._t = None
             self._dot_artists = []
+            self._backgrounds = None
             for ax in self._axes():
                 ax.set_facecolor(palette.fig_bg)
                 ax.tick_params(colors=palette.vert_lines, labelsize=7)
@@ -323,8 +326,12 @@ class AnimatedProjections(MplCanvas):
 
         self._x, self._y, self._z, self._t = x, y, z, t
         self._dot_artists = [dot_xy, dot_xz, dot_yz, dot_x, dot_y, dot_z]
+        # Blitting fast-path: the dots are drawn manually over a cached static scene,
+        # so mark them animated (excluded from the full draw) and drop any stale cache.
+        for dot in self._dot_artists:
+            dot.set_animated(True)
+        self._backgrounds = None
         self.set_frame(self._frame)
-        self.draw()  # type: ignore[no-untyped-call]
 
     def _projection(
         self,
@@ -429,7 +436,39 @@ class AnimatedProjections(MplCanvas):
         )
         for artist, (cx, cy) in zip(self._dot_artists, coords, strict=True):
             artist.set_data([cx], [cy])
-        self.draw_idle()  # type: ignore[no-untyped-call]
+        self._blit_frame()
+
+    def _blit_frame(self) -> None:
+        """Repaint only the six moving dots over cached static backgrounds (blitting).
+
+        A full ``draw`` re-renders all six subplots — grids, ticks, and the projection
+        loops that carry a marker on *every* sample — which at ~50 fps is what pinned
+        the CPU. Instead the static scene is rendered once and captured per axes; each
+        tick then just restores that pixel background and repaints the single moving
+        dot on top. This is matplotlib's standard animation fast-path.
+        """
+        axes = self._axes()
+        if self._backgrounds is None:
+            # First frame (or after data/theme/resize change): render the static scene
+            # once (the animated dots are skipped) and cache each axes' pixels.
+            self.draw()  # type: ignore[no-untyped-call]
+            self._backgrounds = [
+                self.copy_from_bbox(ax.bbox)  # type: ignore[no-untyped-call]
+                for ax in axes
+            ]
+        for ax, bg, dot in zip(axes, self._backgrounds, self._dot_artists, strict=True):
+            self.restore_region(bg)  # type: ignore[no-untyped-call]
+            ax.draw_artist(dot)
+            self.blit(ax.bbox)  # type: ignore[no-untyped-call]
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        # Cached backgrounds are pixel-exact for one canvas size; a resize invalidates
+        # them. Drop the cache (the next frame re-captures) and repaint the current one
+        # so a paused dot survives the resize.
+        self._backgrounds = None
+        super().resizeEvent(event)
+        if self._x is not None and self._dot_artists:
+            self.set_frame(self._frame)
 
 
 # ==============================================================================
