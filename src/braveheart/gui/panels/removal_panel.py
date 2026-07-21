@@ -51,8 +51,8 @@ class RemovalPanel(QWidget):
 
         # Outlier diagnostic popup (H1): Outlier Data opens the 6-row interval/area
         # outlier figure, gated on Calculate (it needs the flagged beat set). The
-        # launched window is retained so Qt does not garbage-collect it. (PVC Data
-        # opens a non-H1 figure and stays inert.)
+        # launched window is retained so Qt does not garbage-collect it. PVC Data
+        # (H1) opens the cross-correlation PvcDataCanvas figure on the same path.
         self._figure_windows: list[QWidget] = []
         self.outlier_data_button.clicked.connect(self._open_outlier)
         self.pvc_data_button.clicked.connect(self._open_pvc_data)

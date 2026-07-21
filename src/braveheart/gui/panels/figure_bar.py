@@ -83,9 +83,10 @@ class FigureBar(QGroupBox):
         for c in range(3):
             grid.setColumnStretch(c, 1)
 
-        # Section-7 viewers (G1). Each opens an ECG-paper figure in its own window; the
-        # windows are retained here (Qt drops a widget with no reference). The other
-        # four buttons stay inert until G2/G3.
+        # Section-7 viewers. Each opens a figure in its own window; the windows are
+        # retained here (Qt drops a widget with no reference). The ECG-paper trio (G1)
+        # goes through the grid-flag `_open`; Summary (G2), Normal Values / Polar SVG
+        # (G3), and VCG Loops (G5) follow the report-style launch path below.
         self._figure_windows: list[QWidget] = []
         self.view_12lead_button.clicked.connect(lambda: self._open(TwelveLeadCanvas))
         self.view_xyz_button.clicked.connect(lambda: self._open(XyzEcgCanvas))

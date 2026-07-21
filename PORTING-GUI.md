@@ -17,17 +17,24 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), all of Phase G
-> (G1–G5), and all of Phase H (H1, H2, H3, H4, H4b, H5) are complete** — H1's seven
+> (G1–G5), and Phase H through H6 (H1, H2, H3, H4, H4b, H5, H6) are complete** — H1's seven
 > diagnostic popups all ship, H2 wires all five export controls (results CSV/XLSX, `.mat`
 > bundle, XYZ/median waveforms, `.anno`), H3 makes the Utilities panel functional (angle
 > converter, module flags, cores, View-Data, info links, error logging), H4 ships the
 > Animated VCG window (3D loop + walls/shadows/drop-lines + 6 side panels + Play + Save
 > video), H4b adds the show-body orientation inset (the face avatar, on the loop +
-> animation window), and H5 wires the file tools (threaded Batch + Convert + ECG Split),
-> the MATLAB keyboard-shortcut map, and window centering.
+> animation window), H5 wires the file tools (threaded Batch + Convert + ECG Split),
+> the MATLAB keyboard-shortcut map, and window centering, and H6 wired the two dead
+> Utilities buttons (Open ECG File + Sensitivity).
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. **The GUI port (Stage 9) is complete.**
+> repeated here.
+>
+> **One gap-fill stage remains open: H7.** A full dead-widget sweep (2026-07-21,
+> Python-side per-section + reverse MATLAB-callback audit) confirmed every panel is
+> wired **except four clickable widgets that are routed nowhere** — all four already
+> exist in the layout, waiting for a handler. See H7 in §7 for scope. Until H7 lands,
+> the GUI port (Stage 9) is **feature-complete bar those four launchers**.
 
 ---
 
@@ -579,6 +586,45 @@ open (capture R2026a references while the trial lasts).
   **Builds on:** H2. Detail in §9. **Auto (met):** the batch `processed_ecgs_*.csv`
   stays byte-identical to `braveheart batch`. Human eye-test open.
 
+- **H6 ✅ DONE** — gap-fill: wired the two dead Utilities-page buttons A3b-3 built but
+  H3/H5 left unconnected — **Open ECG File** (`QDesktopServices.openUrl`) + **Sensitivity**
+  (§3 escape `pipeline/sensitivity.py`, golden vs R2026a). **Builds on:** A3b-3, D3, H3.
+  Detail in §9.
+
+- **H7 ⬜ TODO** — gap-fill #2: the last **four dead clickable widgets**, all already in
+  the layout, each needing only a handler. Found by the 2026-07-21 dead-widget sweep
+  (per-section Python audit + reverse MATLAB-callback audit) that ran *after* the port was
+  declared complete — H6 had only swept the Utilities page, so these survived. Nothing else
+  in any of the 10 sections is unwired.
+  **Scope (the four, most→least user-facing):**
+  1. **About dialog** — `about_button` "About" (`main_window.py:690`) is built + laid out
+     but never `.connect()`-ed (only the theme button is). = `about_popup.m`: a modal with
+     the BRAVEHEART wordmark, version string, and GPL-3 license + credits. **No dialog class
+     exists yet** — the only genuinely *new* widget in H7 (a small `dialogs/about.py`).
+     Pull the version from `resources.py`; static text, no compute-escape.
+  2. **Pacing Spike Interpolation figure** — `show_spikes_button` "Show" (`load_panel.py:563`,
+     in the Pacing Spike Removal box) is unconnected. = `pacer_interpolation_button_Callback`
+     (`braveheart_gui.m:5999`): a 6×2 per-lead diagnostic overlaying pre-spike signal (red),
+     post-interpolation signal (black), and the interpolated segments (green), gated on
+     interpolate/CWT-spike-removal. **The interpolation *compute* is already ported** (it runs
+     at load) — this is the 8th diagnostic popup, a view-only `MplCanvas` on the H1 pattern.
+     ⚠ Verify against §3: surfacing the pre-spike vs post-interp signals may need the
+     `ECG12`/pacing path to *expose* both (H1's noise-reduction popup hit the same shape) —
+     if a signal isn't already retained, extract + golden it, don't recompute in the widget.
+  3. **Parameter Info** — `param_info_button` "Parameter Info" (`annotation_panel.py:169`)
+     unconnected. = `fid_param_help_button_Callback`: open `braveheart_firstpass.pdf`. Trivial
+     one-liner via the `QDesktopServices.openUrl` blob-URL idiom the Utilities info buttons
+     already use (`utilities_page.py` `INFO_BUTTONS`) — add "first-pass" to that pattern.
+  4. **Help** — `help_button` "Help" (`main_window.py:689`) unconnected; F1 already routes to
+     `help_button.click()` (a no-op today). No MATLAB equivalent (MATLAB reaches the manual via
+     Utilities→"User Manual", already ported). **Decide:** wire it to the User-Manual URL (so
+     Help + F1 both open the manual) *or* drop the button. Recommend wiring — F1 should do
+     something.
+  **Builds on:** A1 (header), B1/load (pacing path), H1 (diagnostic-popup pattern), H3 (info-link
+  idiom). **Primary check:** eye + unit (offscreen: About text/version, the four `.connect`s
+  present, Parameter-Info/Help URLs fire); golden only if #2 forces a §3 signal extraction.
+  Human eye-test: About renders; Show opens the interpolation figure on a paced ECG.
+
 ---
 
 ## 8. Stage summary
@@ -619,6 +665,8 @@ open (capture R2026a references while the trial lasts).
 | H4 | animated VCG (window: GL loop + walls/shadows + 6 side panels + Play + Save video) ✅ | E1 | eye |
 | H4b | show-body orientation inset (`face_figure`) on the loop + animation window ✅ | E1,H4 | eye |
 | H5 | batch (threaded) / convert / split + shortcuts + centering ✅ | H2 | eye + auto |
+| H6 | gap-fill: Utilities Open-ECG-File + Sensitivity buttons ✅ | A3b-3,D3,H3 | eye + auto |
+| H7 | gap-fill #2: About dialog + pacing-spike-interp figure + Parameter-Info/Help launchers ⬜ | A1,B1,H1,H3 | eye + unit |
 
 **Critical path to a usable app:** A1→A2→A3a→A3b-1→A3b-2→A3b-3→B1→C1→D1→D2→D3 gives *open → set
 params → calculate → read all metrics* (the core clinical loop). E/F/G/H then add
