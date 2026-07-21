@@ -17,15 +17,17 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), all of Phase G
-> (G1–G5), H1, H2, H3, H4, and H4b are complete** — H1's seven diagnostic popups all ship,
-> H2 wires all five export controls (results CSV/XLSX, `.mat` bundle, XYZ/median
-> waveforms, `.anno`), H3 makes the Utilities panel functional (angle converter,
-> module flags, cores, View-Data, info links, error logging), H4 ships the Animated
-> VCG window (3D loop + walls/shadows/drop-lines + 6 side panels + Play + Save video), and
-> H4b adds the show-body orientation inset (the face avatar, on the loop + animation window).
+> (G1–G5), and all of Phase H (H1, H2, H3, H4, H4b, H5) are complete** — H1's seven
+> diagnostic popups all ship, H2 wires all five export controls (results CSV/XLSX, `.mat`
+> bundle, XYZ/median waveforms, `.anno`), H3 makes the Utilities panel functional (angle
+> converter, module flags, cores, View-Data, info links, error logging), H4 ships the
+> Animated VCG window (3D loop + walls/shadows/drop-lines + 6 side panels + Play + Save
+> video), H4b adds the show-body orientation inset (the face avatar, on the loop +
+> animation window), and H5 wires the file tools (threaded Batch + Convert + ECG Split),
+> the MATLAB keyboard-shortcut map, and window centering.
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. **Open stage: H5 (batch/convert/split + shortcuts + polish).**
+> repeated here. **The GUI port (Stage 9) is complete.**
 
 ---
 
@@ -558,15 +560,24 @@ open (capture R2026a references while the trial lasts).
   Move-Camera pad now drives the inset for free (E1's foreseen outcome). **Builds on:** E1,
   H4. Detail in §9. Human eye-test open.
 
-- **H5 — Batch/convert/split dialogs, shortcuts, final polish.**
-  **Scope:** Section-1 Batch → folder picker + output checkboxes → `run_batch`;
-  Convert-ECG + ECG-Splitter dialogs; keyboard shortcuts (Ctrl+E/S/L/R/B, Ctrl+←/→
-  file, Ctrl+↑/↓ beat, Ctrl+D delete, Ctrl+A All-Auto); window centering; final
-  theming/spacing pass.
-  **Builds on:** H2.
-  **Eye-test:** batch on a folder produces the same CSVs as `braveheart batch`;
-  all shortcuts fire their actions. **Auto:** batch output equals the CLI batch
-  output.
+- **H5 ✅ DONE** — Batch (threaded folder run) + Convert-ECG + ECG-Splitter + the
+  MATLAB keyboard-shortcut map + window centering. The Batch button opens a folder
+  picker and runs `run_batch` on a `QThread` (`gui/batch_runner.py` `BatchWorker` +
+  `dialogs/batch_progress.py` progress/cancel dialog), reading the inline load-panel
+  checkboxes (Figs/Annos/Parallel/Data) + Utilities cores combo + params/module-flag
+  providers. Convert (`dialogs/convert.py`) writes unformatted `.txt` for This-File
+  (Save dialog) or a whole Directory (= `batch_convert`); Split (`dialogs/ecg_split.py`)
+  cuts the loaded ECG into two `.txt` halves. Shortcuts (`MainWindow._install_shortcuts`
+  = `WindowKeyPressFcn`): Ctrl+E/S/L/R/B, Ctrl+←/→ file, Ctrl+↑/↓ beat, Ctrl+D delete,
+  Ctrl+A All-Auto, F1 help. `_center_on_screen` (= `center_gui_figure.m`).
+  **Two §3 escapes:** the IO writer (`io/writers/unformatted.py` `write_unformatted`,
+  round-trip + MATLAB `%.15g` parity) that Convert/Split need, and the Qt-free summary
+  renderer (`pipeline/summary_figure.py`) shared by G2's `SummaryCanvas` and the batch
+  Figs output — the "full MATLAB figure set" is exactly the one per-file summary figure
+  (`batchout.sumfig`). `run_batch` gained `save_figures`/`save_data`/`progress`/
+  `should_cancel`; the CLI gained `--save-figures`/`--save-data`.
+  **Builds on:** H2. Detail in §9. **Auto (met):** the batch `processed_ecgs_*.csv`
+  stays byte-identical to `braveheart batch`. Human eye-test open.
 
 ---
 
@@ -607,7 +618,7 @@ open (capture R2026a references while the trial lasts).
 | H3 | utilities panel (angle converter, module flags, cores, View-Data, info links, error log) ✅ | A3b-3,D3 | eye + auto |
 | H4 | animated VCG (window: GL loop + walls/shadows + 6 side panels + Play + Save video) ✅ | E1 | eye |
 | H4b | show-body orientation inset (`face_figure`) on the loop + animation window ✅ | E1,H4 | eye |
-| H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
+| H5 | batch (threaded) / convert / split + shortcuts + centering ✅ | H2 | eye + auto |
 
 **Critical path to a usable app:** A1→A2→A3a→A3b-1→A3b-2→A3b-3→B1→C1→D1→D2→D3 gives *open → set
 params → calculate → read all metrics* (the core clinical loop). E/F/G/H then add
@@ -620,6 +631,44 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H5 — DONE (2026-07-21).** File tools + shortcuts + centering — the final GUI stage
+  (Stage 9 complete). **Two §3 escapes, both validated:** (1) new IO writer
+  `io/writers/unformatted.py` `write_unformatted` (= `ECG12.write(...,'unformatted')`),
+  the round-trippable inverse of `load_unformatted` at MATLAB's `%.15g` (parity to ~1
+  ULB, `# MATLAB-parity`; `test_unformatted_writer.py`) — Convert + Split both need it;
+  (2) new Qt-free, pyplot-free `pipeline/summary_figure.py` (`render_summary_figure` /
+  `draw_summary` / `save_summary_png` + a `SummaryColors` slot map + `LIGHT` default,
+  matplotlib imported lazily) so the G2 summary figure renders inside batch **worker
+  processes** — `SummaryCanvas` was refactored to delegate to it (one drawing impl; G2
+  eye-test unchanged). **Finding:** the "full MATLAB figure set" per batch file is
+  exactly the one summary figure (`batchout.sumfig`, `batch_calc.m:345` /
+  `braveheart_batch.m:368-385`). **`run_batch`** gained `save_figures` (per-file PNG →
+  `figures_<ts>/`, flagged copies → `figures_<ts>_check_ecg_list/`, empty check dir
+  removed when nothing flagged), `save_data` (per-file `.mat` via the existing
+  `export_data_bundle` → `data_<ts>/`), and `progress`/`should_cancel` (iterate
+  `pool.map`, poll between files); both dirs surfaced on `BatchSummary`; CLI gained
+  `--save-figures`/`--save-data`. New `pipeline/convert.py` `convert_folder` (=
+  `batch_convert.m`). **Controller:** `convert_current_file`/`convert_folder`/
+  `split_current_file` (bounds-guarded, `ECG12.split` already matches MATLAB 1-based).
+  **GUI:** `gui/batch_runner.py` `BatchWorker` (QObject on a QThread, progress/finished/
+  failed signals + a `threading.Event` cancel) + `dialogs/batch_progress.py`
+  `BatchProgressDialog`; the inert `batch_button` opens a folder picker → threaded run
+  reading the inline Figs/Annos/Parallel/Data checkboxes + Utilities cores combo +
+  params/module-flag providers (no options dialog, no widget deletions — MATLAB-faithful,
+  the user's choice). `dialogs/convert.py` `run_convert` (This-File Save dialog /
+  Directory picker = `convert_format_button_Callback`) + `dialogs/ecg_split.py`
+  `run_split` (`QInputDialog` cut sample = `launch_ecgsplit_button_Callback`), gated on
+  `is_loaded`. `MainWindow._install_shortcuts` binds the `WindowKeyPressFcn` map
+  (Ctrl+E/S/L/R/B, Ctrl+←/→, Ctrl+↑/↓, Ctrl+D, Ctrl+A → `_toggle_all_auto`, F1) to the
+  existing handlers (their own no-op guards replace MATLAB's `Enable` checks);
+  `_center_on_screen` (= `center_gui_figure.m`). **§4 deviations:** Convert This-File
+  uses a Save dialog (not MATLAB's silent overwrite); batch output stays `.csv` (the
+  `.xlsx` combo is not exposed — `run_batch` rejects it); batch runs threaded with a
+  progress+cancel dialog (MATLAB blocks behind a waitbar). +~35 tests
+  (`test_unformatted_writer`, `test_convert`, `test_summary_figure`, batch Figs/Data/
+  progress/cancel, `test_convert_split`, `test_batch_gui`, `test_file_tools_gui`). Human
+  eye-test open (batch run + progress/cancel + output files; Convert/Split write `.txt`;
+  shortcuts; centered window — capture the R2026a reference while the trial lasts, §6 P0).
 - **H4b — DONE (2026-07-21).** Show-body orientation inset (= `face_figure.m` +
   `toggle_face_figure.m` + the inline inset in `plot_animated_VCG.m`). **Pure §3 view-chrome
   — no compute-escape, no golden.** New `plots/face_inset.py`: `build_face_items()` builds

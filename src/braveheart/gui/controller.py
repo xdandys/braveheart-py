@@ -37,7 +37,7 @@ from braveheart.gui.diagnostics import (
 from braveheart.gui.error_log import write_error_log
 from braveheart.gui.state import AppState, Demographics
 from braveheart.gui.theme import Theme
-from braveheart.io import load_demographics
+from braveheart.io import load_demographics, write_unformatted
 from braveheart.math import matlab_round
 from braveheart.metrics import (
     AbnormalVals,
@@ -58,6 +58,7 @@ from braveheart.pipeline import (
     append_processed,
     append_processed_xlsx,
     batch_calc,
+    convert_folder,
     export_table,
 )
 from braveheart.pipeline import (
@@ -1328,6 +1329,54 @@ class Controller(QObject):
         if state.aps is None:
             return
         state.aps.to_file(path, beats=state.beats if include_beats else None)
+
+    # -- convert / split (H5) --------------------------------------------------
+
+    def convert_current_file(self, path: str | Path) -> Path | None:
+        """Write the loaded raw ECG to ``path`` as unformatted text — Convert "This
+        File" (``convert_format_button_Callback``, single-file branch). No-op (``None``)
+        if nothing is loaded.
+        """
+        ecg_raw = self._state.ecg_raw
+        if ecg_raw is None:
+            return None
+        return write_unformatted(ecg_raw, path)
+
+    def convert_folder(
+        self,
+        folder: str | Path,
+        fmt: str,
+        *,
+        progress: Callable[[int, int, str], None] | None = None,
+    ) -> tuple[int, int]:
+        """Convert every ``fmt`` ECG in ``folder`` to unformatted ``.txt`` — Convert
+        "Directory of Files" (= ``batch_convert``). Returns ``(num_converted,
+        num_errors)``. The sole library call is
+        :func:`~braveheart.pipeline.convert_folder`.
+        """
+        return convert_folder(folder, format=fmt, progress=progress)
+
+    def split_current_file(self, cutpt: int) -> tuple[Path, Path] | None:
+        """Split the loaded raw ECG at 1-based sample ``cutpt`` — ECG Splitter
+        (``launch_ecgsplit_button_Callback``).
+
+        Writes the two halves next to the source as ``<stem>_split_1.txt`` /
+        ``_split_2.txt`` (unformatted) and returns their paths. Returns ``None`` when
+        nothing is loaded or ``cutpt`` is out of bounds (``1 < cutpt < length-1``,
+        ``braveheart_gui.m:3892``). ``ECG12.split`` matches MATLAB's 1-based
+        ``x(1:cutpt)`` for the same value, so ``cutpt`` passes straight through.
+        """
+        state = self._state
+        ecg_raw = state.ecg_raw
+        if ecg_raw is None or state.filename is None:
+            return None
+        if not (1 < cutpt < ecg_raw.length() - 1):
+            return None
+        ecg1, ecg2 = ecg_raw.split(cutpt)
+        stem = Path(state.filename)
+        out1 = stem.with_name(f"{stem.stem}_split_1.txt")
+        out2 = stem.with_name(f"{stem.stem}_split_2.txt")
+        return write_unformatted(ecg1, out1), write_unformatted(ecg2, out2)
 
 
 _SHIFT_METHOD = {"Q": "shift_q", "R": "shift_r", "S": "shift_s", "Tend": "shift_tend"}

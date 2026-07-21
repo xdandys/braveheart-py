@@ -137,6 +137,53 @@ def test_run_batch_xlsx_not_implemented(ecg_folder: Path) -> None:
         run_batch(ecg_folder, format="muse_xml", output_ext=".xlsx")
 
 
+# -- H5: Figs / Data / progress / cancel -------------------------------------------
+
+
+def test_run_batch_save_figures(ecg_folder: Path) -> None:
+    """save_figures writes one summary PNG per file into figures_<ts>/."""
+    summary = run_batch(ecg_folder, format="muse_xml", now=_NOW, save_figures=True)
+    assert summary.figures_dir is not None and summary.figures_dir.is_dir()
+    pngs = sorted(p.name for p in summary.figures_dir.glob("*.png"))
+    assert pngs == [f"example{i}.png" for i in range(1, 5)]
+    for p in summary.figures_dir.glob("*.png"):
+        assert p.stat().st_size > 0
+    # The clean corpus is unflagged, so the check-ecg figures dir is removed.
+    assert not list(ecg_folder.glob("figures_*_check_ecg_list"))
+
+
+def test_run_batch_save_data(ecg_folder: Path) -> None:
+    """save_data writes one .mat bundle per file into data_<ts>/."""
+    summary = run_batch(ecg_folder, format="muse_xml", now=_NOW, save_data=True)
+    assert summary.data_dir is not None and summary.data_dir.is_dir()
+    mats = sorted(p.name for p in summary.data_dir.glob("*.mat"))
+    assert mats == [f"example{i}.mat" for i in range(1, 5)]
+
+
+def test_run_batch_progress_and_cancel(ecg_folder: Path) -> None:
+    """progress fires once per processed file; should_cancel stops early."""
+    seen: list[tuple[int, int, str]] = []
+    run_batch(
+        ecg_folder, format="muse_xml", now=_NOW,
+        progress=lambda done, total, name: seen.append((done, total, name)),
+    )  # fmt: skip
+    assert len(seen) == 4
+    assert [s[0] for s in seen] == [1, 2, 3, 4]
+    assert all(s[1] == 4 for s in seen)
+
+    # Cancel is polled at the top of each file: True from the 2nd poll → 1 processed.
+    calls = {"n": 0}
+
+    def cancel() -> bool:
+        calls["n"] += 1
+        return calls["n"] >= 2
+
+    summary = run_batch(
+        ecg_folder, format="muse_xml", now=_NOW, workers=1, should_cancel=cancel
+    )
+    assert summary.num_processed == 1
+
+
 def test_detect_num_cores() -> None:
     assert detect_num_cores() >= 1
 

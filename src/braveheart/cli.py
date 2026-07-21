@@ -73,6 +73,14 @@ def build_parser() -> argparse.ArgumentParser:
     batch_p.add_argument(
         "--save-annotations", action="store_true", help="write .anno sidecars"
     )
+    batch_p.add_argument(
+        "--save-figures", action="store_true",
+        help="write a per-file summary PNG (figures_<ts>/; needs the 'gui' extra)",
+    )  # fmt: skip
+    batch_p.add_argument(
+        "--save-data", action="store_true",
+        help="write a per-file .mat signal bundle (data_<ts>/)",
+    )  # fmt: skip
 
     analyze_p = sub.add_parser("analyze", help="process one ECG -> one metrics row")
     analyze_p.add_argument("file", type=Path, help="ECG file")
@@ -118,6 +126,8 @@ def _run_batch(args: argparse.Namespace) -> int:
             qps=qps,
             flags=_module_flags(args),
             save_annotations=args.save_annotations,
+            save_figures=args.save_figures,
+            save_data=args.save_data,
         )
     except (NotImplementedError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -132,6 +142,10 @@ def _run_batch(args: argparse.Namespace) -> int:
         print(f"  -> {summary.check_ecg_path}")
     if summary.errors_path is not None:
         print(f"  -> {summary.errors_path}")
+    if summary.figures_dir is not None:
+        print(f"  -> {summary.figures_dir}")
+    if summary.data_dir is not None:
+        print(f"  -> {summary.data_dir}")
     return 0
 
 

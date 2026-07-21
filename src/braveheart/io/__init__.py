@@ -19,6 +19,7 @@ from braveheart.io.loaders import (
     load_unformatted,
 )
 from braveheart.io.registry import REGISTRY, FormatSpec, load, load_demographics
+from braveheart.io.writers import write_unformatted
 
 __all__ = [
     "MISSING",
@@ -35,4 +36,5 @@ __all__ = [
     "load_musexml",
     "load_physionet_csv",
     "load_unformatted",
+    "write_unformatted",
 ]

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -35,6 +36,8 @@ from braveheart.pipeline.serialize import (
     write_errors,
     write_processed,
 )
+from braveheart.pipeline.signal_export import export_data_bundle
+from braveheart.pipeline.summary_figure import save_summary_png
 
 _ANNO_EXT = ".anno"
 
@@ -106,6 +109,8 @@ class BatchSummary:
     check_ecg_path: Path | None
     errors_path: Path | None
     annotations_dir: Path | None
+    figures_dir: Path | None = None
+    data_dir: Path | None = None
 
 
 def _process_file(
@@ -116,8 +121,18 @@ def _process_file(
     qps: Qualparams,
     flags: ModuleFlags,
     note: str,
+    fig_dir: Path | None = None,
+    checkfig_dir: Path | None = None,
+    data_dir: Path | None = None,
 ) -> FileResult:
-    """Load, run, and build the row for one ECG (the ``braveheart_batch`` try body)."""
+    """Load, run, and build the row for one ECG (the ``braveheart_batch`` try body).
+
+    When ``fig_dir``/``data_dir`` are set, the per-file summary figure and ``.mat``
+    bundle are written **here**, in-worker — matching MATLAB's per-``parfor``-iteration
+    ``sumfig`` (``braveheart_batch.m:368-385``). A quality-flagged file's figure is
+    additionally copied to ``checkfig_dir``. All rendering is Qt-free (Agg), so it is
+    safe under the ``spawn`` worker processes.
+    """
     name = path.name
     basename = path.stem
     try:
@@ -146,10 +161,23 @@ def _process_file(
         if flags.vcg_morph_flag and isnan(vcg_morph.TCRT):
             error = (name, "VCG Morphology calculation failed")
 
+        flagged = batchout.quality.counter() >= 1
+
+        if fig_dir is not None:
+            save_summary_png(batchout, basename, fig_dir / f"{basename}.png")
+            if flagged and checkfig_dir is not None:
+                save_summary_png(batchout, basename, checkfig_dir / f"{basename}.png")
+        if data_dir is not None:
+            export_data_bundle(
+                batchout, beats=batchout.beats_final, geh=geh,
+                lead_morph=lead_morph, vcg_morph=vcg_morph, aps=aps,
+                filename=name, note=note, source=fmt,
+                path=data_dir / f"{basename}.mat",
+            )  # fmt: skip
+
         return FileResult(
             filename=name, annoresult=ar, quality=batchout.quality, error=error,
-            flagged=batchout.quality.counter() >= 1,
-            beats=batchout.beats_final, aps=aps,
+            flagged=flagged, beats=batchout.beats_final, aps=aps,
         )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - MATLAB try/catch: any error -> errors row
         return FileResult(
@@ -180,6 +208,10 @@ def run_batch(
     qps: Qualparams | None = None,
     flags: ModuleFlags | None = None,
     save_annotations: bool = False,
+    save_figures: bool = False,
+    save_data: bool = False,
+    progress: Callable[[int, int, str], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
     now: datetime | None = None,
 ) -> BatchSummary:
     """Process every ``format`` ECG in ``folder`` and write the batch CSV files.
@@ -187,6 +219,13 @@ def run_batch(
     ``workers > 1`` fans out over a :class:`ProcessPoolExecutor`. Output files are
     timestamped ``_MMDDYYYY_HHMMSS`` (``now`` injectable for tests). Only ``.csv``
     output is implemented; ``.xlsx`` raises :class:`NotImplementedError`.
+
+    ``save_figures`` writes a per-file summary PNG into ``figures_<ts>/`` (and a copy
+    into ``figures_<ts>_check_ecg_list/`` for quality-flagged files); ``save_data``
+    writes a per-file ``.mat`` bundle into ``data_<ts>/``. Both need matplotlib/scipy
+    (the ``gui`` extra). ``progress(done, total, name)`` is called after each file and
+    ``should_cancel()`` is polled between files (a soft, between-files cancel — with
+    ``workers > 1`` in-flight tasks still finish).
     """
     if output_ext != ".csv":
         raise NotImplementedError(
@@ -200,21 +239,46 @@ def run_batch(
     flags = flags if flags is not None else ModuleFlags()
     files = _scan_folder(folder, format)
 
+    # Timestamp + output dirs are computed up front because figures/data are written
+    # in-worker (MATLAB creates them before the parfor, braveheart_batch.m:245-248).
+    stamp = (now if now is not None else datetime.now()).strftime("_%m%d%Y_%H%M%S")
+    fig_dir = checkfig_dir = data_dir = None
+    if save_figures:
+        fig_dir = folder / f"figures{stamp}"
+        checkfig_dir = folder / f"figures{stamp}_check_ecg_list"
+        fig_dir.mkdir(exist_ok=True)
+        checkfig_dir.mkdir(exist_ok=True)
+    if save_data:
+        data_dir = folder / f"data{stamp}"
+        data_dir.mkdir(exist_ok=True)
+
     worker = partial(
         _process_file, fmt=format, default_aps=default_aps, qps=qps,
-        flags=flags, note=note,
+        flags=flags, note=note, fig_dir=fig_dir, checkfig_dir=checkfig_dir,
+        data_dir=data_dir,
     )  # fmt: skip
+    total = len(files)
+    results: list[FileResult] = []
     if workers > 1 and len(files) > 1:
         # 'spawn' (not the Linux default 'fork'): batch_calc holds an ONNX Runtime
         # session + numpy thread pools, and forking a multi-threaded process can
         # deadlock the children. spawn starts clean interpreters.
         ctx = multiprocessing.get_context("spawn")
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
-            results = list(pool.map(worker, files))
+            for i, r in enumerate(pool.map(worker, files)):
+                results.append(r)
+                if progress is not None:
+                    progress(i + 1, total, r.filename)
+                if should_cancel is not None and should_cancel():
+                    break
     else:
-        results = [worker(f) for f in files]
-
-    stamp = (now if now is not None else datetime.now()).strftime("_%m%d%Y_%H%M%S")
+        for i, f in enumerate(files):
+            if should_cancel is not None and should_cancel():
+                break
+            r = worker(f)
+            results.append(r)
+            if progress is not None:
+                progress(i + 1, total, f.name)
 
     annoresults = [r.annoresult for r in results if r.annoresult is not None]
     errors = [r.error for r in results if r.error is not None]
@@ -232,6 +296,10 @@ def run_batch(
     if flagged:
         check_ecg_path = folder / f"check_ecg_list{stamp}{output_ext}"
         write_check_ecg_list(check_ecg_path, flagged)
+    elif checkfig_dir is not None:
+        # No flagged ECGs → drop the empty check-figures dir (braveheart_batch.m:509).
+        checkfig_dir.rmdir()
+        checkfig_dir = None
 
     errors_path: Path | None = None
     if errors:
@@ -257,4 +325,6 @@ def run_batch(
         check_ecg_path=check_ecg_path,
         errors_path=errors_path,
         annotations_dir=annotations_dir,
+        figures_dir=fig_dir,
+        data_dir=data_dir,
     )

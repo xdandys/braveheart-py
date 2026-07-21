@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -35,6 +36,7 @@ from braveheart.core import Annoparams
 from braveheart.gui import params, resources
 from braveheart.gui.controller import Controller
 from braveheart.gui.demographics import apply_demographics, pull_demographics
+from braveheart.gui.dialogs.batch_progress import BatchProgressDialog
 from braveheart.gui.dialogs.demographics_data import DemographicsDataDialog
 from braveheart.gui.panels import (
     AnnotationPanel,
@@ -193,6 +195,16 @@ class MainWindow(QMainWindow):
         self.controller.file_loaded.connect(self._update_export_state)
         self._update_export_state()
 
+        # H5: Batch (folder picker + threaded run), Convert ECG, ECG Splitter — all
+        # cross-panel file tools, wired here like the export handlers.
+        self.load_panel.batch_button.clicked.connect(self._on_batch)
+        util_page = self.info_stack.utilities_page
+        util_page.convert_button.clicked.connect(self._on_convert)
+        util_page.splitter_button.clicked.connect(self._on_split)
+        self.controller.file_loaded.connect(self._update_file_tools_state)
+        self.controller.state_changed.connect(self._update_file_tools_state)
+        self._update_file_tools_state()
+
         # -- three-column assembly ---------------------------------------------
         left = QVBoxLayout()
         left.addLayout(self._build_header())
@@ -251,6 +263,20 @@ class MainWindow(QMainWindow):
         # Lock the window non-resizable at the fixed budget (min == max), matching
         # the MATLAB GUI (see _FIXED_WINDOW_SIZE).
         self.setFixedSize(_FIXED_WINDOW_SIZE)
+
+        # H5: app-wide shortcuts (needs help_button, built above) + screen centering
+        # (= center_gui_figure.m — the §3 one-liner).
+        self._install_shortcuts()
+        self._center_on_screen()
+
+    def _center_on_screen(self) -> None:
+        """Center the fixed-size window on its screen's available geometry."""
+        screen = self.screen()
+        if screen is None:
+            return
+        frame = self.frameGeometry()
+        frame.moveCenter(screen.availableGeometry().center())
+        self.move(frame.topLeft())
 
     # -- C2 parameter-panel interactions ---------------------------------------
 
@@ -484,6 +510,107 @@ class MainWindow(QMainWindow):
         self.annotation_panel.export_button.setEnabled(state.is_calculated)
         self.rhythm_panel.export_button.setEnabled(state.is_loaded)
         calc_page.success_label.setVisible(False)
+
+    # -- batch / convert / split (H5) ------------------------------------------
+
+    def _batch_params(self) -> dict[str, object]:
+        """Assemble the ``run_batch`` keyword args from the live widgets.
+
+        Mirrors ``batch_load_button_Callback``: the ECG format + the four inline
+        load-panel batch checkboxes + the Utilities cores combo + the params/
+        module-flag providers. Output stays ``.csv`` (``run_batch`` rejects ``.xlsx``).
+        """
+        load = self.load_panel
+        util = self.info_stack.utilities_page
+        workers = (
+            int(util.num_cores_combo.currentText())
+            if load.parallel_check.isChecked()
+            else 1
+        )
+        note = self.info_stack.calc_page.note_edit.text().strip() or "batchGUI"
+        return {
+            "format": load._current_fmt_key(),
+            "output_ext": ".csv",
+            "note": note,
+            "workers": workers,
+            "aps": params.to_annoparams(
+                load, self.annotation_panel, self.removal_panel
+            ),
+            "flags": params.pull_module_flags(util),
+            "save_annotations": load.annos_check.isChecked(),
+            "save_figures": load.figs_check.isChecked(),
+            "save_data": load.data_check.isChecked(),
+        }
+
+    def _on_batch(self) -> None:
+        """Pick a folder and run the batch on a worker thread — MATLAB Batch button.
+
+        The options come from the inline load-panel checkboxes + Utilities widgets
+        (no options dialog); the folder picker is raised here (MATLAB raises it inside
+        the runner). A modal :class:`BatchProgressDialog` drives the run.
+        """
+        folder = QFileDialog.getExistingDirectory(self, "Select ECG Folder for Batch")
+        if not folder:
+            return
+        BatchProgressDialog(Path(folder), self._batch_params(), self).exec()
+
+    def _on_convert(self) -> None:
+        """Convert ECG(s) to unformatted .txt — ``convert_format_button_Callback``."""
+        from braveheart.gui.dialogs.convert import run_convert
+
+        run_convert(self)
+
+    def _on_split(self) -> None:
+        """Split the loaded ECG at a sample — ``launch_ecgsplit_button_Callback``."""
+        from braveheart.gui.dialogs.ecg_split import run_split
+
+        run_split(self)
+
+    def _update_file_tools_state(self) -> None:
+        """Enable Convert/Split only once a file is loaded (Batch is always on)."""
+        loaded = self.controller.state.is_loaded
+        util = self.info_stack.utilities_page
+        util.convert_button.setEnabled(loaded)
+        util.splitter_button.setEnabled(loaded)
+
+    # -- keyboard shortcuts (H5) -----------------------------------------------
+
+    def _install_shortcuts(self) -> None:
+        """Bind the MATLAB ``WindowKeyPressFcn`` shortcut map to the existing handlers.
+
+        Each fires the same handler as its button, so behaviour matches exactly; the
+        controller/panel handlers already no-op when not applicable (unloaded, no
+        beats, at a list end), so a shortcut pressed while its action is unavailable is
+        harmless — no per-shortcut enable guard needed (= MATLAB's ``Enable`` checks).
+        """
+        load = self.load_panel
+        editor = self.beat_editor
+        bindings: list[tuple[str, object]] = [
+            ("Ctrl+E", self.controller.calculate),
+            ("Ctrl+S", self._on_export_data),
+            ("Ctrl+L", load._on_load_clicked),
+            ("Ctrl+R", load._on_reload_clicked),
+            ("Ctrl+B", self._on_batch),
+            ("Ctrl+Right", load._on_next_clicked),
+            ("Ctrl+Left", load._on_prev_clicked),
+            ("Ctrl+Down", lambda: editor._step(1)),
+            ("Ctrl+Up", lambda: editor._step(-1)),
+            ("Ctrl+D", self.controller.delete_beat),
+            ("Ctrl+A", self._toggle_all_auto),
+            ("F1", self.help_button.click),
+        ]
+        self._shortcuts: list[QShortcut] = []
+        for keys, handler in bindings:
+            sc = QShortcut(QKeySequence(keys), self)
+            sc.activated.connect(handler)
+            self._shortcuts.append(sc)
+
+    def _toggle_all_auto(self) -> None:
+        """Flip All-Auto + both Section-9 Auto boxes together (``gui.m:5886-5897``)."""
+        new_state = not self.annotation_panel.all_auto_check.isChecked()
+        self.annotation_panel.all_auto_check.setChecked(new_state)
+        self.removal_panel.auto_outliers_check.setChecked(new_state)
+        self.removal_panel.auto_pvc_check.setChecked(new_state)
 
     # -- top-left logo / Help / About / theme cluster --------------------------
 
