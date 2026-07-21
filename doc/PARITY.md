@@ -43,6 +43,12 @@ validated against a golden:
 - **float32 ONNX net:** scores/`sum_se` ~1e-6 (the net emits float32).
 - **Full 3198-file real EDF corpus:** scalar `max|Δ| = 1.6e-8`; loop-normal vectors
   ≤ 1.7e-10; 0 NaN-position and 0 string mismatches ("CLEAN — full parity").
+- **Full 200-record LUDB corpus (WFDB, 500 Hz):** fed byte-identical signals to
+  both engines via the shared `braveheart_mat` format; identical 437-column header,
+  identical processed/flagged/error counts (200 / 44 / 1, same failing record).
+  Of 416 numeric columns: 140 bit-exact, 274 ≤ ~1e-10 (end-to-end fp drift), 2 in
+  the float32-net band (`sum_se` `max|Δ| = 1.8e-5`); **0 large divergences**, worst
+  numeric `max|Δ| = 4.2e-9` (an angle in degrees). Loop-normal vectors ≤ 1e-13.
 - **Lossy by construction:** the EDF loader round-trips through 16-bit digital
   quantization (compared within one quantization step, not `max|Δ| = 0`);
   `physionet_csv` fixtures ≤ 1e-6 (10 significant figures stored).
