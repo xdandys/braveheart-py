@@ -631,6 +631,28 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H6 (gap-fill) — DONE (2026-07-21).** Wired the two Utilities-page buttons that
+  A3b-3 built but H3/H5 left unconnected (clicking did nothing): **Open ECG File**
+  and **Sensitivity**. **Open ECG File** (= `open_ecg_file_button_Callback` /
+  `open_ext_file`) → `QDesktopServices.openUrl(QUrl.fromLocalFile(state.filename))`,
+  gated on `is_loaded` — the same idiom the Utilities info buttons use. **Sensitivity**
+  (= `sensitivity_analysis_button_Callback` / `geh_sensitivity.m`) is a **§3
+  compute-escape, golden-validated:** new Qt-free `pipeline/sensitivity.py`
+  (`build_sensitivity_table` + `write_sensitivity_csv`) sweeps Q/S/Tend over
+  `±step` samples, recomputing the already-golden `VCGCalc.from_beat` at each shift
+  and aggregating mean/std(ddof=1)/median/IQR(Hazen via `math.quantile`)/max-change/
+  %-max-change into MATLAB's `full_data` cell matrix. `Controller.sensitivity_table`
+  is the sole caller; `MainWindow._on_sensitivity` reads the ms step
+  (`round(ms/(1000/hz))`), prompts a Save dialog defaulting to
+  `<stem>_sensitivity_analysis.csv` (user's choice over MATLAB's global save_folder),
+  writes, and shows "Sensitivity Analysis Complete"; the button gates on
+  `is_calculated`. **Golden:** `port_feasibility/matlab/gen_goldens_sensitivity.m`
+  (batch_calc → `medianvcg1`/`medianbeat` → `geh_sensitivity`, step=5) captured
+  `tests/data/goldens/sensitivity_example{1..4}.csv` from R2026a;
+  `tests/pipeline/test_sensitivity.py` reconstructs the median from `pipeline_example*`
+  and diffs all 85 numeric columns (parity ≤1e-7, dominated by CSV %.15g round-trip).
+  +GUI wiring tests in `test_file_tools_gui.py` (open/gating/CSV write). Human
+  eye-test open (both buttons; CSV layout vs MATLAB — capture while the trial lasts).
 - **H5 — DONE (2026-07-21).** File tools + shortcuts + centering — the final GUI stage
   (Stage 9 complete). **Two §3 escapes, both validated:** (1) new IO writer
   `io/writers/unformatted.py` `write_unformatted` (= `ECG12.write(...,'unformatted')`),

@@ -593,6 +593,22 @@ class Controller(QObject):
             blank_t_ms,
         )
 
+    def sensitivity_table(self, step: int) -> list[list[float | str]] | None:
+        """Fiducial sensitivity ``full_data`` matrix (``sensitivity_analysis_button``).
+
+        Returns ``None`` until Calculate has produced a median beat. Sweeps Q/S/Tend
+        over ``±step`` samples through ``build_sensitivity_table`` (= MATLAB
+        ``geh_sensitivity``); the window handler writes the CSV. Uses the live widget
+        ``Annoparams`` (bare, like ``pull_guiparams`` in the MATLAB callback).
+        """
+        from braveheart.pipeline.sensitivity import build_sensitivity_table
+
+        median_vcg = self._state.median_vcg
+        medianbeat = self._state.medianbeat
+        if median_vcg is None or medianbeat is None:
+            return None
+        return build_sensitivity_table(median_vcg, medianbeat, self._widget_aps(), step)
+
     # -- diagnostic popups (H1) ------------------------------------------------
     # Each recomputes on demand from already-loaded data, mirroring the MATLAB
     # diagnostic-figure callbacks (which re-run detection/noise tests each open).

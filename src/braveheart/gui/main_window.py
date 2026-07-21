@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QSize, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -201,6 +201,8 @@ class MainWindow(QMainWindow):
         util_page = self.info_stack.utilities_page
         util_page.convert_button.clicked.connect(self._on_convert)
         util_page.splitter_button.clicked.connect(self._on_split)
+        util_page.open_ecg_button.clicked.connect(self._on_open_ecg)
+        util_page.sensitivity_button.clicked.connect(self._on_sensitivity)
         self.controller.file_loaded.connect(self._update_file_tools_state)
         self.controller.state_changed.connect(self._update_file_tools_state)
         self._update_file_tools_state()
@@ -566,12 +568,68 @@ class MainWindow(QMainWindow):
 
         run_split(self)
 
+    def _on_open_ecg(self) -> None:
+        """Open the loaded ECG file in the OS default viewer (``open_ecg_file_button``).
+
+        MATLAB calls ``open_ext_file(handles.filename)``; the Qt-native equivalent is
+        ``QDesktopServices.openUrl`` — the same idiom the Utilities info buttons use.
+        """
+        path = self.controller.state.filename
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def _on_sensitivity(self) -> None:
+        """Fiducial sensitivity analysis → CSV (``sensitivity_analysis_button``).
+
+        Reads the step (ms) from the Utilities textbox, converts to samples via the
+        median-VCG rate (``round(ms / (1000/hz))`` = MATLAB), sweeps Q/S/Tend through
+        the controller, writes ``<stem>_sensitivity_analysis.csv`` via a Save dialog,
+        then shows the "Complete" message box (= MATLAB ``msgbox``).
+        """
+        from braveheart.pipeline.sensitivity import write_sensitivity_csv
+
+        state = self.controller.state
+        if not state.is_calculated or state.median_vcg is None:
+            return
+        util = self.info_stack.utilities_page
+        try:
+            ms = float(util.inputs["sensitivity_step_txt"].text())
+        except (KeyError, ValueError):
+            return
+        step = int(matlab_round(ms / (1000.0 / state.median_vcg.hz)))
+        if step < 1:
+            QMessageBox.warning(
+                self,
+                "Sensitivity",
+                "Step must be at least one sample; increase the ms value.",
+            )
+            return
+        table = self.controller.sensitivity_table(step)
+        if table is None:
+            return
+        path = self._save_path(
+            "Save Sensitivity Analysis",
+            f"{self._input_stem()}_sensitivity_analysis.csv",
+            "CSV (*.csv)",
+        )
+        if not path:
+            return
+        try:
+            write_sensitivity_csv(path, table)
+        except OSError as exc:
+            QMessageBox.critical(self, "Sensitivity failed", f"Could not write:\n{exc}")
+            return
+        QMessageBox.information(self, "Sensitivity", "Sensitivity Analysis Complete")
+
     def _update_file_tools_state(self) -> None:
-        """Enable Convert/Split only once a file is loaded (Batch is always on)."""
-        loaded = self.controller.state.is_loaded
+        """Enable Convert/Split/Open once loaded; Sensitivity once Calculate has run."""
+        state = self.controller.state
+        loaded = state.is_loaded
         util = self.info_stack.utilities_page
         util.convert_button.setEnabled(loaded)
         util.splitter_button.setEnabled(loaded)
+        util.open_ecg_button.setEnabled(loaded)
+        util.sensitivity_button.setEnabled(state.is_calculated)
 
     # -- keyboard shortcuts (H5) -----------------------------------------------
 

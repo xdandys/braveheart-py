@@ -117,6 +117,85 @@ def test_split_out_of_bounds_warns(qapp: object, tmp_path: Path, monkeypatch) ->
     assert warned and "Out Of Bounds" in warned[0]
 
 
+# -- open ecg file ---------------------------------------------------------------
+
+
+def test_open_ecg_opens_loaded_path(qapp: object, tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
+    import braveheart.gui.main_window as mw
+
+    win = _window_with_file(tmp_path)
+    opened: list[str] = []
+    monkeypatch.setattr(
+        mw.QDesktopServices,
+        "openUrl",
+        staticmethod(lambda url: opened.append(url.toLocalFile())),
+    )
+    win._on_open_ecg()
+    assert opened == [str(tmp_path / "example1.xml")]
+
+
+def test_open_ecg_noop_when_unloaded(qapp: object, monkeypatch) -> None:  # noqa: ANN001
+    import braveheart.gui.main_window as mw
+
+    win = MainWindow(Controller())
+    opened: list[str] = []
+    monkeypatch.setattr(
+        mw.QDesktopServices,
+        "openUrl",
+        staticmethod(lambda url: opened.append(url.toLocalFile())),
+    )
+    win._on_open_ecg()  # no file → no external open
+    assert opened == []
+
+
+def test_file_tools_enable_gating(qapp: object, tmp_path: Path) -> None:
+    """Open/Convert/Split gate on load; Sensitivity gates on Calculate."""
+    util = MainWindow(Controller()).info_stack.utilities_page
+    # Unloaded: everything off.
+    assert not util.open_ecg_button.isEnabled()
+    assert not util.sensitivity_button.isEnabled()
+
+    win = _window_with_file(tmp_path)
+    u = win.info_stack.utilities_page
+    # Loaded but not calculated: Open on, Sensitivity still off.
+    assert u.open_ecg_button.isEnabled()
+    assert not u.sensitivity_button.isEnabled()
+    win.controller.calculate()
+    assert u.sensitivity_button.isEnabled()
+
+
+# -- sensitivity -----------------------------------------------------------------
+
+
+def test_sensitivity_writes_csv(qapp: object, tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
+    import braveheart.gui.main_window as mw
+
+    win = _window_with_file(tmp_path)
+    win.controller.calculate()
+    win.info_stack.utilities_page.inputs["sensitivity_step_txt"].setText("10")  # ms
+    out = tmp_path / "example1_sensitivity_analysis.csv"
+    monkeypatch.setattr(win, "_save_path", lambda *a, **k: str(out))
+    seen: list[str] = []
+    monkeypatch.setattr(
+        mw.QMessageBox, "information", staticmethod(lambda p, t, msg: seen.append(msg))
+    )
+    win._on_sensitivity()
+    assert out.exists()
+    assert "Sensitivity Analysis Complete" in seen[0]
+    # header + 3 blocks (11 shift + blank + 8 stat) + 2*2 spacers = 65 rows.
+    assert len(out.read_text().rstrip("\n").split("\n")) == 65
+
+
+def test_sensitivity_noop_when_uncalculated(
+    qapp: object, tmp_path: Path, monkeypatch
+) -> None:  # noqa: ANN001
+    win = _window_with_file(tmp_path)  # loaded, NOT calculated
+    called: list[int] = []
+    monkeypatch.setattr(win, "_save_path", lambda *a, **k: called.append(1) or "")
+    win._on_sensitivity()
+    assert called == []  # returns before any dialog
+
+
 # -- shortcuts -------------------------------------------------------------------
 
 
