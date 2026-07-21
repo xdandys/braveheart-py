@@ -1,7 +1,7 @@
 """Golden parity: wavelet R-peak detector (bit-exact indices, R to ~1e-8).
 
 This also confirms the single canonical MODWT in :mod:`braveheart.signal.modwt`
-reproduces the ``findpeakswavelet`` golden (see PLAN.md risk #1).
+reproduces the ``findpeakswavelet`` golden.
 """
 
 from __future__ import annotations

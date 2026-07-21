@@ -4,20 +4,21 @@ build-backend = "hatchling.build"
 
 [project]
 name = "braveheart"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Python port of BraveHeart — ECG/VCG analysis (GEH, lead & VCG-loop morphology)"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "GPL-3.0-or-later" }
-authors = [{ name = "BraveHeart Python port" }]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Daniel Strnad", email = "strnadda@gmail.com" }]
 keywords = ["ECG", "VCG", "electrocardiography", "GEH", "vectorcardiography"]
 classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
     "Intended Audience :: Science/Research",
 ]
+
 dependencies = [
     "numpy>=2.0",
     "scipy>=1.13",
@@ -27,13 +28,17 @@ dependencies = [
     "shapely>=2.0",
 ]
 
+[project.urls]
+# The upstream MATLAB project this is a port of. Add Homepage/Repository entries
+# for this port's own hosting once it is published.
+Upstream = "https://github.com/BIVectors/BRAVEHEART"
+
 [project.optional-dependencies]
-# GUI stack (Stage 9 / PORTING-GUI.md). matplotlib+mplcursors are the 2D plot
-# canvas + data cursors; imageio-ffmpeg backs the animated-VCG AVI export. All
-# reserved up front though only later phases use them; the base install and the
+# GUI stack. matplotlib+mplcursors are the 2D plot canvas + data cursors;
+# imageio-ffmpeg backs the animated-VCG AVI export. The base install and the
 # `braveheart` CLI never import any of these.
-# PyOpenGL is what `pyqtgraph.opengl` imports at runtime for the 3D views (Phase E,
-# H4); pyqtgraph does not depend on it itself, so `braveheart[gui]` must ask for it.
+# PyOpenGL is what `pyqtgraph.opengl` imports at runtime for the 3D views;
+# pyqtgraph does not depend on it itself, so `braveheart[gui]` must ask for it.
 gui = [
     "PySide6",
     "pyqtgraph",
@@ -41,7 +46,7 @@ gui = [
     "matplotlib",
     "mplcursors",
     "imageio-ffmpeg",
-    # openpyxl backs the GUI's ".xlsx" results-export option (H2); the library's
+    # openpyxl backs the GUI's ".xlsx" results-export option; the library's
     # CSV export path (and the CLI) never import it, so it stays in the gui extra.
     "openpyxl",
 ]
@@ -53,6 +58,17 @@ braveheart-gui = "braveheart.gui.app:main"
 # Dev tooling as a PEP 735 dependency group — installed by default on `uv sync`.
 [dependency-groups]
 dev = ["pytest>=8.0", "pytest-cov", "ruff", "mypy"]
+
+# Single source of truth for the version: src/braveheart/__init__.py::__version__.
+[tool.hatch.version]
+path = "src/braveheart/__init__.py"
+
+# Keep the source distribution lean: the wheel already ships only src/braveheart,
+# but the sdist otherwise bundles everything under VCS. Drop the local-only upstream
+# reference and the dev test corpus. tests/ (incl. goldens) stay so the suite runs
+# from a source install.
+[tool.hatch.build.targets.sdist]
+exclude = ["/original", "/_temp_test_batch", "**/__pycache__"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/braveheart"]
@@ -70,9 +86,9 @@ artifacts = [
 target-version = "py312"
 line-length = 88
 src = ["src", "tests"]
-# The port itself lives in src/ + tests/. The upstream MATLAB reference and the
-# not-yet-migrated feasibility code are out of scope until their stages land.
-extend-exclude = ["original", "port_feasibility"]
+# The package lives in src/ + tests/. The local-only upstream MATLAB reference
+# under original/ is not ours to lint.
+extend-exclude = ["original"]
 
 [tool.ruff.lint]
 # Sensible default set: pyflakes, pycodestyle, isort, pyupgrade, bugbear.
@@ -81,7 +97,7 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-# scientific deps ship without type stubs (used once src imports them, from Stage 2)
+# scientific deps ship without type stubs
 [[tool.mypy.overrides]]
 module = [
     "scipy.*", "onnxruntime.*", "pyedflib.*", "shapely.*", "pywt.*",

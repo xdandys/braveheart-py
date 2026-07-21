@@ -4,7 +4,7 @@ Pure view canvas over already-golden ``AppState`` data, so the numeric checks ar
 (1) structure — trace/marker/label counts on the median panel and the four strips;
 (2) **auto parity** — the text-block numbers (X/Y/Z correlation, good-quality
 probability, QRS, QT) equal what the library stored in ``state``, which is the
-"GUI number == library number" lever ``PORTING-GUI.md`` calls the highest parity risk
+"GUI number == library number" lever — the highest parity risk
 of the figures. The visual match is the human eye-test.
 """
 

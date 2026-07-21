@@ -6,7 +6,7 @@ set, and only then removes them if the Section-9 "Auto" boxes are checked. Two c
 therefore need proving, and they are the backbone of this module:
 
 1. With Auto **on** (the default) the flag-then-remove path converges *exactly* on
-   ``batch_calc``'s own internal removal — so the numeric oracle (PORTING-GUI.md §6)
+   ``batch_calc``'s own internal removal — so the numeric oracle
    still holds and the GUI shows what ``braveheart analyze`` prints.
 2. With Auto **off** the flagged beats survive, carry their ``**``/``#`` marks, and the
    Remove buttons walk them down to that same beat set.

@@ -4,7 +4,7 @@ Oracle: MATLAB R2026a evaluating ``xyz_stats.m:52-76`` (per-beat SAI via ``saiqr
 + per-beat SVG via ``sample_time*trapz``) over each ``example{1..4}`` default
 ``batch_calc`` result — the same ``filtered_vcg`` + ``beats_final`` the GUI Controller
 feeds :func:`xyz_beat_stats`. Captured into ``goldens/xyz_stats.mat`` (1×4 struct
-``data``) by ``port_feasibility/matlab/gen_xyz_stats_golden.m``.
+``data``) by ``tests/data/goldens/matlab/gen_xyz_stats_golden.m``.
 
 The golden stores the exact inputs (VCG leads + 1-based fiducials + sample_time +
 baseline_flag) so this pins the per-beat transform itself, independent of the

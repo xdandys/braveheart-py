@@ -34,8 +34,8 @@ from braveheart.gui.theme import Theme, palette_for
 from braveheart.math import shift_xyz
 from tests.golden import MUSE_DIR
 
-# The GUI reference screenshots were captured on example2.xml (see
-# port_feasibility/gui_reference/PROVENANCE.md), so the eye-test and these tests agree.
+# The MATLAB reference screenshots were captured on example2.xml (see git history),
+# so the eye-test and these tests agree.
 _ECG = "example2.xml"
 
 

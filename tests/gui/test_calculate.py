@@ -1,6 +1,6 @@
 """D1: the Calculate driver and Section-4 median panel.
 
-The numeric oracle (PORTING-GUI.md §6): every value the GUI shows after Calculate must
+The numeric oracle: every value the GUI shows after Calculate must
 equal the headless library run for the same file + params — because Calculate goes
 through the very same ``batch_calc`` + ``module_output`` the CLI does. These tests drive
 the Controller headlessly and assert ``AppState`` equals an independent library run.

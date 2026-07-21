@@ -8,8 +8,7 @@ reproduced on purpose.
 The source of truth is the golden regression suite (`tests/`, oracle vectors under
 `tests/data/goldens/`, regenerable from MATLAB only). Every ported unit carries a
 test comparing it to its MATLAB golden at a documented `max|Δ|`. For the *behavioral*
-differences (features, design, dropped support), see [`DIFFERENCES.md`](DIFFERENCES.md);
-for full per-stage detail, see `PLAN.md`.
+differences (features, design, dropped support), see [`DIFFERENCES.md`](DIFFERENCES.md).
 
 ---
 
@@ -73,5 +72,5 @@ Reproduced deliberately so the numbers match; all flagged in-code with
   0, empty-slice `max([])` → NaN, flat-QRS `0/0` → NaN via numpy, HRV on ≤1 RR →
   empty cell (`''`) kept distinct from a real NaN.
 
-See `PLAN.md` (each stage's "Deviations from the stage text" block) and the in-code
-`# MATLAB-parity` markers for the exhaustive, file-and-line-referenced list.
+See the in-code `# MATLAB-parity` markers for the exhaustive, file-and-line-referenced
+list.

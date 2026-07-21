@@ -1,6 +1,6 @@
 """E3: the VCG-Speed page + graph (``SpeedGraph`` / ``Controller.speed_trace``).
 
-The numeric oracle (``PORTING-GUI.md`` §6): the speed curve the graph draws must agree
+The numeric oracle: the speed curve the graph draws must agree
 with the already-golden ``VCGCalc`` scalars the D3 readouts show, so the GUI can never
 drift from the CLI. Rendering is a headless no-crash check; the visual match is the
 human eye-test.

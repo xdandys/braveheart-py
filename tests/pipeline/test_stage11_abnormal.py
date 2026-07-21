@@ -13,7 +13,7 @@ abnormal.m``):
 The corpus contains NO ``missing_lead = 1`` or genuine non-early-out
 ``nnet_nan = 1`` file, so those two sub-branches have no real trigger and are left
 uncovered by golden (``missing_leads`` itself is Stage-3 golden-tested). See
-``tests/data/PROVENANCE.md`` and PLAN.md Stage 11.
+``tests/data/PROVENANCE.md``.
 """
 
 from __future__ import annotations

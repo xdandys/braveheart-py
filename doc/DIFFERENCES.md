@@ -4,9 +4,8 @@ User-visible differences between upstream MATLAB
 [BraveHeart](https://github.com/BIVectors/BRAVEHEART) and this Python port — things
 you would actually notice while using it.
 
-This is **not** a list of functionality still on the porting roadmap (the GUI,
-additional input formats, XLSX output); see `PLAN.md` for that. For the numeric side
-— why the outputs still match to machine precision — see [`PARITY.md`](PARITY.md).
+For the numeric side — why the outputs still match to machine precision — see
+[`PARITY.md`](PARITY.md).
 
 ---
 

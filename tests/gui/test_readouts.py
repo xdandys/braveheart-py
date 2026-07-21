@@ -1,6 +1,6 @@
 """D3: the Section-6 measurement readouts (= ``update_gui_values.m``).
 
-The numeric oracle (PORTING-GUI.md §6) is the CLI: every metric column the CSV carries
+The numeric oracle is the CLI: every metric column the CSV carries
 is named for its dataclass field, and every GUI readout is tagged ``<field>_txt``, so
 all 76 readouts can be checked mechanically against ``braveheart analyze`` for the same
 file and params. No number is ever eyeballed.

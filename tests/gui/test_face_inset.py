@@ -1,6 +1,6 @@
 """H4b: the Show-body orientation-avatar inset (``face_figure.m``).
 
-The inset is pure decorative chrome (``PORTING-GUI.md`` §3 view-layer), GL-only, and it
+The inset is pure decorative chrome (a view-layer element), GL-only, and it
 degrades to nothing under the ``offscreen`` platform the suite runs on — so these tests
 assert on toggle **state** and page wiring, not on rendered pixels (the 3D avatar is the
 human eye-test). The mesh *geometry* is checked for existence only (item count), and the

@@ -5,16 +5,20 @@ GPL-3), a tool for electrocardiographic (ECG) and vectorcardiographic (VCG)
 analysis — Global Electrical Heterogeneity (GEH), lead morphology, and VCG-loop
 morphology from 12-lead ECGs.
 
-The goal is a pip-installable `braveheart` package = headless analysis library +
-CLI/batch runner + PySide6 GUI, with numerical parity to the MATLAB original
-proven by golden regression tests.
-
-> **Status:** early port. See [`PLAN.md`](PLAN.md) for the staged roadmap and
-> current status of each stage, and [`CLAUDE.md`](CLAUDE.md) for orientation.
+A pip-installable `braveheart` package = headless analysis library + CLI/batch
+runner + PySide6 GUI, with numerical parity to the MATLAB original proven by
+golden regression tests.
 
 ## Install
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.12+.
+
+```bash
+pip install braveheart            # runtime library + CLI
+pip install "braveheart[gui]"     # also install the PySide6 GUI
+```
+
+For development, [uv](https://docs.astral.sh/uv/) is used for the venv and deps:
 
 ```bash
 uv sync                 # create the venv and install runtime + dev deps

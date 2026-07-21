@@ -3,7 +3,7 @@
 Reconstructs the median VCG + median beat from ``pipeline_example{1..4}.mat`` (the
 exact arrays ``tests/metrics/test_geh.py`` validates to 1e-11), runs
 :func:`build_sensitivity_table` at the same fixed ``step=5`` used by the MATLAB
-capture (``port_feasibility/matlab/gen_goldens_sensitivity.m``), and diffs every
+capture (``tests/data/goldens/matlab/gen_goldens_sensitivity.m``), and diffs every
 numeric cell of the ``full_data`` matrix against the golden CSVs. Blank cells
 (MATLAB ``'.'`` spacer / NaN stat cells) are asserted to line up as blanks; the
 label/note column (col 0) is cosmetic and not compared.

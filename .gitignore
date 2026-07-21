@@ -30,4 +30,8 @@ coverage.xml
 # Project-local test corpus (3198 real 200 Hz EDFs; regenerable, never committed)
 _temp_test_batch/
 
+# Upstream MATLAB BraveHeart, kept locally as a read-only parity reference.
+# Not shipped and not tracked; clone from github.com/BIVectors/BRAVEHEART if absent.
+original/
+
 # uv keeps uv.lock tracked for reproducible installs (not ignored)

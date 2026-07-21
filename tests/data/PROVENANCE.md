@@ -7,6 +7,7 @@ so the suite is self-contained and cwd-independent.
 ```
 tests/data/
 ├── goldens/        # MATLAB golden .mat vectors — the regression oracle
+│   └── matlab/         # the MATLAB scripts that generate those vectors
 └── ecg/
     ├── muse/           # GE MUSE example{1..4}.xml inputs
     ├── edf/            # 6 pathological 200 Hz EDF resilience fixtures
@@ -23,9 +24,9 @@ tests/data/
   is the VCG-Speed compute block (`speed_graph_gui.m:59-81`: `speed_3d`/`accel_3d`
   + the four `min_max_locs` feature segments) at default blanking, captured on the
   `pipeline_example{1..4}` median beats for the E3 `metrics/speed.py` escape.
-- **History:** relocated here from `port_feasibility/reference/` (see PLAN.md change
-  log). Loaded via `tests/golden.py::load_golden` → `tests/conftest.py` fixtures.
-- **Regenerable** from MATLAB only, never from the Python port; treat as truth.
+- **Regenerable** from MATLAB only, never from the Python port; treat as truth. The
+  generator scripts live in `goldens/matlab/` (run in MATLAB against the upstream
+  BraveHeart sources). Loaded via `tests/golden.py::load_golden` → `tests/conftest.py`.
 
 ## `ecg/muse/` — GE MUSE XML inputs
 
@@ -65,7 +66,7 @@ tests/data/
     **134140** has a valid median beat but `nnet_flag = 1` (the non-early-out NNet-flag
     Quality path) plus a broad spread of range flags; **140700** trips the Quality
     **NaN-fiducial early-out** end-to-end (`mb_isnan = 1`, `sum_se` present). Selected
-    by a full-corpus scan (see PLAN.md Stage 11).
+    by a full-corpus scan for the resilience branches the clean examples never hit.
 - **Usage:** `test_stage11.py` (first 4) and `test_stage11_abnormal.py` (last 2) run
   the full port pipeline on each (`EDF_DIR`, `wavelet_level_highpass = 9`) and diff the
   `AnnoResult` row + Quality vector against `func_goldens_stage11{,_abnormal}.mat`.

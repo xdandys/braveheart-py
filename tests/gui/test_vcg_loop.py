@@ -3,8 +3,7 @@
 Runs under the ``offscreen`` platform, where OpenGL cannot initialize — so the view
 takes its no-GL fallback and these tests assert on the widget's state and on the
 :class:`LoopScene` it still builds, never on rendered 3D pixels. The loop's *geometry*
-is pinned separately in ``test_vcg_scene.py``; the human eye-test covers the rendering
-(see ``PORTING-GUI.md`` §6).
+is pinned separately in ``test_vcg_scene.py``; the human eye-test covers the rendering.
 """
 
 from __future__ import annotations
@@ -369,8 +368,8 @@ def _axis_directions(view: LoopView) -> dict[str, tuple[str, str]]:
 @pytest.mark.parametrize(
     ("view", "expected"),
     [
-        # Read off port_feasibility/gui_reference/: screen-mainwindow-after-calc.png
-        # and the three mainwindow-vectorcardiogram-tab-*.png.
+        # Read off the MATLAB v1.8.1 reference screenshots (see git history):
+        # mainwindow-after-calc + the three vectorcardiogram-tab views.
         (
             DEFAULT_VIEW,
             {"X": ("right", "up"), "Y": ("right", "down"), "Z": ("-", "up")},
