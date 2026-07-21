@@ -5,9 +5,9 @@ GPL-3), a tool for electrocardiographic (ECG) and vectorcardiographic (VCG)
 analysis — Global Electrical Heterogeneity (GEH), lead morphology, and VCG-loop
 morphology from 12-lead ECGs.
 
-A pip-installable `braveheart` package = headless analysis library + CLI/batch
-runner + PySide6 GUI, with numerical parity to the MATLAB original proven by
-golden regression tests.
+A single `braveheart` package = headless analysis library + CLI/batch runner +
+PySide6 GUI, with numerical parity to the MATLAB original proven by golden
+regression tests.
 
 > **Unofficial community port.** Not affiliated with, endorsed by, or maintained
 > by the BraveHeart authors (Hans F. Stabenau & Jonathan W. Waks). The algorithms
@@ -17,18 +17,14 @@ golden regression tests.
 
 ## Install
 
-Requires Python 3.12+.
+Requires Python 3.12+. The project is installed from source with
+[uv](https://docs.astral.sh/uv/), which manages the venv and dependencies:
 
 ```bash
-pip install braveheart            # runtime library + CLI
-pip install "braveheart[gui]"     # also install the PySide6 GUI
-```
-
-For development, [uv](https://docs.astral.sh/uv/) is used for the venv and deps:
-
-```bash
+git clone <this-repo-url>
+cd braveheart_python
 uv sync                 # create the venv and install runtime + dev deps
-uv sync --extra gui     # also install the (optional) GUI dependencies
+uv sync --extra gui     # also install the (optional) PySide6 GUI dependencies
 ```
 
 ## Usage
@@ -58,8 +54,8 @@ This port tracks two **independent** version axes, so upstream's numbering and t
 project's own changes never collide:
 
 - **Port version** — `braveheart.__version__` (currently **0.1.0**), plain
-  [SemVer](https://semver.org). This is what pip/PyPI resolve and sort on, and it
-  bumps on *this project's* schedule: patch/minor/major for fork fixes and features,
+  [SemVer](https://semver.org). This is the package's own version, and it bumps on
+  *this project's* schedule: patch/minor/major for fork fixes and features,
   independently of upstream.
 - **Upstream parity** — `braveheart.__upstream_version__` (currently **MATLAB
   BraveHeart v1.8.1**). Metadata, *not* part of the port version. It moves only when
