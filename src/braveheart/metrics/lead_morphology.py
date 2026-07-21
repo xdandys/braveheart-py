@@ -478,9 +478,13 @@ class LeadMorphology:
 
         ``ecg``/``vcg`` are the median 12-lead ECG and median VCG; ``beats`` a
         single-beat :class:`Beats` (0-based fiducials); ``aps`` supplies
-        ``baseline_flag``. If any fiducial is NaN, returns :meth:`allnan`.
+        ``baseline_flag``. If a QRS fiducial (Q/QRS/S) is NaN, returns
+        :meth:`allnan`; a NaN ``Tend`` alone does **not** (see below).
         """
-        if np.isnan(beats.beatmatrix()).any():
+        # MATLAB-parity: bail only on a missing QRS fiducial (Q/QRS/S), not a NaN
+        # Tend -- a beat with a QRS but no T wave still yields the QRS-based metrics,
+        # T-dependent fields staying NaN, per Lead_Morphology.m. See LUDB rec 57.
+        if np.isnan(beats.beatmatrix()[0][:3]).any():
             return cls.allnan()
 
         # MATLAB-parity: lift 0-based beatmatrix() [Q QRS S Tend] to 1-based;
