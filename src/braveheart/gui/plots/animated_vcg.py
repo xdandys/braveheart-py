@@ -16,8 +16,9 @@ All geometry lives in the Qt-free ``vcg_scene`` (``build_animation_scene`` /
 playable) rather than MATLAB's Motion-JPEG AVI (``.avi`` is still accepted); the drop-
 lines are solid, not dashed (GL has no native dash, and per-frame re-dashing is not
 worth it); the 3D loop keeps the E1/E2 loop's orientation (no ``YDir``/``ZDir`` reverse)
-so it matches the main VCG page the user already knows. The face/body orientation inset
-is deferred to stage H4b. Displayed data still matches the library exactly.
+so it matches the main VCG page the user already knows. The window carries the H4b
+orientation inset (the little face avatar), always on. Displayed data still matches the
+library exactly.
 """
 
 from __future__ import annotations
@@ -488,6 +489,9 @@ class AnimatedVcgWindow(QWidget):
         self.resize(_WINDOW_W, _WINDOW_H)
 
         self.gl_view = AnimatedVcgView(controller, square_axes=square_axes)
+        # The orientation avatar (H4b) is always on here — MATLAB draws it inline in the
+        # animation figure (a no-op on the GL-fallback path).
+        self.gl_view.set_show_body(True)
         self.projections = AnimatedProjections(controller, square_axes=square_axes)
 
         plots = QHBoxLayout()

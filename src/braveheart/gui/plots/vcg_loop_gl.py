@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from PySide6.QtGui import QImage
 
     from braveheart.gui.controller import Controller
+    from braveheart.gui.plots.face_inset import FaceInset
     from braveheart.gui.theme import Palette
 
 #: Shown in place of the 3D canvas when OpenGL is unavailable.
@@ -109,6 +110,10 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._axes_at_origin = True
         self._view: LoopView = DEFAULT_VIEW
         self._had_data = False
+        # Show-body orientation inset (H4b) — the little face avatar, off by default
+        # (MATLAB `face_flag = 0`). Built only on the GL path; None on the fallback.
+        self._show_body = False
+        self._face: FaceInset | None = None
         self._gl: Any | None = None
         self._axes: Any | None = None
         self._legend_overlay: Any | None = None
@@ -138,7 +143,8 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         return GLPlaceholder(self.controller, _NO_GL_MESSAGE)
 
     def _build_gl(self) -> QWidget:
-        from braveheart.gui.plots.gl_axes import GLAxesBox  # lazy: needs OpenGL
+        from braveheart.gui.plots.face_inset import FaceInset  # lazy: needs OpenGL
+        from braveheart.gui.plots.gl_axes import GLAxesBox
         from braveheart.gui.plots.gl_view import CameraGLView
         from braveheart.gui.plots.vcg_overlays import ColorbarOverlay, LegendOverlay
 
@@ -151,6 +157,10 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._colorbar_overlay = ColorbarOverlay(self._gl)
         self._legend_overlay.hide()
         self._colorbar_overlay.hide()
+        # The Show-body orientation inset (H4b) — another corner child, camera-slaved.
+        self._face = FaceInset(self._gl)
+        self._face.set_background(self.plot_palette.fig_bg)
+        self._face.set_visible(self._show_body)
         self._gl.installEventFilter(self)
         return self._gl
 
@@ -224,11 +234,15 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         scene = self._scene
         if scene is None:
             self._gl.setBackgroundColor(QColor.fromRgbF(*self.plot_palette.fig_bg))
+            if self._face is not None:
+                self._face.set_background(self.plot_palette.fig_bg)
             self._axes.clear()
             self._update_overlays(None)
             return
 
         self._gl.setBackgroundColor(QColor.fromRgbF(*scene.bg))
+        if self._face is not None:
+            self._face.set_background(scene.bg)
         # Surfaces first so the translucent plane sits behind the loops that pierce it.
         for surface in scene.surfaces:
             self._add_surface(surface)
@@ -420,6 +434,16 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._legend = enabled
         self._update_overlays(self._scene)
 
+    def set_show_body(self, enabled: bool) -> None:
+        """The Show-body toggle (H4b) — the orientation-avatar inset.
+
+        Pure chrome: no scene rebuild, and a no-op on the GL-fallback path (``_face`` is
+        None offscreen), mirroring MATLAB ``toggle_face_figure``.
+        """
+        self._show_body = enabled
+        if self._face is not None:
+            self._face.set_visible(enabled)
+
     # -- the legend + colorbar overlays -----------------------------------------------
 
     def _update_overlays(self, scene: LoopScene | None) -> None:
@@ -462,6 +486,11 @@ class VcgLoopView(ChartMenuMixin, QWidget):
                 max(right - legend_w, _OVERLAY_MARGIN), _OVERLAY_MARGIN
             )
             self._legend_overlay.raise_()
+        # The Show-body inset rides the opposite (top-left) corner; keep it pinned + on
+        # top as the view resizes, like the legend/colorbar overlays beside it.
+        if self._face is not None:
+            self._face.reposition()
+            self._face.raise_()
 
     # -- camera -----------------------------------------------------------------------
 
@@ -613,6 +642,7 @@ class VcgLoopView(ChartMenuMixin, QWidget):
         self._axes_at_origin = source._axes_at_origin
         self._square_axes = source._square_axes
         self._view = source._view
+        self.set_show_body(source._show_body)
         self.refresh()
         if self._gl is not None and source._gl is not None:
             self._gl.setCameraParams(

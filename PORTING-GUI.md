@@ -17,15 +17,15 @@ file updated as you work (stage status + change log at the bottom), exactly like
 > §5 (the 10-section map) and each stage's scope list capture it.
 >
 > **Phases A, B, C, D, all of Phase E (E1–E4), all of Phase F (F1–F5), all of Phase G
-> (G1–G5), H1, H2, H3, and H4 are complete** — H1's seven diagnostic popups all ship, H2
-> wires all five export controls (results CSV/XLSX, `.mat` bundle, XYZ/median
+> (G1–G5), H1, H2, H3, H4, and H4b are complete** — H1's seven diagnostic popups all ship,
+> H2 wires all five export controls (results CSV/XLSX, `.mat` bundle, XYZ/median
 > waveforms, `.anno`), H3 makes the Utilities panel functional (angle converter,
-> module flags, cores, View-Data, info links, error logging), and H4 ships the Animated
-> VCG window (3D loop + walls/shadows/drop-lines + 6 side panels + Play + Save video).
+> module flags, cores, View-Data, info links, error logging), H4 ships the Animated
+> VCG window (3D loop + walls/shadows/drop-lines + 6 side panels + Play + Save video), and
+> H4b adds the show-body orientation inset (the face avatar, on the loop + animation window).
 > Completed stages are collapsed to one-line pointers in §7 (+ a terse §9 ledger); the
 > *how-it-was-built* detail lives in the code, its comments, and git — intentionally not
-> repeated here. **Open stages: H4b (show-body orientation inset — H4's deferred face
-> avatar, on the loop + animation window) and H5 (batch/convert/split + shortcuts + polish).**
+> repeated here. **Open stage: H5 (batch/convert/split + shortcuts + polish).**
 
 ---
 
@@ -549,26 +549,14 @@ open (capture R2026a references while the trial lasts).
   `shift_xyz`). Face inset **deferred to H4b**. **Builds on:** E1. Detail in §9. Human
   eye-test open.
 
-- **H4b — Show-body orientation inset (`face_figure`).** The H4 leftover, split out as its
-  own stage (user request).
-  **Scope:** port `face_figure.m` + `toggle_face_figure.m` as a reusable **orientation
-  inset** — the little 3D avatar (blue sphere head, two black-sphere eyes, a blue-sphere
-  nose, a filled-semicircle mouth, a red cone; `axis off`, `[-1,1]³`) — rendered as a small
-  GL view pinned to a corner of the 3D loop and **slaved to the main camera pose** so it
-  shows which way the loop is being viewed. Wire the (currently inert) `show_body_button` on
-  the VCG page to toggle it on the main `VcgLoopView` (= `toggle_face_figure`, MATLAB
-  `face_flag`, default off), **and** add the same inset to the H4 `AnimatedVcgWindow` (MATLAB
-  draws it inline in `plot_animated_VCG.m`, upper-left, Z/Y-reversed to match the loop).
-  Optionally re-point the Move-Camera pad to drive both (E1's §4.1 note foresaw this: "if H4
-  ships the inset, they can drive both").
-  **Notes:** pure decorative chrome (§3 view-layer — no signal transform), so the geometry
-  (sphere/cylinder meshes) is built with pyqtgraph mesh primitives and tested lightly
-  (existence + toggle state, not pixels); GL-only, so it degrades to nothing on the
-  offscreen/`gl_available()`-false path. A shared `plots/face_inset.py` serves both the loop
-  and the animation window.
-  **Builds on:** E1, H4.
-  **Eye-test:** toggling **Show body** shows/hides the avatar; rotating the loop rotates the
-  avatar in sync; the animation window carries the same inset with matching orientation.
+- **H4b ✅ DONE** — Show-body orientation inset (= `face_figure.m` / `toggle_face_figure.m`
+  + the inline inset in `plot_animated_VCG.m`). New `plots/face_inset.py` (`build_face_items`
+  + `FaceInset`): a small child `CameraGLView` pinned to the loop's top-left corner, its
+  rotation slaved to the host camera on `camera_changed`. The `show_body_button` toggles it
+  on `VcgLoopView` (default off); the `AnimatedVcgWindow` carries it always-on. Pure §3
+  view-chrome (no compute-escape, no golden), GL-only (degrades to nothing offscreen). The
+  Move-Camera pad now drives the inset for free (E1's foreseen outcome). **Builds on:** E1,
+  H4. Detail in §9. Human eye-test open.
 
 - **H5 — Batch/convert/split dialogs, shortcuts, final polish.**
   **Scope:** Section-1 Batch → folder picker + output checkboxes → `run_batch`;
@@ -618,7 +606,7 @@ open (capture R2026a references while the trial lasts).
 | H2 | export (CSV/XLSX/MAT/anno) ✅ | D3 | **auto** |
 | H3 | utilities panel (angle converter, module flags, cores, View-Data, info links, error log) ✅ | A3b-3,D3 | eye + auto |
 | H4 | animated VCG (window: GL loop + walls/shadows + 6 side panels + Play + Save video) ✅ | E1 | eye |
-| H4b | show-body orientation inset (`face_figure`) on the loop + animation window | E1,H4 | eye |
+| H4b | show-body orientation inset (`face_figure`) on the loop + animation window ✅ | E1,H4 | eye |
 | H5 | batch/convert/split + shortcuts + polish | H2 | eye + auto |
 
 **Critical path to a usable app:** A1→A2→A3a→A3b-1→A3b-2→A3b-3→B1→C1→D1→D2→D3 gives *open → set
@@ -632,6 +620,30 @@ visualization, editing, figures, and utilities and can be reordered by priority.
 Terse ledger — one entry per stage. Load-bearing decisions live in the plan body
 (§3/§5/§7); completed-stage detail lives in the code, its comments, and git.
 
+- **H4b — DONE (2026-07-21).** Show-body orientation inset (= `face_figure.m` +
+  `toggle_face_figure.m` + the inline inset in `plot_animated_VCG.m`). **Pure §3 view-chrome
+  — no compute-escape, no golden.** New `plots/face_inset.py`: `build_face_items()` builds
+  the seven-mesh avatar (translucent-blue head + two black eyes + blue nose from
+  `MeshData.sphere`; white triangle-fan semicircle mouth; a red `MeshData.cylinder` mapped
+  `+Z→+Y` to `y∈[0.9,1.2]` + a fan cap) placed exactly per MATLAB; `FaceInset` owns a small
+  child `CameraGLView` pinned to the loop's top-left corner (`WA_TransparentForMouseEvents`
+  so drags fall through to the loop), framing `[-1.2,1.2]³` in the E1 orthographic
+  projection, slaving **only the rotation** quaternion to the host on `camera_changed`
+  (`sync_pose`). `VcgLoopView` gains `_show_body`/`_face` + `set_show_body`, builds the inset
+  in `_build_gl`, repositions it in `_position_overlays`, tracks the loop background in
+  `_draw`, and carries it through `adopt_state` (Pop Out keeps the avatar); `vcg_page.py`
+  wires `show_body_button.toggled → set_show_body` (default off = MATLAB `face_flag = 0`);
+  `AnimatedVcgWindow` turns it always-on (MATLAB draws it inline). **§4 deviations:** slaves
+  the *same* rotation to both loop and animation-window insets (no `YDir`/`ZDir` reverse),
+  keeping them consistent with each other and the VCG page (matches H4's orientation choice)
+  — where MATLAB's animation inset is Z/Y-reversed; opaque inset background (tracks the
+  loop's) instead of MATLAB's transparent axes, avoiding translucent-GL compositing. The
+  Move-Camera pad now drives the inset for free (E1 §4.1's foreseen "drive both"). GL-only:
+  degrades to nothing offscreen (`_face is None`), so `set_show_body` is a safe no-op there.
+  +7 tests (`tests/gui/test_face_inset.py`: offscreen toggle state, page/window wiring,
+  Pop-Out inheritance, a geometry-count check, and a `gl_available`-guarded real-GL
+  camera-slaving smoke test). Human eye-test open (avatar appears/hides on Show body, rotates
+  in sync with the loop, animation window matches; capture the R2026a reference, §6 P0).
 - **H4 — DONE (2026-07-20).** Animated VCG window (= `plot_animated_VCG.m` +
   `animate_vcg_button_Callback`). **No §3 compute-escape** — the only transform is the
   already-golden `shift_xyz`, so the whole feature is view geometry. New Qt-free geometry in

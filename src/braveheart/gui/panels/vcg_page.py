@@ -4,8 +4,8 @@ The 3D VCG loop (:class:`~braveheart.gui.plots.vcg_loop_gl.VcgLoopView`, E1) wit
 surrounding option boxes — Visualization Options (overlay checkboxes + Full VCG), the
 Move-Camera rotate pad, Animation, Views — plus a ``Display`` box (Show-body toggle over
 a bold Refresh). The overlay checkboxes other than Square Axes land in E2; the Animate
-button opens the H4 Animated-VCG window. The Show-body toggle (the face/body orientation
-inset) stays inert — deferred to stage H4b.
+button opens the H4 Animated-VCG window. The Show-body toggle drives the loop's
+orientation-avatar inset (H4b).
 
 Dropped because native mouse / right-click replaces them (``PORTING-GUI.md`` §3): the
 ``Orbit Camera`` toolbar toggle and the per-canvas ``Save``/``Pop Out`` buttons.
@@ -71,9 +71,8 @@ _ROTATE_PAD = (
 #: How each pad button moves the camera: (Δazimuth, Δelevation, Δroll), in degrees.
 #: **Deviation (PORTING-GUI.md §4.1).** In MATLAB these six call `camorbit`/`camroll`
 #: on `handles.face_axis` — the body-orientation *inset*, not the VCG loop
-#: (braveheart_gui.m:4801-4840). That inset is deferred to stage H4b, which would
-#: leave a box labelled "Move Camera", sitting beside a 3D view, dead for the whole
-#: port. So they orbit the loop instead; if H4b ships the inset, they can drive both.
+#: (braveheart_gui.m:4801-4840). Here they orbit the loop instead; the H4b inset is
+#: camera-slaved to the loop, so the pad drives *both* for free (E1's foreseen outcome).
 _ROTATE_ACTIONS = {
     "←": (-ORBIT_STEP, 0.0, 0.0),
     "→": (+ORBIT_STEP, 0.0, 0.0),
@@ -154,6 +153,8 @@ class VectorcardiogramPage(QWidget):
 
         self.full_vcg_button.clicked.connect(self._open_full_vcg)
         self.animate_button.clicked.connect(self._open_animation)
+        # Show body (H4b) toggles the loop's orientation avatar (MATLAB face_flag).
+        self.show_body_button.toggled.connect(self.loop_view.set_show_body)
         self.controller.state_changed.connect(self._sync_enabled)
         self._sync_enabled()
 
@@ -274,11 +275,10 @@ class VectorcardiogramPage(QWidget):
     def _build_actions(self) -> QGroupBox:
         """The Show-body toggle stacked above a bold Refresh, in a ``Display`` box.
 
-        Show body would toggle the 3D body-orientation inset (the ``face_axis``) — a
-        checkable button, off by default to match the original's ``face_flag = 0``. That
-        inset is **deferred to stage H4b**, so the button stays inert for now. Refresh
-        redraws the loop (E1). The box is bottom-aligned in the row (see ``__init__``)
-        so it sits flush with the taller boxes.
+        Show body toggles the 3D body-orientation inset (the ``face_axis``, H4b) — a
+        checkable button, off by default to match the original's ``face_flag = 0``.
+        Refresh redraws the loop (E1). The box is bottom-aligned in the row (see
+        ``__init__``) so it sits flush with the taller boxes.
         """
         box = QGroupBox("Display")
         col = QVBoxLayout(box)
