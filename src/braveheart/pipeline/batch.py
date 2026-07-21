@@ -217,8 +217,9 @@ def run_batch(
     """Process every ``format`` ECG in ``folder`` and write the batch CSV files.
 
     ``workers > 1`` fans out over a :class:`ProcessPoolExecutor`. Output files are
-    timestamped ``_MMDDYYYY_HHMMSS`` (``now`` injectable for tests). Only ``.csv``
-    output is implemented; ``.xlsx`` raises :class:`NotImplementedError`.
+    timestamped ``_MMDDYYYY_HHMMSS`` (``now`` injectable for tests). ``output_ext``
+    selects the format: ``.csv`` (stdlib) or ``.xlsx`` (needs the ``gui`` extra's
+    ``openpyxl``); the extension is appended to each output filename.
 
     ``save_figures`` writes a per-file summary PNG into ``figures_<ts>/`` (and a copy
     into ``figures_<ts>_check_ecg_list/`` for quality-flagged files); ``save_data``
@@ -227,10 +228,9 @@ def run_batch(
     ``should_cancel()`` is polled between files (a soft, between-files cancel — with
     ``workers > 1`` in-flight tasks still finish).
     """
-    if output_ext != ".csv":
-        raise NotImplementedError(
-            f"output_ext {output_ext!r} is not supported; only '.csv' "
-            "(XLSX output is deferred to a later stage)"
+    if output_ext not in (".csv", ".xlsx"):
+        raise ValueError(
+            f"output_ext {output_ext!r} is not supported; use '.csv' or '.xlsx'"
         )
 
     folder = Path(folder)

@@ -1,16 +1,18 @@
-"""CSV writers for the batch output files.
+"""Writers for the batch output files (``.csv`` or ``.xlsx``).
 
-Three files, all stdlib ``csv`` (the "no pandas" decision; ``.xlsx`` is deferred --
-:func:`~braveheart.pipeline.batch.run_batch` rejects it):
+Three files. The extension selects the format -- ``.xlsx`` goes through ``openpyxl``
+(the ``gui`` extra), everything else through the stdlib ``csv`` writer, mirroring
+MATLAB ``writecell``/``writematrix`` dispatching on the file extension:
 
-- ``processed_ecgs_<ts>.csv`` -- the header row + one data row per ECG.
-- ``check_ecg_list_<ts>.csv`` -- flagged ECGs (``quality.counter() >= 1``): a
+- ``processed_ecgs_<ts>`` -- the header row + one data row per ECG.
+- ``check_ecg_list_<ts>`` -- flagged ECGs (``quality.counter() >= 1``): a
   17-column quality-flag table.
-- ``errors_<ts>.csv`` -- ``[filename, message]`` rows, **no header**
+- ``errors_<ts>`` -- ``[filename, message]`` rows, **no header**
   (``writematrix``), for files that failed to load/process or a module NaN.
 
-Numbers are rendered ``%.15g`` (``NaN``/``Inf`` spelled out); empty cells write as
-blank -- matching MATLAB ``writecell`` semantics for the numeric-parity CSV.
+In CSV, numbers are rendered ``%.15g`` (``NaN``/``Inf`` spelled out) and empty cells
+write blank -- matching MATLAB ``writecell`` semantics for the numeric-parity CSV. In
+XLSX, numbers stay native cell values (``NaN``/``Inf`` spelled out as text).
 """
 
 from __future__ import annotations
@@ -50,11 +52,20 @@ def _write_rows(path: str | Path, rows: Iterable[Sequence[Any]]) -> None:
             writer.writerow([_fmt_cell(c) for c in row])
 
 
+def _write_matrix(path: str | Path, rows: Iterable[Sequence[Any]]) -> None:
+    """Write a full sheet, picking the format from the path suffix (``.xlsx`` ->
+    openpyxl, else stdlib csv) -- MATLAB ``writecell`` dispatches the same way."""
+    if Path(path).suffix.lower() == ".xlsx":
+        _write_rows_xlsx(path, rows)
+    else:
+        _write_rows(path, rows)
+
+
 def write_processed(
     path: str | Path, header: Sequence[str], rows: Sequence[Sequence[Any]]
 ) -> None:
     """Write ``processed_ecgs`` -- header stacked above the data rows."""
-    _write_rows(path, [list(header), *[list(r) for r in rows]])
+    _write_matrix(path, [list(header), *[list(r) for r in rows]])
 
 
 def append_processed(
@@ -98,6 +109,16 @@ def _xlsx_cell(v: Any) -> Any:
     return v
 
 
+def _write_rows_xlsx(path: str | Path, rows: Iterable[Sequence[Any]]) -> None:
+    """xlsx twin of :func:`_write_rows`: a fresh workbook, one row per sequence."""
+    openpyxl = _load_openpyxl()
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in rows:
+        ws.append([_xlsx_cell(c) for c in row])
+    wb.save(Path(path))
+
+
 def append_processed_xlsx(
     path: str | Path, header: Sequence[str], rows: Sequence[Sequence[Any]]
 ) -> None:
@@ -128,9 +149,9 @@ def write_check_ecg_list(
     rows: list[list[Any]] = [list(CHECK_ECG_HEADER)]
     for name, vector in flagged:
         rows.append([name, *[float(x) for x in vector]])
-    _write_rows(path, rows)
+    _write_matrix(path, rows)
 
 
 def write_errors(path: str | Path, errors: Sequence[tuple[str, str]]) -> None:
     """Write ``errors`` -- ``[filename, message]`` rows, no header (``writematrix``)."""
-    _write_rows(path, [[name, msg] for name, msg in errors])
+    _write_matrix(path, [[name, msg] for name, msg in errors])

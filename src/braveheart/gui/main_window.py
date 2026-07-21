@@ -514,8 +514,8 @@ class MainWindow(QMainWindow):
         """Assemble the ``run_batch`` keyword args from the live widgets.
 
         The ECG format + the four inline load-panel batch checkboxes + the Utilities
-        cores combo + the params/module-flag providers. Output stays ``.csv``
-        (``run_batch`` rejects ``.xlsx``).
+        cores combo + the params/module-flag providers. The GUI batch always writes
+        ``.csv`` (``run_batch`` also accepts ``.xlsx``, exposed only via the CLI).
         """
         load = self.load_panel
         util = self.info_stack.utilities_page

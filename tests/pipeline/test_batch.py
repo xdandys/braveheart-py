@@ -6,7 +6,8 @@ the ``processed_ecgs`` CSV shape + that its metric columns carry the same number
 ``errors`` side file appears (no header, ``[filename, message]``) for a bad file and
 is absent otherwise; the ``check_ecg_list`` file is absent (the clean corpus is
 unflagged); the serial and parallel paths agree; the ``.anno`` manual path tags the
-row ``note='manual'``; ``.xlsx`` is rejected; and the CLI ``batch`` entry point runs.
+row ``note='manual'``; ``output_ext='.xlsx'`` writes a real workbook (bad extensions
+raise ``ValueError``); and the CLI ``batch`` entry point runs.
 """
 
 from __future__ import annotations
@@ -132,9 +133,32 @@ def test_run_batch_manual_anno(ecg_folder: Path) -> None:
     assert by_name["example2.xml"][2] == "batch"
 
 
-def test_run_batch_xlsx_not_implemented(ecg_folder: Path) -> None:
-    with pytest.raises(NotImplementedError):
-        run_batch(ecg_folder, format="muse_xml", output_ext=".xlsx")
+def test_run_batch_xlsx_output(ecg_folder: Path) -> None:
+    """output_ext='.xlsx' writes a real workbook with the same header + 4 rows."""
+    import openpyxl
+
+    (ecg_folder / "broken.xml").write_text("not an ecg")
+    summary = run_batch(ecg_folder, format="muse_xml", output_ext=".xlsx", now=_NOW)
+    assert summary.processed_path.suffix == ".xlsx"
+    assert not list(ecg_folder.glob("*.csv"))  # nothing fell back to csv
+
+    ws = openpyxl.load_workbook(summary.processed_path).active
+    rows = list(ws.iter_rows(values_only=True))
+    assert len(rows) == 5  # header + 4
+    assert list(rows[0]) == build_header()
+    assert {r[0] for r in rows[1:]} == {f"example{i}.xml" for i in range(1, 5)}
+
+    # The errors side file is an xlsx too ([name, message], no header).
+    assert summary.errors_path is not None and summary.errors_path.suffix == ".xlsx"
+    err = list(
+        openpyxl.load_workbook(summary.errors_path).active.iter_rows(values_only=True)
+    )
+    assert len(err) == 1 and err[0][0] == "broken.xml" and err[0][1]
+
+
+def test_run_batch_bad_output_ext(ecg_folder: Path) -> None:
+    with pytest.raises(ValueError, match="output_ext"):
+        run_batch(ecg_folder, format="muse_xml", output_ext=".txt")
 
 
 # -- H5: Figs / Data / progress / cancel -------------------------------------------

@@ -49,7 +49,9 @@ def build_parser() -> argparse.ArgumentParser:
     batch_p.add_argument(
         "--format", required=True, help="ECG format id (e.g. muse_xml)"
     )
-    batch_p.add_argument("--output-ext", default=".csv", help="output extension (.csv)")
+    batch_p.add_argument(
+        "--output-ext", default=".csv", help="output extension (.csv or .xlsx)"
+    )
     batch_p.add_argument("--note", default="batch", help="note stamped into each row")
     batch_p.add_argument(
         "--annoparams", type=Path, default=None,
