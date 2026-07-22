@@ -15,8 +15,9 @@ loop, and the annotation controls.](doc/images/gui-screenshot.png)
 > **Unofficial community port.** Not affiliated with, endorsed by, or maintained
 > by the BraveHeart authors (Hans F. Stabenau & Jonathan W. Waks). The algorithms
 > and methods are theirs (see [Credits and citation](#credits-and-citation)); this
-> Python translation is independent. Please report issues with *this port* here —
-> not against the upstream MATLAB repository.
+> Python translation is independent. Please report issues with *this port*
+> [here](https://github.com/xdandys/braveheart-py/issues) — not against the upstream
+> MATLAB repository.
 
 ## Download (self-contained bundles)
 
@@ -37,8 +38,8 @@ Requires Python 3.12+. The project is installed from source with
 [uv](https://docs.astral.sh/uv/), which manages the venv and dependencies:
 
 ```bash
-git clone <this-repo-url>
-cd braveheart_python
+git clone https://github.com/xdandys/braveheart-py
+cd braveheart-py
 uv sync                 # create the venv and install runtime + dev deps
 uv sync --extra gui     # also install the (optional) PySide6 GUI dependencies
 ```

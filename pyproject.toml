@@ -29,8 +29,11 @@ dependencies = [
 ]
 
 [project.urls]
-# The upstream MATLAB project this is a port of. Add Homepage/Repository entries
-# for this port's own hosting once it is published.
+Homepage = "https://github.com/xdandys/braveheart-py"
+Repository = "https://github.com/xdandys/braveheart-py"
+Issues = "https://github.com/xdandys/braveheart-py/issues"
+Changelog = "https://github.com/xdandys/braveheart-py/blob/main/CHANGELOG.md"
+# The upstream MATLAB project this is a port of (not this port's own repo).
 Upstream = "https://github.com/BIVectors/BRAVEHEART"
 
 [project.optional-dependencies]
