@@ -58,6 +58,10 @@ braveheart-gui = "braveheart.gui.app:main"
 # Dev tooling as a PEP 735 dependency group — installed by default on `uv sync`.
 [dependency-groups]
 dev = ["pytest>=8.0", "pytest-cov", "ruff", "mypy"]
+# PyInstaller for the self-contained release bundles (packaging/braveheart.spec).
+# Opt-in only — not part of the default `uv sync`; CI installs it with
+# `uv sync --extra gui --group packaging`.
+packaging = ["pyinstaller>=6.0"]
 
 # Single source of truth for the version: src/braveheart/__init__.py::__version__.
 [tool.hatch.version]

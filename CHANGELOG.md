@@ -25,6 +25,10 @@ numerical parity to the original proven by a golden regression suite.
   numeric CSV/text layouts (generic, PhysioNet, BIDMC, WFDB rdsamp), with
   extension-based format auto-detection for `analyze`.
 - **Neural beat annotation** — the V2 annotator via ONNX Runtime (no PyTorch).
+- **Self-contained release bundles** — one-folder Windows and Linux bundles (GUI +
+  CLI, private Python runtime, all dependencies), built with PyInstaller
+  (`packaging/braveheart.spec`) and published to GitHub Releases on version tags by
+  `.github/workflows/release.yml`.
 
 ### Notes
 

@@ -1,0 +1,105 @@
+name: Release bundles
+
+# Builds self-contained onedir bundles (GUI + CLI in one folder, private Python
+# runtime + all deps) for Windows and Linux with PyInstaller, and — on a version
+# tag — attaches the archives to a GitHub Release.
+#
+# Triggers:
+#   * push a tag like v0.1.0  -> build + create a draft Release with both archives
+#   * manual "Run workflow"   -> build + upload artifacts only (no Release); use this
+#                                to dry-run the build without cutting a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write # the release job needs this to create/edit Releases
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Pin Linux to an older runner: the bundle links against the builder's
+          # glibc, so the oldest supported floor runs on the most target distros.
+          - { os: ubuntu-22.04, name: linux, archive: tar }
+          - { os: windows-latest, name: windows, archive: zip }
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync deps (runtime + GUI + packaging)
+        run: uv sync --extra gui --group packaging
+
+      - name: Build bundle
+        run: uv run pyinstaller packaging/braveheart.spec --noconfirm
+
+      # Version for the artifact name: strip the leading "v" from the tag on a tag
+      # push; fall back to the package __version__ on a manual dispatch.
+      - name: Resolve version (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=$(uv run python -c 'import braveheart; print(braveheart.__version__)')" >> "$GITHUB_ENV"
+          fi
+
+      - name: Resolve version (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            "VERSION=$($env:GITHUB_REF_NAME -replace '^v','')" | Out-File -FilePath $env:GITHUB_ENV -Append
+          } else {
+            $v = uv run python -c "import braveheart; print(braveheart.__version__)"
+            "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
+
+      - name: Archive (Linux tar.gz)
+        if: matrix.archive == 'tar'
+        shell: bash
+        run: |
+          tar czf "braveheart-${VERSION}-${{ matrix.name }}-x64.tar.gz" -C dist braveheart
+
+      - name: Archive (Windows zip)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/braveheart -DestinationPath "braveheart-$env:VERSION-${{ matrix.name }}-x64.zip"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: braveheart-${{ matrix.name }}
+          path: braveheart-*-${{ matrix.name }}-x64.*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    # Only publish a Release on an actual tag push, never on manual dispatch.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create/attach GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          # Draft so you can add release notes before publishing.
+          draft: true
+          files: artifacts/braveheart-*

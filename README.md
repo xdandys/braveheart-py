@@ -15,6 +15,19 @@ regression tests.
 > Python translation is independent. Please report issues with *this port* here —
 > not against the upstream MATLAB repository.
 
+## Download (self-contained bundles)
+
+Pre-built, self-contained bundles for **Windows** and **Linux** are attached to each
+[GitHub Release](../../releases) — no Python, uv, or dependency install required.
+Download the archive for your OS, extract it, and run from the `braveheart/` folder:
+
+- **GUI** — run `braveheart-gui` (`braveheart-gui.exe` on Windows).
+- **CLI / batch** — run `braveheart` (`braveheart.exe`), e.g. `braveheart --help`.
+
+Both live in the same folder and share one bundled runtime. The bundles are built by
+`.github/workflows/release.yml` (PyInstaller) and are the recommended path for end
+users. To develop against the code, install from source instead:
+
 ## Install
 
 Requires Python 3.12+. The project is installed from source with
