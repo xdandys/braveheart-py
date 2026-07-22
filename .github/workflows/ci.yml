@@ -22,7 +22,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Sync dependencies
-        run: uv sync
+        # Install the gui extra so mypy type-checks the GUI package against the
+        # real PySide6/pyqtgraph stubs (matching local dev); without it every Qt
+        # base class resolves to Any and strict mode rejects the subclasses.
+        run: uv sync --extra gui
 
       - name: Lint
         run: uv run ruff check
@@ -34,4 +37,7 @@ jobs:
         run: uv run mypy src
 
       - name: Test
-        run: uv run pytest
+        # Skip tests/gui — the offscreen Qt rendering suite is slow and its value
+        # is local/pre-release, not per-push. mypy above still type-checks the GUI
+        # package (that's why the gui extra is installed).
+        run: uv run pytest --ignore=tests/gui
