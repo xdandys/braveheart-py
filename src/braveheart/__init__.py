@@ -11,7 +11,7 @@ from __future__ import annotations
 #: The port's own version (SemVer). This is what pip/PyPI resolve and sort on, and
 #: it moves on *this project's* schedule — bump it for fork changes, independently
 #: of upstream. See the "Versioning" section in README.md.
-__version__ = "0.1.0"
+__version__ = "0.1.1.dev0"
 
 #: The MATLAB BraveHeart release this port is at numerical parity with. This is
 #: metadata, not part of ``__version__``: it moves only when a new upstream release
