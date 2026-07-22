@@ -9,6 +9,9 @@ A single `braveheart` package = headless analysis library + CLI/batch runner +
 PySide6 GUI, with numerical parity to the MATLAB original proven by golden
 regression tests.
 
+![The BraveHeart GUI: 12-lead / VCG traces, median beats, the interactive 3D VCG
+loop, and the annotation controls.](doc/images/gui-screenshot.png)
+
 > **Unofficial community port.** Not affiliated with, endorsed by, or maintained
 > by the BraveHeart authors (Hans F. Stabenau & Jonathan W. Waks). The algorithms
 > and methods are theirs (see [Credits and citation](#credits-and-citation)); this
@@ -48,6 +51,9 @@ uv run braveheart analyze ecg.xml --format muse_xml
 
 # A folder of ECGs -> processed_ecgs / check_ecg_list / errors CSVs
 uv run braveheart batch ./ecgs --format muse_xml
+
+# Launch the interactive GUI (requires `uv sync --extra gui`)
+uv run braveheart-gui
 ```
 
 Both subcommands accept `--annoparams <file.csv>` and `--qualparams <file.csv>` to
