@@ -106,11 +106,7 @@ def batch_calc(
     # 2. Raw VCG from raw ECG.
     vcg_raw = VCG.from_ecg(ecg_raw, aps)
 
-    # 3. R-peaks on the RAW VCG VM lead -- only used as the baseline-shift anchor
-    #    (legacy, but load-bearing for baseline_shift_hfs).
-    qrs_for_shift = vcg_raw.peaks(aps)
-
-    # 4. Pacing-spike identification / interpolation / filtering -> filtered ECG,
+    # 3. Pacing-spike identification / interpolation / filtering -> filtered ECG,
     #    filtered VCG, and the working R-peak list qrs2.
     ecg_raw_postinterp = ecg_raw
     pacer_spikes: dict[str, npt.NDArray[np.float64]] | None = None
@@ -150,22 +146,24 @@ def batch_calc(
         filtered_vcg = VCG.from_ecg(filtered_ecg, aps)
         qrs2 = filtered_vcg.peaks(aps)
 
-    # 5. Baseline correction of X/Y/Z (and the 12L ECG, needed for lead morphology).
+    # 4. Baseline correction of X/Y/Z (and the 12L ECG, needed for lead morphology).
+    #    MATLAB-parity(1.8.2): the 12L shift anchors on the filtered-VCG peaks
+    #    (qrs2); upstream removed the legacy raw-VCG peak pass it used before.
     if aps.baseline_correct_flag:
         vcg2 = filtered_vcg.baseline_shift(aps)
         shifted_leads, _shifts = baseline_shift_hfs(
             cast("dict[str, npt.ArrayLike]", filtered_ecg.leads),
-            filtered_ecg.hz, qrs_for_shift,
+            filtered_ecg.hz, qrs2,
         )  # fmt: skip
         filtered_ecg = ECG12.from_all(hz, "", **shifted_leads)
     else:
         vcg2 = filtered_vcg  # vcg2 is the working VCG for everything downstream
 
-    # 6. Original QRS count + HR from the initial peak detection.
+    # 5. Original QRS count + HR from the initial peak detection.
     nqrs_orig = int(len(qrs2))
     hr_orig = 60000.0 / float(np.mean(np.diff(qrs2) * (1000.0 / hz)))
 
-    # 7. Beat annotation.
+    # 6. Beat annotation.
     if ovrbeats is not None:
         # Manual annotation supplied (GUI/.anno) -- skip auto detection/removal.
         beats_final = ovrbeats
@@ -198,12 +196,12 @@ def batch_calc(
         else:
             beats_final = beats4
 
-    # 8. Median-beat window + median VCG (use vcg2 -- the original working VCG).
+    # 7. Median-beat window + median VCG (use vcg2 -- the original working VCG).
     startb, endb, *_ = beats_final.medianloc(vcg2, aps)
     med_rr = float(np.median(np.diff(beats_final.QRS)))
     medianvcg1, beatsig_vcg = vcg2.medianbeat(startb, endb)
 
-    # 9. Median R peak + optional pacer-spike adjustment of the median beat.
+    # 8. Median R peak + optional pacer-spike adjustment of the median beat.
     median_qrs1 = int(np.argmax(medianvcg1.VM))
     if aps.spike_removal:
         medianvcg2, medianvcg1 = medianvcg1.remove_pacer_spikes([median_qrs1], aps)
@@ -211,7 +209,7 @@ def batch_calc(
         medianvcg2 = medianvcg1
     median_qrs2 = int(np.nanargmax(medianvcg2.VM))
 
-    # 10. STend scaling seam + median-beat re-annotation (NNetV2 by default).
+    # 9. STend scaling seam + median-beat re-annotation (NNetV2 by default).
     #     MATLAB-parity: for a single (median) beat STend is an interval in
     #     samples, not a %-of-RR, so scale it first. Beats.annotate does NOT do
     #     this itself. No-op for NNetV2 (which computes Tend); load-bearing for
@@ -219,7 +217,7 @@ def batch_calc(
     ap_med = replace(aps, STend=float(matlab_round(aps.STend * med_rr / 100.0)))
     medianbeat = Beats.annotate(medianvcg1, [median_qrs2], ap_med)
 
-    # 11. Correlation test, 12L median beat, beat statistics.
+    # 10. Correlation test, 12L median beat, beat statistics.
     correlation_test = median_fit(
         {"X": beatsig_vcg.X, "Y": beatsig_vcg.Y, "Z": beatsig_vcg.Z},
         float(medianbeat.Q[0]),
@@ -231,7 +229,7 @@ def batch_calc(
 
     filtered_vcg = vcg2  # final overwrite
 
-    # 12. Quality scoring.
+    # 11. Quality scoring.
     quality = Quality.from_beats(
         medianvcg1, ecg_raw, beats_final, medianbeat,
         hr_orig, nqrs_orig, correlation_test, noise, aps, qps,

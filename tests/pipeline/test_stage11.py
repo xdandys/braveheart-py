@@ -11,6 +11,12 @@ Goldens captured by ``gen_goldens_stage11.m`` at ``wavelet_level_highpass = 9``
 (the required 200 Hz filter level -- see FIXME.md §1). The 4 EDF fixtures are
 vendored at ``tests/data/ecg/edf/``; the skip guard remains for environments
 where they are absent.
+
+Upstream-1.8.2 note: the metric modules are built from the *bridged* 12L median
+(:func:`anchor_bridge.median_12l_as_181`) so the 1.8.1 goldens stay exact — on
+133530 the anchor swap legitimately changes the 12L baseline a lot (its broken
+raw-peak baseline is what 1.8.2 fixed) and un-NaNs the VCG-morph module; see
+doc/PARITY.md.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from braveheart.metrics import ModuleFlags, Qualparams, module_output
 from braveheart.pipeline.annoresult import AnnoResult, build_header, export_table
 from braveheart.pipeline.batch_calc import batch_calc
 from tests.golden import EDF_DIR, assert_close
+from tests.pipeline.anchor_bridge import median_12l_as_181
 
 DATA_DIR = EDF_DIR
 
@@ -70,7 +77,7 @@ def port_rows(func_goldens_stage11: dict[str, Any]) -> dict[str, Any]:
         ecg = ECG12.from_file(path, "edf")
         bo = batch_calc(ecg, aps, qps)
         geh, lead_morph, vcg_morph = module_output(
-            bo.median_12L, bo.medianvcg1, bo.medianbeat, aps, _FLAGS
+            median_12l_as_181(bo, ecg, aps), bo.medianvcg1, bo.medianbeat, aps, _FLAGS
         )
         ar = AnnoResult.from_result(
             filename=fname,

@@ -30,6 +30,7 @@ from braveheart.metrics import (
 )
 from braveheart.pipeline import batch_calc
 from tests.golden import MUSE_DIR, assert_close
+from tests.pipeline.anchor_bridge import median_12l_as_181
 
 EXAMPLE_DIR = MUSE_DIR
 
@@ -53,6 +54,14 @@ def batch_outputs() -> dict[int, Any]:
         ecg = ECG12.from_file(EXAMPLE_DIR / f"example{i}.xml")
         out[i] = batch_calc(ecg, Annoparams(), Qualparams())
     return out
+
+
+def _median_12l_as_181(out: Any, example: int) -> ECG12:
+    """The 12L median with the 1.8.2 baseline-anchor swap bridged back to the
+    1.8.1-generated goldens — see :func:`anchor_bridge.median_12l_as_181` and
+    doc/PARITY.md. The metric comparison keeps its full 1e-9 gate."""
+    ecg_raw = ECG12.from_file(EXAMPLE_DIR / f"example{example}.xml")
+    return median_12l_as_181(out, ecg_raw, Annoparams())
 
 
 @pytest.mark.golden
@@ -113,7 +122,11 @@ def test_batch_calc_metrics(
     g = pipeline_goldens[example]
 
     vcgcalc, lead_morph, vcg_morph = module_output(
-        out.median_12L, out.medianvcg1, out.medianbeat, Annoparams(), ModuleFlags()
+        _median_12l_as_181(out, example),
+        out.medianvcg1,
+        out.medianbeat,
+        Annoparams(),
+        ModuleFlags(),
     )
 
     for container, labels, golden in (

@@ -31,6 +31,14 @@ EXAMPLE_DIR = MUSE_DIR
 _NOW = datetime(2026, 7, 5, 12, 0)
 METRIC_TOL = 1e-9
 
+# MATLAB-parity(1.8.2): the goldens are 1.8.1-generated; the 1.8.2 baseline-anchor
+# swap moves example 2's 12L baseline by <=9.2e-4 mV, so the 12L-derived columns
+# get a measured bound (worst observed 2.2e-4) here. This is only the CSV plumbing
+# smoke test — full-strength 1e-9 parity for these metrics is kept by the bridged
+# comparison in test_batch_calc.py; see doc/PARITY.md.
+_ANCHOR_TOL = 1e-3
+_ANCHOR_COLS = frozenset({"L1_r_wave", "cornell_lvh_mv", "TCRT"})
+
 # Representative metric columns to cross-check against pipeline_example goldens:
 # (header column name, golden struct key, field name).
 _METRIC_CHECKS = [
@@ -86,7 +94,8 @@ def test_run_batch_metric_columns(
         for col, struct_key in _METRIC_CHECKS:
             actual = float(row[header.index(col)])
             expected = float(getattr(g[struct_key], col))
-            assert_close(actual, expected, METRIC_TOL, f"ex{i}:{col}")
+            tol = _ANCHOR_TOL if col in _ANCHOR_COLS else METRIC_TOL
+            assert_close(actual, expected, tol, f"ex{i}:{col}")
 
 
 def test_run_batch_errors_file(ecg_folder: Path) -> None:
