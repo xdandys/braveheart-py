@@ -814,7 +814,7 @@ class Controller(QObject):
             return None
         cutpt = float(self._widget_aps().modz_cutoff)
         vm = np.asarray(vcg.VM, dtype=float).ravel()
-        matrix, _ = find_outliers(beats.beatmatrix(), vm, cutpt)
+        matrix, modz, _ = find_outliers(beats.beatmatrix(), vm, cutpt)
         q = np.asarray(beats.Q, dtype=float).ravel()
         qrs = np.asarray(beats.QRS, dtype=float).ravel()
         s = np.asarray(beats.S, dtype=float).ravel()
@@ -822,6 +822,7 @@ class Controller(QObject):
         area = np.array([_beat_area(vm, q[i], tend[i]) for i in range(q.size)])
         return OutlierDiagnostics(
             outlier_matrix=np.asarray(matrix, dtype=int),
+            modz_matrix=np.asarray(modz, dtype=float),
             qr=qrs - q,
             rs=s - qrs,
             jt=tend - s,

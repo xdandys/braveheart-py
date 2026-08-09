@@ -15,6 +15,8 @@ import numpy as np
 import pytest
 
 from braveheart.annotate.outliers import find_outliers, pvc_stats
+from braveheart.math.rounding import matlab_round
+from braveheart.signal.noise import mod_z_score
 from tests.golden import assert_close
 
 EXACT = 0.0
@@ -40,13 +42,34 @@ def _beatmatrix(g: dict[str, Any], r_field: str) -> np.ndarray:
 @pytest.mark.golden
 def test_find_outliers_matrix(g: dict[str, Any]) -> None:
     beats = _beatmatrix(g, "qrs")  # find_outliers uses [Q QRS S Tend]
-    outlier_matrix, legend = find_outliers(
+    outlier_matrix, _modz, legend = find_outliers(
         beats, np.asarray(g["VM"], dtype=float), float(g["cutpt"])
     )
     assert_close(
         outlier_matrix, np.asarray(g["outlier_matrix"]), EXACT, "outlier_matrix"
     )
     assert len(legend) == 6
+
+
+def test_find_outliers_modz_matrix(g: dict[str, Any]) -> None:
+    """modz_matrix (upstream 1.8.2) is the raw mod-Z of each feature, and the
+    flags are exactly its thresholding on this NaN-free input."""
+    beats = _beatmatrix(g, "qrs")
+    vm = np.asarray(g["VM"], dtype=float)
+    cutpt = float(g["cutpt"])
+    outlier_matrix, modz, _ = find_outliers(beats, vm, cutpt)
+
+    q, qrs, s, tend = (beats[:, k].astype(float) for k in range(4))
+    area = np.array(
+        [
+            float(matlab_round(np.trapezoid(vm[int(q[i]) : int(tend[i]) + 1])))
+            for i in range(q.size)
+        ]
+    )
+    features = [qrs - q, s - qrs, tend - s, tend - qrs, tend - q, area]
+    expected = np.vstack([mod_z_score(f) for f in features])
+    assert_close(modz, expected, EXACT, "modz_matrix")
+    assert np.array_equal(outlier_matrix, (modz > cutpt).astype(int))
 
 
 @pytest.fixture(scope="module")
@@ -180,8 +203,26 @@ def test_find_outliers_nan_column(gab: Any, beats_field: str, out_field: str) ->
     """A beat with a NaN fiducial has its whole outlier column forced to 1
     (find_outliers.m:127-131 / outliers.py). Two variants: Tend=NaN and Q=NaN."""
     beats = np.asarray(getattr(gab, beats_field), dtype=float) - 1.0  # NaN - 1 = NaN
-    outlier_matrix, legend = find_outliers(
+    outlier_matrix, _modz, legend = find_outliers(
         beats, np.asarray(gab.fo_lead, dtype=float), float(gab.fo_cutpt)
     )
     assert_close(outlier_matrix, np.asarray(getattr(gab, out_field)), EXACT, out_field)
     assert len(legend) == 6
+
+
+def test_find_outliers_modz_nan_rows(gab: Any) -> None:
+    """With Q=NaN on one beat, the NaN-touched features (QR/QT/Area) yield
+    all-NaN mod-Z rows (the MAD goes NaN); RS is all-NaN too but for a
+    different, MATLAB-matching reason (a constant interval has MAD 0, and
+    0/0 = NaN). The untouched JT/RT rows stay finite, and the NaN beat's
+    *outlier* column is still forced to all-1 — the 1.8.2 forcing loop must
+    not touch modz_matrix."""
+    beats = np.asarray(gab.fo_beats_qnan, dtype=float) - 1.0
+    outlier_matrix, modz, _ = find_outliers(
+        beats, np.asarray(gab.fo_lead, dtype=float), float(gab.fo_cutpt)
+    )
+    nan_beat = int(np.flatnonzero(np.isnan(beats).any(axis=1))[0])
+    assert np.all(np.isnan(modz[[0, 4, 5], :]))  # QR, QT, Area: NaN input
+    assert np.all(np.isnan(modz[1, :]))  # RS: constant -> MAD 0 -> 0/0
+    assert np.all(np.isfinite(modz[[2, 3], :]))  # JT, RT rows
+    assert np.all(outlier_matrix[:, nan_beat] == 1)

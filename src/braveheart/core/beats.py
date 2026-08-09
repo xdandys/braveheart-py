@@ -238,7 +238,7 @@ class Beats:
 
     def find_outliers(self, vcg: VCG, aps: Annoparams) -> Beats:
         """Flag outlier beats (``Beats.find_outliers``); ``row(Q) | row(RT)``."""
-        matrix, _ = _find_outliers(self.beatmatrix(), vcg.VM, aps.modz_cutoff)
+        matrix, _, _ = _find_outliers(self.beatmatrix(), vcg.VM, aps.modz_cutoff)
         o = matrix[3, :] + matrix[0, :]  # rows RT (4) + QR (1), 0-based
         return replace(self, outlier=(o >= 1))
 

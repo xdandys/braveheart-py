@@ -76,15 +76,19 @@ def min_qrst_window(
 
 def find_outliers(
     beats: npt.ArrayLike, lead: npt.ArrayLike, cutpt: float
-) -> tuple[npt.NDArray[np.int_], list[str]]:
+) -> tuple[npt.NDArray[np.int_], npt.NDArray[np.float64], list[str]]:
     """Flag outlier beats by modified Z score of interval/area.
 
     ``beats`` is an ``N x 4`` matrix ``[Q QRS S Tend]`` (0-based); ``lead`` is a
     single lead signal; ``cutpt`` the modified-Z cutoff (Annoparams
-    ``modz_cutoff`` = 4). Returns ``(outlier_matrix, legend)`` where
-    ``outlier_matrix`` is ``6 x N`` — rows QR, RS, JT, RT, QT, SVG/Area — each 1
-    where :func:`~braveheart.signal.mod_z_score` of that feature exceeds ``cutpt``.
-    Any beat with a NaN fiducial has its whole column set to 1.
+    ``modz_cutoff`` = 4). Returns ``(outlier_matrix, modz_matrix, legend)``
+    where ``outlier_matrix`` is ``6 x N`` — rows QR, RS, JT, RT, QT, SVG/Area —
+    each 1 where :func:`~braveheart.signal.mod_z_score` of that feature exceeds
+    ``cutpt``, and ``modz_matrix`` holds the raw modified Z scores themselves
+    (upstream 1.8.2 addition, consumed by the GUI outlier figure). Any beat
+    with a NaN fiducial has its whole *outlier* column set to 1; a NaN feature
+    leaves its whole ``modz_matrix`` row NaN (the MAD goes NaN), matching
+    MATLAB.
 
     The MATLAB ``hz`` argument is dropped: it is only forwarded to ``mod_z_score``,
     which ignores it. The live path is modified-Z only.
@@ -116,15 +120,19 @@ def find_outliers(
 
     rows = [qr_int, rs_int, jt_int, rt_int, qt_int, area]
     outlier_matrix = np.zeros((6, n), dtype=np.int_)
+    modz_matrix = np.zeros((6, n), dtype=np.float64)
     for k, feat in enumerate(rows):
-        outlier_matrix[k, mod_z_score(feat) > cutpt] = 1
+        modz_matrix[k] = mod_z_score(feat)
+        outlier_matrix[k, modz_matrix[k] > cutpt] = 1
 
-    # MATLAB-parity: any NaN fiducial marks the beat an outlier on every row
+    # MATLAB-parity: any NaN fiducial marks the beat an outlier on every row.
+    # MATLAB-parity(1.8.2): the forcing touches outlier_matrix only, never
+    # modz_matrix.
     for i in range(n):
         if np.any(np.isnan(beats_arr[i, :])):
             outlier_matrix[:, i] = 1
 
-    return outlier_matrix, list(_OUTLIER_LEGEND)
+    return outlier_matrix, modz_matrix, list(_OUTLIER_LEGEND)
 
 
 def pvc_stats(

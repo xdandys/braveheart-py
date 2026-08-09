@@ -195,13 +195,16 @@ class PacingInterpDiagnostics:
 class OutlierDiagnostics:
     """Inputs for the Outlier popup.
 
-    ``outlier_matrix`` is the ``6 x N`` ``find_outliers`` result (rows QR, RS, JT, RT,
-    QT, Area). The interval arrays are per-beat sample counts (``QRS-Q`` etc.) and
-    ``area`` is ``round(trapz(VM[Q:Tend]))`` per beat — the numbers printed over the
-    bars. ``cutpt`` is the modified-Z cutoff shown in the title.
+    ``outlier_matrix`` is the ``6 x N`` ``find_outliers`` flag result (rows QR, RS, JT,
+    RT, QT, Area) and ``modz_matrix`` the matching raw modified Z scores (upstream
+    1.8.2; a row is all-NaN when its feature has a NaN beat). The interval arrays are
+    per-beat sample counts (``QRS-Q`` etc.) and ``area`` is
+    ``round(trapz(VM[Q:Tend]))`` per beat — the numbers printed over the bars.
+    ``cutpt`` is the modified-Z cutoff shown in the title.
     """
 
     outlier_matrix: npt.NDArray[np.int_]
+    modz_matrix: npt.NDArray[np.float64]
     qr: npt.NDArray[np.float64]
     rs: npt.NDArray[np.float64]
     jt: npt.NDArray[np.float64]

@@ -6,8 +6,13 @@ per-beat outlier flag (a height-1 bar where the modified-Z score of that interva
 exceeds the cutoff) with the interval value printed over every beat, bolded on the
 flagged beats. The title carries the modified-Z cutpoint.
 
-Pure view logic — the ``6 x N`` flag matrix and the interval/area values come from the
-controller's :meth:`~braveheart.gui.controller.Controller.outlier_diagnostics` (which
+A right-click *Show Modified Z-Scores* toggle swaps the printed values between the
+interval/area numbers and their raw modified Z scores (the port's equivalent of the
+MATLAB 1.8.2 ``outlier_figure.m`` button; bars/flags stay the same either way).
+
+Pure view logic — the ``6 x N`` flag matrix, the interval/area values, and the mod-Z
+matrix come from the controller's
+:meth:`~braveheart.gui.controller.Controller.outlier_diagnostics` (which
 calls the golden ``find_outliers``); the canvas only lays them out. The right-click
 Save-.png / Pop-Out contract is inherited from :class:`MplCanvas`.
 """
@@ -17,11 +22,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+from PySide6.QtGui import QAction
 
 from braveheart.gui.plots.mpl_canvas import MplCanvas
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
+    from PySide6.QtWidgets import QMenu
 
     from braveheart.gui.diagnostics import OutlierDiagnostics
 
@@ -47,11 +54,17 @@ def _fmt(v: float) -> str:
     return "NaN" if np.isnan(v) else str(int(round(v)))
 
 
+def _fmt_z(v: float) -> str:
+    """Modified Z score to one decimal (MATLAB ``%2.1f``; NaN → "NaN")."""
+    return "NaN" if np.isnan(v) else f"{v:.1f}"
+
+
 class OutlierCanvas(MplCanvas):
     """The outlier interval/area dashboard; blank until Calc."""
 
     _FIG_INCHES = (9.0, 7.0)
     _WINDOW_SIZE = (960, 720)
+    _show_modz: bool = False  # class default; instances/twins may override
 
     def preferred_window_size(self) -> tuple[int, int]:
         return self._WINDOW_SIZE
@@ -61,6 +74,25 @@ class OutlierCanvas(MplCanvas):
 
     def export_name(self) -> str:
         return f"{super().export_name()}_outliers"
+
+    def _make_twin(self) -> OutlierCanvas:
+        twin = type(self)(self.controller)
+        twin._show_modz = self._show_modz  # carry the toggle into the pop-out
+        twin.refresh()
+        return twin
+
+    # -- the mod-Z right-click toggle (MATLAB 1.8.2 outlier_figure button) ------
+
+    def _extra_menu_actions(self, menu: QMenu) -> None:
+        action = QAction("Show Modified Z-Scores", menu)
+        action.setCheckable(True)
+        action.setChecked(self._show_modz)
+        action.toggled.connect(self._set_show_modz)
+        menu.addAction(action)
+
+    def _set_show_modz(self, on: bool) -> None:
+        self._show_modz = on
+        self.refresh()
 
     def _build(self) -> None:
         self._figure.set_size_inches(*self._FIG_INCHES)
@@ -84,9 +116,9 @@ class OutlierCanvas(MplCanvas):
             self.draw()  # type: ignore[no-untyped-call]
             return
 
+        what = "Modified Z-Scores" if self._show_modz else "Intervals (in Samples)"
         self._figure.suptitle(
-            "Beat & Intervals (in Samples) for VM Lead "
-            f"with Mod Z-Score Cutpoint = {diag.cutpt:2.1f}",
+            f"Beat & {what} for VM Lead with Mod Z-Score Cutpoint = {diag.cutpt:2.1f}",
             fontweight="bold",
             fontsize=_TITLE_FONT + 2,
             color=fg,
@@ -107,7 +139,12 @@ class OutlierCanvas(MplCanvas):
         fg: tuple[float, float, float],
     ) -> None:
         flags = np.asarray(diag.outlier_matrix[row], dtype=float)
-        values = getattr(diag, attr)
+        if self._show_modz:
+            values = diag.modz_matrix[row]
+            fmt = _fmt_z
+        else:
+            values = getattr(diag, attr)
+            fmt = _fmt
         n = flags.size
         beats = np.arange(1, n + 1)
         bar_color = _RED if is_red else fg
@@ -123,7 +160,7 @@ class OutlierCanvas(MplCanvas):
             else:
                 color = fg
             ax.text(
-                beats[i], 0.3, _fmt(values[i]), va="bottom", ha="center",
+                beats[i], 0.3, fmt(values[i]), va="bottom", ha="center",
                 fontsize=_TEXT_FONT, color=color,
                 fontweight="bold" if flagged else "normal",
             )  # fmt: skip

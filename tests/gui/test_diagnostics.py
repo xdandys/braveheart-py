@@ -28,7 +28,7 @@ from braveheart.gui.plots.offset_correction import (
     OffsetCorrectionCanvas,
     OffsetVmCanvas,
 )
-from braveheart.gui.plots.outlier_diag import _ROWS, OutlierCanvas, _fmt
+from braveheart.gui.plots.outlier_diag import _ROWS, OutlierCanvas, _fmt, _fmt_z
 from braveheart.gui.plots.pvc_data import PvcDataCanvas
 from braveheart.gui.plots.quality_dashboard import _CELLS, QualityCanvas
 from braveheart.gui.plots.threshold_detection import ThresholdCanvas
@@ -229,11 +229,44 @@ def test_outlier_value_text_matches(qapp: object) -> None:
         assert printed == [_fmt(v) for v in getattr(diag, attr)]
 
 
+def test_outlier_modz_toggle(qapp: object) -> None:
+    """The 1.8.2 mod-Z toggle swaps the printed values and the title, both ways."""
+    c = _calculated()
+    canvas = OutlierCanvas(c)
+    diag = c.outlier_diagnostics()
+    assert diag is not None
+
+    canvas._set_show_modz(True)
+    assert "Modified Z-Scores" in canvas._figure._suptitle.get_text()
+    for ax, (row, _attr, _title, _red) in zip(canvas._axes, _ROWS, strict=True):
+        printed = [t.get_text() for t in ax.texts]
+        assert printed == [_fmt_z(v) for v in diag.modz_matrix[row]]
+
+    canvas._set_show_modz(False)
+    assert "Intervals (in Samples)" in canvas._figure._suptitle.get_text()
+    for ax, (_row, attr, _title, _red) in zip(canvas._axes, _ROWS, strict=True):
+        printed = [t.get_text() for t in ax.texts]
+        assert printed == [_fmt(v) for v in getattr(diag, attr)]
+
+
+def test_outlier_modz_diag_consistency(qapp: object) -> None:
+    """On example1 (no NaN beats) the flags are exactly the thresholded mod-Z."""
+    diag = _calculated().outlier_diagnostics()
+    assert diag is not None
+    assert np.all(np.isfinite(diag.modz_matrix))
+    np.testing.assert_array_equal(
+        diag.outlier_matrix, (diag.modz_matrix > diag.cutpt).astype(int)
+    )
+
+
 def test_outlier_chart_contract(qapp: object) -> None:
     canvas = OutlierCanvas(_calculated())
     assert canvas.export_name() == "example1_outliers"
     assert isinstance(canvas._make_twin(), OutlierCanvas)
     assert canvas.export_image().width() > 1500  # type: ignore[union-attr]
+    canvas._set_show_modz(True)
+    twin = canvas._make_twin()
+    assert twin._show_modz is True  # pop-out carries the toggle
 
 
 # == Offsets =======================================================================
