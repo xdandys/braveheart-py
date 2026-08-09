@@ -4,7 +4,7 @@ Turns a VM median beat into the fiducial points Q, S (= QRS onset/offset),
 T (peak) and Tend via the exported ``MedianAnnoNetV2`` network:
 
     resample→500 Hz → butter(4, 100 Hz) LPF (filtfilt) → z-score → ONNX net →
-    softmax scores → Viterbi decode → fiducial extraction → T-peak search.
+    softmax scores → 4-state Viterbi decode → fiducial extraction → T-peak search.
 
 Inference is ONNX Runtime only (no PyTorch). The net emits float32, so ``scores``
 match the MATLAB reference to ~1e-6 rather than machine precision.
@@ -55,26 +55,37 @@ class NNetV2Annotation:
     sig_norm: npt.NDArray[np.float64]
 
 
+# Hidden-state → emitted-class map: pre(0)/QRS(1)/T(2)/post(3); pre and post
+# both emit class 0 (baseline before / after the QRST complex).
+_EMIT_CLASS: tuple[int, ...] = (0, 1, 2, 0)
+
+
 def viterbi_decode(probs: npt.ArrayLike) -> tuple[npt.NDArray[np.int_], bool]:
     """Clean up per-sample class probabilities with a left-to-right HMM.
 
-    ``probs`` is ``(3, T)`` softmax over states
-    0=Other, 1=QRS, 2=T. Allowed transitions: 0→0, 0→1, 1→1, 1→2, 2→2, 2→0;
-    forced start in state 0. Returns ``(path, was_modified)`` where ``path`` is
-    the length-``T`` decoded state sequence and ``was_modified`` is True when it
-    differs from the raw per-sample argmax (i.e. the HMM had to intervene).
+    ``probs`` is ``(3, T)`` softmax over classes 0=Other, 1=QRS, 2=T.
+    Decoding runs over four hidden states pre/QRS/T/post (pre and post both
+    emit class 0) with the non-cyclic transitions pre→pre|QRS, QRS→QRS|T,
+    T→T|post, post→post and a forced start in pre — so the path contains at
+    most one QRS→T pass and anything after the T wave decodes as class 0.
+    Returns ``(path, was_modified)`` where ``path`` is the length-``T`` decoded
+    *class* sequence (0/1/2) and ``was_modified`` is True when it differs from
+    the raw per-sample argmax (i.e. the HMM had to intervene).
     """
+    # MATLAB-parity(1.8.2): viterbiDecode.m 4-state expansion.
     p = np.asarray(probs, dtype=float)
-    num_states, t_len = p.shape
+    _, t_len = p.shape
+    num_states = len(_EMIT_CLASS)
     neg_inf = -np.inf
     log_trans = np.array(
         [
-            [0.0, 0.0, neg_inf],
-            [neg_inf, 0.0, 0.0],
-            [0.0, neg_inf, 0.0],
+            [0.0, 0.0, neg_inf, neg_inf],
+            [neg_inf, 0.0, 0.0, neg_inf],
+            [neg_inf, neg_inf, 0.0, 0.0],
+            [neg_inf, neg_inf, neg_inf, 0.0],
         ]
     )
-    log_emit = np.log(p + 1e-10)
+    log_emit = np.log(p + 1e-10)[list(_EMIT_CLASS), :]
     score = np.full((num_states, t_len), neg_inf)
     score[0, 0] = log_emit[0, 0]
     backptr = np.zeros((num_states, t_len), dtype=int)
@@ -84,10 +95,11 @@ def viterbi_decode(probs: npt.ArrayLike) -> tuple[npt.NDArray[np.int_], bool]:
             best_prev = int(np.argmax(cand))
             score[s, t] = cand[best_prev] + log_emit[s, t]
             backptr[s, t] = best_prev
-    path = np.zeros(t_len, dtype=int)
-    path[t_len - 1] = int(np.argmax(score[:, t_len - 1]))
+    state_path = np.zeros(t_len, dtype=int)
+    state_path[t_len - 1] = int(np.argmax(score[:, t_len - 1]))
     for t in range(t_len - 2, -1, -1):
-        path[t] = backptr[path[t + 1], t + 1]
+        state_path[t] = backptr[state_path[t + 1], t + 1]
+    path = np.asarray(_EMIT_CLASS, dtype=np.int_)[state_path]
     argmax_path = np.argmax(p, axis=0)
     was_modified = bool(np.any(argmax_path != path))
     return path, was_modified
