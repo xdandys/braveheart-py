@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] — 2026-08-09
 
 ### Changed
 
@@ -21,7 +21,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     regenerate); every comparison stays exact via documented test-side bridges —
     see the "Upstream 1.8.1 → 1.8.2 delta" section of `doc/PARITY.md`.
 
-## [0.1.0] — unreleased
+## [0.1.0] — 2026-07-22
 
 Initial release: a Python port of the MATLAB
 [BraveHeart](https://github.com/BIVectors/BRAVEHEART) ECG/VCG analysis tool, with

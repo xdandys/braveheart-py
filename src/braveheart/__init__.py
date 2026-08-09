@@ -11,7 +11,7 @@ from __future__ import annotations
 #: The port's own version (SemVer). This is what pip/PyPI resolve and sort on, and
 #: it moves on *this project's* schedule — bump it for fork changes, independently
 #: of upstream. See the "Versioning" section in README.md.
-__version__ = "0.1.1.dev0"
+__version__ = "0.2.0"
 
 #: The MATLAB BraveHeart release this port is at numerical parity with. This is
 #: metadata, not part of ``__version__``: it moves only when a new upstream release
@@ -23,7 +23,7 @@ __upstream_version__ = "1.8.2"
 def version_banner() -> str:
     """Human-facing version line composing both axes.
 
-    e.g. ``"0.1.0 (parity: MATLAB BraveHeart v1.8.2)"`` — used by the CLI
+    e.g. ``"0.2.0 (parity: MATLAB BraveHeart v1.8.2)"`` — used by the CLI
     ``--version`` output and the GUI title / About dialog.
     """
     return f"{__version__} (parity: MATLAB BraveHeart v{__upstream_version__})"
