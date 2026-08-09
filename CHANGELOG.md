@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Upstream parity moved to MATLAB BraveHeart v1.8.2** (from v1.8.1):
+  - 4-state (non-cyclic) Viterbi decoder for the NNetV2 median-beat annotation —
+    suppresses physiologically impossible repeated QRS/T cycles on noisy ECGs.
+  - `find_outliers` additionally returns the raw modified-Z-score matrix, and the
+    GUI outlier figure gains a right-click *Show Modified Z-Scores* toggle
+    (upstream's new button).
+  - The 12-lead baseline correction now anchors on the filtered-VCG R peaks
+    (upstream removed the legacy raw-signal peak pass) — a robustness fix for
+    noisy/paced records.
+  - The goldens remain the MATLAB **1.8.1**-generated set (no MATLAB license to
+    regenerate); every comparison stays exact via documented test-side bridges —
+    see the "Upstream 1.8.1 → 1.8.2 delta" section of `doc/PARITY.md`.
+
 ## [0.1.0] — unreleased
 
 Initial release: a Python port of the MATLAB

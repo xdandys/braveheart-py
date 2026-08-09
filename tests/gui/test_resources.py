@@ -47,7 +47,7 @@ def test_app_version() -> None:
     # and is the single source of truth for the result-stamped VERSION.
     assert resources.app_version() == __version__
     assert resources.app_upstream_version() == __upstream_version__
-    assert __upstream_version__ == VERSION == "1.8.1"
+    assert __upstream_version__ == VERSION == "1.8.2"
 
 
 def test_app_icon(qapp: object) -> None:

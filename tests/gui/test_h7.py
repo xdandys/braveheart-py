@@ -55,8 +55,8 @@ def test_about_dialog_text_and_version(qapp: object) -> None:
     text = " ".join(lbl.text() for lbl in dlg.findChildren(QLabel))
     assert dlg.isModal()
     assert f"v{resources.app_version()}" in text  # port version, e.g. v0.1.0
-    assert f"parity v{resources.app_upstream_version()}" in text  # e.g. parity v1.8.1
-    assert "1.8.1" in text
+    assert f"parity v{resources.app_upstream_version()}" in text  # e.g. parity v1.8.2
+    assert "1.8.2" in text
     assert "Unofficial" in text
     assert "Daniel Strnad" in text
     # Credit goes to the original authors.

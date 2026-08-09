@@ -81,7 +81,7 @@ def test_annoresult_info_scalars(
     g = func_goldens_stage8["data"][example - 1]
 
     assert info[0] == f"example{example}.xml"
-    assert info[1] == "1.8.1"
+    assert info[1] == "1.8.2"
     assert info[2] == "batch"
     assert info[5] == "muse_xml"
 

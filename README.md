@@ -78,12 +78,12 @@ project's own changes never collide:
   *this project's* schedule: patch/minor/major for fork fixes and features,
   independently of upstream.
 - **Upstream parity** — `braveheart.__upstream_version__` (currently **MATLAB
-  BraveHeart v1.8.1**). Metadata, *not* part of the port version. It moves only when
+  BraveHeart v1.8.2**). Metadata, *not* part of the port version. It moves only when
   a new upstream release is merged and the golden regression suite is re-greened, and
   it is the single source of truth for the version stamped into result rows.
 
 The two are composed only for display — `braveheart --version`, the GUI title bar,
-and the About dialog show e.g. `0.1.0 (parity: MATLAB BraveHeart v1.8.1)`. When a new
+and the About dialog show e.g. `0.1.0 (parity: MATLAB BraveHeart v1.8.2)`. When a new
 MATLAB release lands: diff upstream tag→tag, port the deltas, re-green `pytest`, then
 bump `__upstream_version__` (and usually a minor `__version__`), recording the mapping
 in [`CHANGELOG.md`](CHANGELOG.md). See [`doc/PARITY.md`](doc/PARITY.md) for the

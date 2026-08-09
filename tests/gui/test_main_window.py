@@ -8,7 +8,7 @@ from braveheart.gui.theme import Theme
 
 def test_title_shows_version(qapp: object) -> None:
     w = MainWindow()
-    assert "1.8.1" in w.windowTitle()
+    assert "1.8.2" in w.windowTitle()
     assert not w.windowIcon().isNull()
 
 

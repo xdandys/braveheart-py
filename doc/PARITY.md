@@ -1,10 +1,12 @@
 # Numerical parity ledger
 
-> **Upstream parity: MATLAB BraveHeart v1.8.1.** This is the release the port is
+> **Upstream parity: MATLAB BraveHeart v1.8.2.** This is the release the port is
 > validated against; it is exposed as `braveheart.__upstream_version__` and stamped
 > into every result's `version` column. Parity is inherently version-specific — when
 > this pointer moves, this ledger is re-verified. See the "Versioning" section in
 > [`README.md`](../README.md) for how the port and upstream version axes relate.
+> The golden vectors themselves were generated with MATLAB **1.8.1** — see the
+> "Upstream 1.8.1 → 1.8.2 delta" section for why they remain exact oracles.
 
 This document records the **numeric machinery** that keeps the port's outputs equal
 to MATLAB BraveHeart: MATLAB/toolbox functions swapped for Python equivalents, the
@@ -86,3 +88,54 @@ Reproduced deliberately so the numbers match; all flagged in-code with
 
 See the in-code `# MATLAB-parity` markers for the exhaustive, file-and-line-referenced
 list.
+
+## Upstream 1.8.1 → 1.8.2 delta
+
+The port adopted MATLAB BraveHeart **1.8.2** (upstream tag `v1.8.2`, one commit
+over `v1.8.1`) by code review of the upstream diff. The MATLAB trial license
+expired before the release, so **all goldens remain the 1.8.1-generated set and
+cannot be regenerated**. Each 1.8.2 change is therefore either proven a no-op on
+the golden inputs or bridged in the tests so every golden comparison keeps its
+original tolerance and stays anchored to MATLAB truth:
+
+- **`viterbiDecode.m` 3-state → 4-state** (`annotate/nnet.py:viterbi_decode`).
+  The expanded pre/QRS/T/post state machine is non-cyclic: at most one QRS→T pass,
+  everything after the T wave decodes as baseline. Verified **bit-identical** path
+  and flag on the `nn_v2_example1.mat` golden scores (clean signals decode the
+  same); the behavioral delta on noisy signals is pinned by first-principles unit
+  tests (`tests/annotate/test_nnet.py`). On the two abnormal-EDF integration
+  records the new decoder *rescues* the median-beat annotation that 1.8.1 NaN'd;
+  those parity tests run with the reference 1.8.1 decoder injected
+  (`tests/pipeline/anchor_bridge.viterbi_decode_3state_181`) and the production
+  1.8.2 outcome is pinned port-side in
+  `tests/pipeline/test_stage11_abnormal.py::test_v182_median_annotation_pin`.
+
+- **`batch_calc.m` baseline-anchor swap** (`pipeline/batch_calc.py`): the 12-lead
+  `baseline_shift_hfs` now anchors on the filtered-VCG R peaks (`qrs2`); upstream
+  deleted the legacy raw-signal peak pass. The swap changes each 12-lead by an
+  *exact per-lead constant* (the difference of the two shift estimates), which
+  passes through the median-beat construction unchanged — the tests add it back
+  (`tests/pipeline/anchor_bridge.median_12l_as_181`) and keep their 1e-9 gates.
+  Measured anchor deltas: **0** on examples 1/3/4, **≤ 9.2e-4 mV** on example 2
+  (last raw R peak 1 sample earlier), **up to 2.35 mV** on the pathological
+  133530 EDF — whose raw-signal detection found only 2 of 8 beats, i.e. exactly
+  the broken-baseline failure mode upstream fixed. Only the CSV plumbing smoke
+  test (`tests/pipeline/test_batch.py`) uses a measured 1e-3 bound for three
+  12L-derived columns instead of the bridge.
+
+- **`find_outliers.m` second output `modz_matrix`** (`annotate/outliers.py`):
+  purely additive (the raw modified Z scores next to the thresholded flags); the
+  flag matrix and all 1.8.1 goldens are untouched. The NaN-column forcing loop
+  touches only the flag matrix, and a NaN feature (or a constant one — MAD 0,
+  `0/0 = NaN`, matching MATLAB) yields an all-NaN mod-Z row.
+
+- **`findpeakswavelet.m` `ll(ll<0)` → `ll(ll<=0)`** (crash fix for a peak within
+  100 ms of the signal start): **no-op for the port** — `signal/findpeakswavelet.py`
+  already clamps with 0-based `max(0, pk - w)`, which is the fixed semantics. The
+  boundary behavior is pinned by a unit test.
+
+- **GUI / cosmetic**: the outlier-figure mod-Z toggle is ported as a right-click
+  action (`gui/plots/outlier_diag.py`); the MATLAB debug-scores figure
+  (`plot_scores`) remains unported (see `DIFFERENCES.md`); upstream's error-message
+  and waitbar text tweaks have no port counterpart (the port's loader raises its
+  own richer messages).

@@ -46,6 +46,18 @@ For the numeric side — why the outputs still match to machine precision — se
   aligned `num2str` spacing — so a byte-for-byte text diff against MATLAB output will
   differ even when the values are identical.
 
+- **The NNet debug-scores figure is not ported.** MATLAB's `plot_scores` debug
+  figure (inside `nnet_median_annotateV2.m`, behind a debug flag; enhanced upstream
+  in 1.8.2 with a raw-vs-Viterbi class toggle) has no port equivalent. The net's
+  softmax scores are available programmatically (`NNetV2Annotation.scores`) and the
+  NNet flag / Shannon-entropy quality numbers appear in the GUI quality dashboard.
+
+- **The outlier figure's mod-Z toggle is a right-click action.** Upstream 1.8.2
+  added a push button to the outlier figure switching the printed values between
+  intervals and modified Z-scores; the port exposes the same toggle as the
+  *Show Modified Z-Scores* entry in the figure's right-click menu (the port's
+  uniform replacement for MATLAB's per-figure buttons).
+
 - **Over-large baseline-wander wavelet level is auto-reduced, not fatal.** When
   `wavelet_level_highpass` is too high for a short recording (e.g. the default
   level 10 on a brief 200 Hz strip), the filter clamps it to the largest feasible

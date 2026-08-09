@@ -103,7 +103,7 @@ def app_version() -> str:
 
 
 def app_upstream_version() -> str:
-    """The MATLAB BraveHeart release this port is at parity with (e.g. ``1.8.1``)."""
+    """The MATLAB BraveHeart release this port is at parity with (e.g. ``1.8.2``)."""
     from braveheart import __upstream_version__
 
     return __upstream_version__
